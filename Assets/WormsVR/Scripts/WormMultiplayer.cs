@@ -463,6 +463,7 @@ namespace WormsVR
     // Friendly room codes resolve to Relay's generated allocation code through Lobby.
     public static partial class WormRoomDirectory
     {
+        const int RelayCodeLength=6;
         static string Name(string code)=>"AlienMissionsV7-"+code;
         static Task<QueryResponse> Find(string code)=>Query(new QueryLobbiesOptions{Count=10,Filters=new List<QueryFilter>{new QueryFilter(QueryFilter.FieldOptions.Name,Name(code),QueryFilter.OpOptions.EQ)}});
         public static async Task<string> Create(string code,string relay,Dictionary<string,DataObject> metadata=null)
@@ -485,6 +486,8 @@ namespace WormsVR
                 var found=await Find(code);
                 if(found.Results.Count>1)throw new InvalidOperationException("More than one room is using that name. Ask the host for another code.");
                 if(found.Results.Count==1&&found.Results[0].Data.TryGetValue("relay",out var relay))return relay.Value;
+                // Relay join codes are exactly 6 characters; anything else can only be a custom room name that no longer exists.
+                if(code.Length!=RelayCodeLength)throw new InvalidOperationException("No room uses that code. Check it with the host.");
             }
             catch(LobbyServiceException){/* Generated Relay codes still work if Lobby is unavailable. */}
             return code;

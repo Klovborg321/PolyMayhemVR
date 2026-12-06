@@ -11,7 +11,9 @@ namespace WormsVR
         string reportedScene="";int reportedRun=-1;
         public bool MenuOpen=>menuOpen;
         public void CloseForMatch(){SetMenu(false,true);}
-        public bool AllPlayersInStage(string scene,int run)=>!Connected||!IsHost||(ConnectedIds.Count>=room.Expected&&room.AllLoaded(ConnectedIds,scene,run));
+        // The expected party size only gates the first START MATCH (StartRoom/CanStart). Later rounds wait for whoever
+        // is still connected, so a player leaving mid-session can no longer freeze replay, next course or round 2.
+        public bool AllPlayersInStage(string scene,int run)=>!Connected||!IsHost||room.AllLoaded(ConnectedIds,scene,run);
         public void ReportStageReady(string scene,int run)
         {
             if(!Connected)return;
