@@ -102,7 +102,7 @@ namespace WormsVR
             if(Enum.TryParse(frame.phase,out Phase state))phase=state;SelectedMode=(WormRoomMode)frame.match.mode;
             multiplayer.ReportStageReady(ActiveScenePath,frame.run);
             if((WormMission)frame.match.mission==WormMission.Football&&(remote?.run!=frame.run||missionWorld.transform.Find("Open football playfield collision")==null)){missionWorld.FootballCenter=stage.footballCenter.position;missionWorld.FootballRotation=stage.footballCenter.rotation;missionWorld.FootballHalfSize=stage.footballHalfSize;missionWorld.BuildFootballCourt(stage);}
-            raiders.ApplyNetworkFrame(frame.raiders);missionWorld.Synchronize(frame.match.props,true);
+            raiders.ApplyNetworkFrame(frame.raiders);missionWorld.SetReplicaBallVelocity(frame.match.ballVelocity);missionWorld.Synchronize(frame.match.props,true);
             bool alreadyPaid=paidReward;PayRewardIfNeeded(frame.match.complete,frame.match.winner,frame.match.teamDeathmatch,(WormMission)frame.match.mission);
             if(alreadyPaid&&frame.match.complete)resultMessage+="\nYour reward: +"+stagePrize+" credits\nThe host can replay before the countdown ends.";
         }

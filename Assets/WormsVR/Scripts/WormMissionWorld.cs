@@ -168,8 +168,16 @@ namespace WormsVR
             replica=isReplica;var live=liveProps;live.Clear();
             for(int propIndex=0;propIndex<props.Count;propIndex++)
             {
-                var prop=props[propIndex];live.Add(prop.id);if(!visuals.TryGetValue(prop.id,out var visual)){visual=BuildProp(prop);visuals[prop.id]=visual;}
-                float travel=Vector3.Distance(visual.position,prop.position);visual.position=prop.position;visual.rotation=prop.rotation;
+                var prop=props[propIndex];live.Add(prop.id);bool created=false;if(!visuals.TryGetValue(prop.id,out var visual)){visual=BuildProp(prop);visuals[prop.id]=visual;created=true;}
+                float travel;
+                if(isReplica)
+                {
+                    // Clients get props 8 times a second: remember the target and glide there in Update instead of jumping.
+                    var previous=replicaTargets.TryGetValue(prop.id,out var old)?old.Position:visual.position;travel=Vector3.Distance(previous,prop.position);
+                    replicaTargets[prop.id]=new ReplicaTarget{Position=prop.position,Rotation=prop.rotation,Received=Time.unscaledTime,Prop=prop};
+                    if(created||travel>SnapDistance){visual.position=prop.position;visual.rotation=prop.rotation;}
+                }
+                else{travel=Vector3.Distance(visual.position,prop.position);visual.position=prop.position;visual.rotation=prop.rotation;}
                 if(prop.kind==(int)WormPropKind.Truck&&travel<3)foreach(Transform child in visual)if(child.name=="Wheel")child.Rotate(Vector3.up,travel*90,Space.Self);
                 var label=visual.GetComponentInChildren<TextMesh>(true);if(label!=null&&game!=null&&game.Player!=null){label.gameObject.SetActive(Vector3.Distance(game.Player.BodyPosition,prop.position)<7);label.transform.rotation=Quaternion.LookRotation(label.transform.position-game.Player.View.position);}
                 if(prop.kind==(int)WormPropKind.Flag){var cloth=visual.Find("Rippling flag");if(cloth!=null)cloth.localRotation=Quaternion.Euler(0,Mathf.Sin(Time.time*3)*8,0);}
@@ -179,7 +187,33 @@ namespace WormsVR
                 var target=visual.GetComponent<WormHitTarget>();if(target!=null){target.index=prop.id;target.team=prop.team;}
             }
             removedProps.Clear();foreach(var pair in visuals)if(!live.Contains(pair.Key))removedProps.Add(pair.Key);
-            foreach(var id in removedProps){WormSwarm.DestroyOwned(visuals[id].gameObject);visuals.Remove(id);}
+            foreach(var id in removedProps){WormSwarm.DestroyOwned(visuals[id].gameObject);visuals.Remove(id);replicaTargets.Remove(id);}
+            if(!isReplica)replicaTargets.Clear();
+        }
+        struct ReplicaTarget{public Vector3 Position;public Quaternion Rotation;public float Received;public WormPropFrame Prop;}
+        const float SnapDistance=6;
+        readonly Dictionary<int,ReplicaTarget> replicaTargets=new Dictionary<int,ReplicaTarget>();
+        Vector3 replicaBallVelocity;
+        /// <summary>Client only: the ball's velocity from the latest snapshot, used to predict it between snapshots.</summary>
+        public void SetReplicaBallVelocity(Vector3 velocity){replicaBallVelocity=velocity;}
+        void Update()
+        {
+            if(!replica||replicaTargets.Count==0)return;
+            float now=Time.unscaledTime,blend=1-Mathf.Exp(-14*Time.deltaTime),ballBlend=1-Mathf.Exp(-30*Time.deltaTime);
+            foreach(var pair in replicaTargets)
+            {
+                if(!visuals.TryGetValue(pair.Key,out var visual)||visual==null)continue;var target=pair.Value;
+                if(target.Prop.kind==(int)WormPropKind.Ball)
+                {
+                    // Extrapolate the ball along its last known flight (up to 0.25 s) so football is playable as a client.
+                    float age=Mathf.Min(.25f,now-target.Received);
+                    var predicted=target.Position+replicaBallVelocity*age+Vector3.down*(.5f*WormBeachBallPhysics.Gravity*age*age);
+                    visual.position=Vector3.Lerp(visual.position,predicted,ballBlend);
+                }
+                else visual.position=Vector3.Lerp(visual.position,target.Position,blend);
+                visual.rotation=Quaternion.Slerp(visual.rotation,target.Rotation,blend);
+                if(visual.gameObject.activeSelf)AnimateThemeProp(visual,target.Prop);
+            }
         }
         Material Mat(string key,Color color)
         {
@@ -263,7 +297,7 @@ namespace WormsVR
             if(footballCourt!=null){footballCourt.Restore();WormSwarm.DestroyOwned(footballCourt.gameObject);}
             var go=new GameObject("Open football playfield collision");go.transform.SetParent(transform,false);footballCourt=go.AddComponent<WormFootballCourt>();footballCourt.Build(stage,FootballCenter,FootballRotation,FootballHalfSize,FootballGoalHalfWidth,FootballGoalHeight);
         }
-        public void Clear(){if(footballCourt!=null){footballCourt.Restore();WormSwarm.DestroyOwned(footballCourt.gameObject);footballCourt=null;}BackingFrom=int.MaxValue;foreach(var visual in visuals.Values)if(visual!=null)WormSwarm.DestroyOwned(visual.gameObject);visuals.Clear();HidingSpots.Clear();OuterSpots.Clear();Route.Clear();SpawnPoints.Clear();ZombieRoutes.Clear();}
+        public void Clear(){if(footballCourt!=null){footballCourt.Restore();WormSwarm.DestroyOwned(footballCourt.gameObject);footballCourt=null;}BackingFrom=int.MaxValue;foreach(var visual in visuals.Values)if(visual!=null)WormSwarm.DestroyOwned(visual.gameObject);visuals.Clear();replicaTargets.Clear();HidingSpots.Clear();OuterSpots.Clear();Route.Clear();SpawnPoints.Clear();ZombieRoutes.Clear();}
         void OnDestroy(){Clear();pickupModels?.Dispose();foreach(var material in materials.Values)WormSwarm.DestroyOwned(material);foreach(var mesh in meshes)WormSwarm.DestroyOwned(mesh);}
     }
 }

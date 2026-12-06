@@ -641,7 +641,12 @@ namespace WormsVR
             public WeaponKind Weapon;
             public Vector3 TargetHead,TargetLeft,TargetRight;
             public Quaternion TargetHeadQ,TargetLeftQ,TargetRightQ;
+            public readonly List<PeerSample> Samples=new List<PeerSample>(PeerBufferSize);
         }
+        struct PeerSample{public float Time;public Vector3 Head,Left,Right;public Quaternion HeadQ,LeftQ,RightQ;}
+        const int PeerBufferSize=12;
+        // Remote players are drawn this far in the past so there are always two poses to blend between (poses arrive at 20 Hz).
+        const float PeerInterpolationDelay=.1f;
         readonly Dictionary<ulong,PeerAvatar> peers=new Dictionary<ulong,PeerAvatar>();
         public void UpdatePeer(ulong id,Vector3 headPosition,Quaternion headRotation,Vector3 leftPosition,Quaternion leftRotation,Vector3 rightPosition,Quaternion rightRotation,WeaponKind weapon,bool leftVisible)
         {
@@ -665,6 +670,8 @@ namespace WormsVR
             peer.TargetHead=headPosition;peer.TargetHeadQ=headRotation;
             peer.TargetLeft=leftPosition;peer.TargetLeftQ=leftRotation;
             peer.TargetRight=rightPosition;peer.TargetRightQ=rightRotation;
+            if(peer.Samples.Count>=PeerBufferSize)peer.Samples.RemoveAt(0);
+            peer.Samples.Add(new PeerSample{Time=Time.unscaledTime,Head=headPosition,HeadQ=headRotation,Left=leftPosition,LeftQ=leftRotation,Right=rightPosition,RightQ=rightRotation});
             peer.Left.Root.gameObject.SetActive(leftVisible);
         }
         public void SetPeerState(ulong id,bool alive,bool friendly)
@@ -694,13 +701,19 @@ namespace WormsVR
         public void RemovePeer(ulong id) { if(peers.TryGetValue(id,out var peer)) { WormSwarm.DestroyOwned(peer.Root.gameObject);peers.Remove(id); } }
         void InterpolatePeers()
         {
-            float blend=1-Mathf.Exp(-20*Time.deltaTime);
+            float renderTime=Time.unscaledTime-PeerInterpolationDelay;
             foreach(var peer in peers.Values)
             {
-                peer.Body.SetPositionAndRotation(peer.Head.position+Vector3.down*.5f,Quaternion.Euler(0,peer.TargetHeadQ.eulerAngles.y,0));
-                peer.Head.SetPositionAndRotation(Vector3.Lerp(peer.Head.position,peer.TargetHead,blend),Quaternion.Slerp(peer.Head.rotation,peer.TargetHeadQ,blend));
-                peer.Left.Root.SetPositionAndRotation(Vector3.Lerp(peer.Left.Root.position,peer.TargetLeft,blend),Quaternion.Slerp(peer.Left.Root.rotation,peer.TargetLeftQ,blend));
-                peer.Right.Root.SetPositionAndRotation(Vector3.Lerp(peer.Right.Root.position,peer.TargetRight,blend),Quaternion.Slerp(peer.Right.Root.rotation,peer.TargetRightQ,blend));
+                var samples=peer.Samples;if(samples.Count==0)continue;
+                // Find the two received poses around renderTime and blend between them; hold the newest if packets are late.
+                PeerSample a=samples[0],b=a;float t=0;
+                if(renderTime>=samples[samples.Count-1].Time){a=b=samples[samples.Count-1];}
+                else if(renderTime>samples[0].Time)
+                    for(int i=1;i<samples.Count;i++)if(samples[i].Time>=renderTime){a=samples[i-1];b=samples[i];t=Mathf.InverseLerp(a.Time,b.Time,renderTime);break;}
+                peer.Head.SetPositionAndRotation(Vector3.Lerp(a.Head,b.Head,t),Quaternion.Slerp(a.HeadQ,b.HeadQ,t));
+                peer.Left.Root.SetPositionAndRotation(Vector3.Lerp(a.Left,b.Left,t),Quaternion.Slerp(a.LeftQ,b.LeftQ,t));
+                peer.Right.Root.SetPositionAndRotation(Vector3.Lerp(a.Right,b.Right,t),Quaternion.Slerp(a.RightQ,b.RightQ,t));
+                peer.Body.SetPositionAndRotation(peer.Head.position+Vector3.down*.5f,Quaternion.Euler(0,peer.Head.rotation.eulerAngles.y,0));
             }
         }
         public void ClearPeers() { foreach(var peer in peers.Values) if(peer.Root!=null) WormSwarm.DestroyOwned(peer.Root.gameObject);peers.Clear(); }

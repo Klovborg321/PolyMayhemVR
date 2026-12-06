@@ -293,6 +293,8 @@ namespace WormsVR
                         var pose=packet.pose;if(!Finite(pose.head)||!Finite(pose.left)||!Finite(pose.right)||Vector3.Distance(pose.head,pose.left)>3||Vector3.Distance(pose.head,pose.right)>3)return;
                         var bounds=game.Player.MovementBounds;if(game.Player.RestrictMovementToBounds&&(pose.head.x<bounds.min.x-3||pose.head.x>bounds.max.x+3||pose.head.z<bounds.min.z-3||pose.head.z>bounds.max.z+3))return;
                         pose.id=from;pose.weapon=Mathf.Clamp(pose.weapon,0,5);game.MoveActor(from,pose.head-Vector3.up*.45f,pose.spawnVersion);players[from]=pose;ShowPose(pose);if(pose.controlsActive)game.SubmitPaddles(from,pose.left,pose.leftQ,pose.right,pose.rightQ,pose.leftVisible);
+                        // Relay straight away (20 Hz, unreliable) instead of waiting for the 8 Hz world snapshot.
+                        var relay=new Message{kind="pose",pose=pose};foreach(var id in manager.ConnectedClientsIds)if(id!=manager.LocalClientId&&id!=from)Send(id,relay);
                     }
                     else if(packet.kind=="paddle"&&game.IsFootball&&game.IsFighting&&Finite(packet.start)&&Finite(packet.direction)&&packet.direction.sqrMagnitude>.8f&&packet.direction.sqrMagnitude<1.2f&&players.TryGetValue(from,out var paddlePose)&&paddlePose.controlsActive&&Vector3.Distance(paddlePose.head,packet.start)<2.5f)game.Match?.Paddle(from,1,packet.start,packet.direction,Time.unscaledTime,true);
                     else if(packet.kind=="shot") ProcessShot(from,packet);
@@ -305,9 +307,12 @@ namespace WormsVR
                     else if(packet.kind=="world"&&packet.world!=null&&packet.world.raiders!=null&&packet.world.raiders.pilots!=null&&packet.world.raiders.pilots.Length<=WormRaiders.MaxActiveShips)
                     {
                         game.ApplyNetworkFrame(packet.world);var live=new HashSet<ulong>();
-                        if(packet.players!=null&&packet.players.Length<=WormSessionSettings.MaxPlayers) foreach(var pose in packet.players) if(pose.id!=manager.LocalClientId) { live.Add(pose.id);players[pose.id]=pose;ShowPose(pose); }
+                        // The snapshot only says who is still in the room; movement arrives in the 20 Hz "pose" messages.
+                        if(packet.players!=null&&packet.players.Length<=WormSessionSettings.MaxPlayers) foreach(var pose in packet.players) if(pose.id!=manager.LocalClientId) { live.Add(pose.id);if(!players.ContainsKey(pose.id)){players[pose.id]=pose;ShowPose(pose);} }
                         foreach(var id in new List<ulong>(players.Keys)) if(!live.Contains(id)) { players.Remove(id);game.Player.RemovePeer(id); }
                     }
+                    else if(packet.kind=="pose"&&packet.pose!=null&&packet.pose.id!=manager.LocalClientId&&Finite(packet.pose.head)&&Finite(packet.pose.left)&&Finite(packet.pose.right))
+                    {packet.pose.weapon=Mathf.Clamp(packet.pose.weapon,0,5);players[packet.pose.id]=packet.pose;ShowPose(packet.pose);}
                     else if(packet.kind=="shotfx")
                     {
                         if(packet.actor!=manager.LocalClientId){game.RemoteShotSound(packet.start);game.Player.ShowNetworkShot(packet.start,packet.end,(WeaponKind)Mathf.Clamp(packet.weapon,0,5),packet.actor,packet.hand);}
@@ -366,7 +371,7 @@ namespace WormsVR
                 if(!IsHost&&game.IsFootball&&game.IsFighting&&!game.Player.IsVR&&!game.Player.InputBlocked&&Mouse.current!=null&&Mouse.current.leftButton.wasPressedThisFrame)Send(0,new Message{kind="paddle",start=game.Player.RightSelector.position,direction=game.Player.RightSelector.forward,hand=1});
 #endif
                 if(Time.unscaledTime>=nextPoseSend)
-                { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();if(IsHost){players[manager.LocalClientId]=pose;}else Send(0,new Message{kind="pose",pose=pose}); }
+                { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();var message=new Message{kind="pose",pose=pose};if(IsHost){players[manager.LocalClientId]=pose;Broadcast(message);}else Send(0,message); }
                 if(IsHost&&Time.unscaledTime>=nextSnapshot)
                 { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();Broadcast(new Message{kind="world",world=game.CaptureNetworkFrame(),players=new List<PoseFrame>(players.Values).ToArray()}); }
             }
