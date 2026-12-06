@@ -18,12 +18,14 @@ namespace WormsVR
         sealed class Pilot
         {
             public WormRaider Actor;public float Cooldown,Charge,OrbitAngle,OrbitTime;public bool OrbitStarted;public Vector3 Home,LastSeen;public float Memory,BurnUntil,NextBurn;public ulong PaintOwner;
-            public bool HasOrder;public Vector3 Order;public Vector3 Aim,TargetPosition;public Quaternion TargetRotation;
+            public bool HasOrder,CachedVisible;public float NextSight,CachedNearest;public Vector3 CachedTarget;public Vector3 Order;public Vector3 Aim,TargetPosition;public Quaternion TargetRotation;
         }
         sealed class Bullet
         { public int Id;public Transform Visual;public Vector3 Position,Velocity;public float Life; }
         readonly Dictionary<int,Pilot> pilots=new Dictionary<int,Pilot>();
         readonly Dictionary<int,Bullet> bullets=new Dictionary<int,Bullet>();
+        readonly List<Pilot> simulationPilots=new List<Pilot>(MaxActiveShips);readonly List<Bullet> simulationBullets=new List<Bullet>(128);readonly List<WormRaider> actorList=new List<WormRaider>(MaxActiveShips);
+        static readonly float[] AvoidanceAngles={45,-45,90,-90};
         readonly List<Material> materials=new List<Material>();
         readonly RaycastHit[] sceneryHits=new RaycastHit[24];
         WormGame game;Mesh hoop;Material shell,suit,skin,white,black,hair,glow,red;
@@ -91,7 +93,7 @@ namespace WormsVR
             return new Pilot{Actor=actor,Cooldown=1.0f,TargetPosition=position,TargetRotation=Quaternion.identity,Home=position,LastSeen=position};
         }
         public bool TryGet(int id,out WormRaider actor){if(pilots.TryGetValue(id,out var pilot)&&pilot.Actor.Health>0){actor=pilot.Actor;return true;}actor=null;return false;}
-        public List<WormRaider> Actors(){var list=new List<WormRaider>();foreach(var pilot in pilots.Values)list.Add(pilot.Actor);return list;}
+        public List<WormRaider> Actors(){var list=actorList;list.Clear();foreach(var pilot in pilots.Values)list.Add(pilot.Actor);return list;}
         public void Order(int id,Vector3 position){if(pilots.TryGetValue(id,out var pilot)){pilot.HasOrder=true;pilot.Order=position;}}
         public WormRaider TrySpawn(Vector3 position,bool atSplit=false)=>TrySpawn(position,position);
         public WormRaider TrySpawn(Vector3 position,Vector3 rally)
@@ -129,17 +131,23 @@ namespace WormsVR
         public void AdvanceSimulation(float seconds,IReadOnlyList<Vector3> targets)
         {
             if(replica||targets==null||targets.Count==0)return;simulationClock+=seconds;
-            foreach(var pilot in new List<Pilot>(pilots.Values))
+            simulationPilots.Clear();simulationPilots.AddRange(pilots.Values);
+            foreach(var pilot in simulationPilots)
             {
                 var actor=pilot.Actor;
                 if(pilot.BurnUntil>simulationClock&&simulationClock>=pilot.NextBurn){pilot.NextBurn=simulationClock+.3f;if(Damage(actor,1,pilot.PaintOwner)&&actor.Health<=0)continue;}
-                Vector3 position=actor.transform.position,target=pilot.LastSeen;float nearest=float.MaxValue;bool visible=false;
-                foreach(var candidate in targets)
+                Vector3 position=actor.transform.position;
+                if(simulationClock>=pilot.NextSight)
                 {
-                    float distance=(candidate-position).sqrMagnitude;
-                    if(distance<nearest&&distance<65*65&&WormGeometry.ClearSight(gameObject.scene.GetPhysicsScene(),position,candidate))
-                    {nearest=distance;target=candidate;visible=true;}
+                    pilot.NextSight=simulationClock+.14f+(actor.Id%4)*.009f;pilot.CachedVisible=false;pilot.CachedNearest=float.MaxValue;
+                    foreach(var candidate in targets)
+                    {
+                        float distance=(candidate-position).sqrMagnitude;
+                        if(distance<pilot.CachedNearest&&distance<65*65&&WormGeometry.ClearSight(gameObject.scene.GetPhysicsScene(),position,candidate))
+                        {pilot.CachedNearest=distance;pilot.CachedTarget=candidate;pilot.CachedVisible=true;}
+                    }
                 }
+                Vector3 target=pilot.CachedVisible?pilot.CachedTarget:pilot.LastSeen;float nearest=pilot.CachedNearest;bool visible=pilot.CachedVisible;
                 if(visible){pilot.LastSeen=target;pilot.Memory=3;}else{pilot.Memory=Mathf.Max(0,pilot.Memory-seconds);pilot.Charge=0;target=pilot.Memory>0?pilot.LastSeen:pilot.Home;}
 
                 Vector3 away=position-target;away.y=0;if(away.sqrMagnitude<.01f)away=Vector3.back;away.Normalize();
@@ -154,7 +162,7 @@ namespace WormsVR
                 if(SceneryBlocked(position,nextPosition,1.3f))
                 {
                     var delta=nextPosition-position;bool bypass=false;
-                    foreach(float angle in new[]{45f,-45f,90f,-90f}){var side=position+Quaternion.Euler(0,angle,0)*delta;if(!SceneryBlocked(position,side,1.3f)){nextPosition=side;bypass=true;break;}}
+                    foreach(float angle in AvoidanceAngles){var side=position+Quaternion.Euler(0,angle,0)*delta;if(!SceneryBlocked(position,side,1.3f)){nextPosition=side;bypass=true;break;}}
                     if(!bypass)nextPosition=position+Vector3.up*13.5f*(game.Match?.EnemySpeed??1)*seconds;
                 }
                 actor.transform.position=nextPosition;
@@ -174,7 +182,8 @@ namespace WormsVR
                 else if(visible&&pilot.Cooldown<=0&&nearest<45*45)
                 {pilot.Aim=target;pilot.Charge=.35f;}
             }
-            foreach(var bullet in new List<Bullet>(bullets.Values))
+            simulationBullets.Clear();simulationBullets.AddRange(bullets.Values);
+            foreach(var bullet in simulationBullets)
             {
                 bullet.Life-=seconds;Vector3 next=bullet.Position+bullet.Velocity*seconds;
                 float distance=Vector3.Distance(bullet.Position,next);bool blocked=false;

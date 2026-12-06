@@ -34,6 +34,7 @@ namespace WormsVR
         public void SetPaddleMode(bool enabled)
         {
             if(paddleMode==enabled)return;paddleMode=enabled;
+            if(enabled){foreach(var bolt in bolts)if(bolt!=null)bolt.Visual.gameObject.SetActive(false);foreach(var beam in networkBeams.Values){beam.Until=0;beam.Line.enabled=false;}}
             if(left!=null)BuildWeapon(left);if(right!=null)BuildWeapon(right);
             foreach(var peer in peers.Values){var saved=equipped;equipped=peer.Weapon;BuildWeapon(peer.Left);BuildWeapon(peer.Right);equipped=saved;}
         }
@@ -445,7 +446,8 @@ namespace WormsVR
             {
                 hand.ScopeCamera.fieldOfView=sniperZoom.FieldOfView(view.GetComponent<Camera>().fieldOfView);
                 if(hand.ShownZoom!=sniperZoom.Magnification){hand.ShownZoom=sniperZoom.Magnification;hand.ScopeLabel.text=hand.ShownZoom+"x   "+(IsVR?"A":"Z")+": ZOOM";}
-                hand.ScopeCamera.enabled=equipped==WeaponKind.Sniper&&!InputBlocked&&!SelectorMode&&hand.Model.gameObject.activeInHierarchy&&Vector3.Distance(view.position,hand.Model.TransformPoint(new Vector3(0,.29f,.09f)))<.95f;
+                var other=hand==left?right:left;float eyeDistance=Vector3.Distance(view.position,hand.Model.TransformPoint(new Vector3(0,.29f,.09f)));float otherDistance=other!=null&&other.Root.gameObject.activeInHierarchy?Vector3.Distance(view.position,other.Model.TransformPoint(new Vector3(0,.29f,.09f))):float.MaxValue;
+                hand.ScopeCamera.enabled=equipped==WeaponKind.Sniper&&!InputBlocked&&!SelectorMode&&hand.Model.gameObject.activeInHierarchy&&eyeDistance<.95f&&(eyeDistance<otherDistance||Mathf.Approximately(eyeDistance,otherDistance)&&hand==right);
             }
             if(hand.ChargeMeter!=null&&equipped==WeaponKind.Rail)
             {
@@ -470,7 +472,9 @@ namespace WormsVR
         }
         void BuildWeapon(Hand hand)
         {
-            hand.Laser.Cancel(Time.time);hand.NextShot=0;hand.Beam.enabled=false;
+            hand.Laser.Cancel(Time.time);hand.NextShot=0;hand.Beam.enabled=false;hand.Recoil=0;hand.TraceUntil=0;
+            hand.Model.localPosition=Vector3.zero;hand.Model.localRotation=Quaternion.identity;
+            foreach(Transform child in hand.Root)if(child!=hand.Model&&child.GetComponent<LineRenderer>()==null)child.gameObject.SetActive(!paddleMode);
             if(hand.ScopeSurface!=null){materials.Remove(hand.ScopeSurface);WormSwarm.DestroyOwned(hand.ScopeSurface);hand.ScopeSurface=null;}
             hand.ScopeLabel=null;hand.ShownZoom=0;
             if(hand.ScopeTexture!=null){hand.ScopeTexture.Release();WormSwarm.DestroyOwned(hand.ScopeTexture);hand.ScopeTexture=null;hand.ScopeCamera=null;}
@@ -478,9 +482,10 @@ namespace WormsVR
             { var old = hand.Model.GetChild(i).gameObject; old.SetActive(false); WormSwarm.DestroyOwned(old); }
             if(paddleMode)
             {
-                Round(hand.Model,"Paddle handle",new Vector3(0,.08f,.13f),new Vector3(.075f,.30f,.075f),glove);
-                Round(hand.Model,"Paddle rim",WormBeachBallPhysics.PaddleHead,new Vector3(.65f,.70f,.075f),metal);
-                Round(hand.Model,"Paddle coloured face",WormBeachBallPhysics.PaddleHead+Vector3.forward*.02f,new Vector3(.59f,.64f,.07f),hand==left?amber:cyan);
+                Round(hand.Model,"Paddle handle",new Vector3(0,0,.10f),new Vector3(.055f,.075f,.27f),glove);
+                Round(hand.Model,"Paddle wooden rim",WormBeachBallPhysics.PaddleHead,new Vector3(.055f,.49f,.55f),amber);
+                Round(hand.Model,"Paddle coloured face",WormBeachBallPhysics.PaddleHead+Vector3.right*.022f,new Vector3(.018f,.46f,.52f),violet);
+                Round(hand.Model,"Paddle black rubber back",WormBeachBallPhysics.PaddleHead-Vector3.right*.022f,new Vector3(.018f,.46f,.52f),glove);
                 hand.Muzzle=new GameObject("Paddle tip").transform;hand.Muzzle.SetParent(hand.Model,false);hand.Muzzle.localPosition=WormBeachBallPhysics.PaddleHead;
                 hand.Flash=Round(hand.Muzzle,"Inactive paddle flash",Vector3.zero,Vector3.one*.01f,cyan);hand.Flash.SetActive(false);hand.ChargeMeter=null;return;
             }
@@ -631,7 +636,7 @@ namespace WormsVR
         }
         sealed class PeerAvatar
         {
-            public Transform Root, Head,Body;
+            public Transform Root, Head,Body;public Renderer Visor;
             public Hand Left,Right;
             public WeaponKind Weapon;
             public Vector3 TargetHead,TargetLeft,TargetRight;
@@ -650,7 +655,7 @@ namespace WormsVR
                 peer.Left=CreateHand("Partner left gun");peer.Right=CreateHand("Partner right gun");
                 peer.Left.Root.SetParent(peer.Root,false);peer.Right.Root.SetParent(peer.Root,false);
                 peer.Weapon=weapon;var saved=equipped;equipped=weapon;BuildWeapon(peer.Left);BuildWeapon(peer.Right);equipped=saved;
-                peers.Add(id,peer);
+                peer.Visor=peer.Head.Find("Visor").GetComponent<Renderer>();peers.Add(id,peer);
                 peer.Head.SetPositionAndRotation(headPosition,headRotation);
                 peer.Left.Root.SetPositionAndRotation(leftPosition,leftRotation);
                 peer.Right.Root.SetPositionAndRotation(rightPosition,rightRotation);
@@ -665,8 +670,7 @@ namespace WormsVR
         public void SetPeerState(ulong id,bool alive,bool friendly)
         {
             if(!peers.TryGetValue(id,out var peer))return;peer.Root.gameObject.SetActive(alive);
-            foreach(var renderer in peer.Head.GetComponentsInChildren<Renderer>())if(renderer.name=="Visor")
-            {var block=new MaterialPropertyBlock();var color=friendly?Color.cyan:new Color(1,.15f,.12f);block.SetColor("_BaseColor",color);block.SetColor("_Color",color);renderer.SetPropertyBlock(block);}
+            if(peer.Visor!=null){if(teamBlock==null)teamBlock=new MaterialPropertyBlock();var color=friendly?Color.cyan:new Color(1,.15f,.12f);teamBlock.SetColor("_BaseColor",color);teamBlock.SetColor("_Color",color);peer.Visor.SetPropertyBlock(teamBlock);}
         }
         MaterialPropertyBlock teamBlock;
         public void SetLocalTeam(int team,bool teamMode,bool protectedSpawn)

@@ -36,7 +36,7 @@ namespace WormsVR
         }
         [Serializable] sealed class Message
         {
-            public string kind,scene;public int run;public bool ready;public WormLobbyFrame lobby; public ulong actor; public PoseFrame pose;
+            public string kind,scene,displayName;public int run;public bool ready;public WormLobbyFrame lobby; public ulong actor; public PoseFrame pose;
             public PoseFrame[] players; public WormGame.GameFrame world;
             public Vector3 start,direction,end; public int weapon,hand;public bool hit;
         }
@@ -52,7 +52,7 @@ namespace WormsVR
         readonly Text[] themeNames=new Text[6],themeModes=new Text[6];
         bool resultsPointer;
         string enteredCode="",roomCode="",status="Choose themes, difficulty, and a course.",voiceStatus="Voice off";
-        float nextSnapshot,nextPoseSend,connectDeadline;
+        float nextSnapshot,nextPoseSend,connectDeadline,nextMenuLabels;
         bool menuOpen,menuHeld,triggerHeld,busy,joining,closing,micMuted=true;
         int operation;
         Collider hover;
@@ -61,7 +61,8 @@ namespace WormsVR
         public bool Connected=>manager!=null&&manager.IsListening&&(manager.IsServer||manager.IsConnectedClient);
         public bool IsHost=>Connected&&manager.IsServer;
         public ulong LocalId=>Connected?manager.LocalClientId:0;
-        public IReadOnlyList<ulong> ConnectedIds=>Connected&&IsHost?new List<ulong>(manager.ConnectedClientsIds):new List<ulong>{LocalId};
+        readonly ulong[] singleId=new ulong[1];
+        public IReadOnlyList<ulong> ConnectedIds {get{if(Connected&&IsHost)return manager.ConnectedClientsIds;singleId[0]=LocalId;return singleId;}}
         public void RegisterAction(Collider collider,Action action){buttons[collider]=action;}
         public void ShowMenu(){SetMenu(true);}
         public void StopSession(){Leave(false);SetMenu(true);}
@@ -71,6 +72,7 @@ namespace WormsVR
         {
             if(UnityServices.State!=ServicesInitializationState.Initialized) await UnityServices.InitializeAsync();
             if(!AuthenticationService.Instance.IsSignedIn) await AuthenticationService.Instance.SignInAnonymouslyAsync();
+            if(string.IsNullOrEmpty(AuthenticationService.Instance.PlayerName))try{await AuthenticationService.Instance.GetPlayerNameAsync();}catch(Exception){/* Room play still works if display names are unavailable. */}
         }
         public void Initialize(WormGame target)
         {
@@ -98,7 +100,7 @@ namespace WormsVR
         }
         async void Host()
         {
-            if(busy)return;
+            if(busy||joining)return;
             if(Connected){StartRoom();return;}
             busy=true;int version=++operation;status="Creating online room...";
             try
@@ -108,13 +110,13 @@ namespace WormsVR
                 if(version!=operation)return;
                 string code=await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
                 if(version!=operation)return;
-                if(!string.IsNullOrEmpty(enteredCode))
-                {
-                    if(enteredCode.Length<4)throw new InvalidOperationException("Choose a code of 4 to 12 letters or numbers, or leave it empty.");
-                    string reserved=await WormRoomDirectory.Create(enteredCode,code);
+                string chosenCode=string.IsNullOrEmpty(enteredCode)?code:enteredCode;
+                if(chosenCode.Length<4)throw new InvalidOperationException("Choose a code of 4 to 12 letters or numbers, or leave it empty.");
+                try{
+                    string reserved=await WormRoomDirectory.Create(chosenCode,code,WormRoomDirectory.Metadata(CurrentRoomPreview(chosenCode),publicRoom));
                     if(version!=operation){await WormRoomDirectory.Delete(reserved);return;}
-                    lobbyId=reserved;code=enteredCode;nextHeartbeat=Time.unscaledTime+15;
-                }
+                    lobbyId=reserved;code=chosenCode;nextHeartbeat=Time.unscaledTime+15;nextDirectoryUpdate=Time.unscaledTime+5;
+                }catch(Exception){if(!string.IsNullOrEmpty(enteredCode))throw;Debug.LogWarning("Public room listing unavailable; generated Relay code still works.");}
                 transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation,"dtls"));
                 manager.NetworkConfig.ConnectionData=Encoding.UTF8.GetBytes(Protocol);
                 if(!manager.StartHost()) throw new InvalidOperationException("Could not start host.");
@@ -126,7 +128,7 @@ namespace WormsVR
         }
         async void Join()
         {
-            if(busy||Connected||enteredCode.Length<4) return;
+            if(busy||joining||Connected||enteredCode.Length<4) return;
             busy=true;int version=++operation;status="Joining room...";
             try
             {
@@ -156,7 +158,8 @@ namespace WormsVR
             if(manager.IsServer){room.SetReady(id,false);game.AddActor(id);PublishLobby();}
             if(id==manager.LocalClientId)
             {
-                joining=false;
+                joining=false;playerNames[id]=LocalDisplayName;
+                if(!manager.IsServer)Send(0,new Message{kind="hello",displayName=LocalDisplayName});
                 if(!manager.IsServer) { status="Connected / room "+roomCode+". Press READY when everyone has joined.";SetMenu(true); }
             }
         }
@@ -168,7 +171,7 @@ namespace WormsVR
                 string reason=manager.DisconnectReason;
                 Leave(true);status=string.IsNullOrEmpty(reason)?"Disconnected. The host may have left.":reason;SetMenu(true);
             }
-            else { room.Remove(id);PublishLobby();game.RemoveActor(id);players.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
+            else { playerNames.Remove(id);room.Remove(id);PublishLobby();game.RemoveActor(id);players.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
         }
         void TransportFailed() { if(!closing) { Leave(true);status="Connection lost. You are back in solo.";SetMenu(true); } }
         public void Leave(bool resume)
@@ -178,7 +181,7 @@ namespace WormsVR
             {
                 WormVoice.SetMuted(true);WormVoice.Leave();micMuted=true;voiceStatus="Voice off";
                 if(manager!=null) manager.Shutdown();
-                room.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();roomCode="";ReleaseDirectory();
+                room.Clear();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();roomCode="";ReleaseDirectory();
                 if(game!=null&&game.Player!=null) { game.Player.ClearPeers();game.Player.LocalDamageEnabled=true;if(resume)game.SetNetworkClient(false); }
                 status="Solo / room closed";
             }
@@ -254,7 +257,8 @@ namespace WormsVR
                 if(IsHost)
                 {
                     if(!manager.ConnectedClients.ContainsKey(from))return;
-                    if(packet.kind=="ready"&&game.AtMainMenu){room.SetReady(from,packet.ready);PublishLobby();}
+                    if(packet.kind=="hello"){playerNames[from]=WormRoomDirectory.Clean(packet.displayName,24);PublishLobby();}
+                    else if(packet.kind=="ready"&&game.AtMainMenu){room.SetReady(from,packet.ready);PublishLobby();}
                     else if(packet.kind=="loaded"&&!string.IsNullOrEmpty(packet.scene)){room.Loaded(from,packet.scene,packet.run);}
                     else if(packet.kind=="pose"&&packet.pose!=null)
                     {
@@ -270,7 +274,7 @@ namespace WormsVR
                 else
                 {
                     if(from!=NetworkManager.ServerClientId)return;
-                    if(packet.kind=="lobby"&&packet.lobby!=null&&packet.lobby.joined!=null&&packet.lobby.joined.Length<=8){remoteLobby=packet.lobby;game.EnterRoomLobby(true);}
+                    if(packet.kind=="lobby"&&packet.lobby!=null&&packet.lobby.joined!=null&&packet.lobby.joined.Length<=8){remoteLobby=packet.lobby;game.EnterRoomLobby(true);ApplyLobbySettings(remoteLobby);}
                     else if(packet.kind=="world"&&packet.world!=null&&packet.world.raiders!=null&&packet.world.raiders.pilots!=null&&packet.world.raiders.pilots.Length<=WormRaiders.MaxActiveShips)
                     {
                         game.ApplyNetworkFrame(packet.world);var live=new HashSet<ulong>();
@@ -312,6 +316,7 @@ namespace WormsVR
         void Update()
         {
             if(game==null)return;
+            TickRoomDirectory();UpdateBrowserPage();
             // A failed/disconnected session must never leave solo guns harmless.
             game.Player.LocalDamageEnabled=!Connected||IsHost;
             bool menuButton=Pressed(XRNode.LeftHand,XRUsages.menuButton)||Pressed(XRNode.LeftHand,XRUsages.primaryButton);
@@ -337,6 +342,12 @@ namespace WormsVR
                 if(IsHost&&Time.unscaledTime>=nextSnapshot)
                 { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();Broadcast(new Message{kind="world",world=game.CaptureNetworkFrame(),players=new List<PoseFrame>(players.Values).ToArray()}); }
             }
+            if(menuOpen&&Time.unscaledTime>=nextMenuLabels){nextMenuLabels=Time.unscaledTime+.1f;
+            RefreshMenuLabels();}
+            if(menuOpen||resultsPointer)MenuInput();else pointer.enabled=false;
+        }
+        void RefreshMenuLabels()
+        {
             roomText.text=Connected?"Room: "+roomCode+"   Players: "+(IsHost?manager.ConnectedClientsIds.Count:players.Count+1):"Play with friends";
             statusText.text=status;codeText.text="ROOM CODE: "+(Connected?roomCode:enteredCode);voiceText.text=voiceStatus;
             difficultyText.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
@@ -350,7 +361,6 @@ namespace WormsVR
             }
             if(!string.IsNullOrEmpty(game.MenuError))statusText.text=game.MenuError;
             UpdateLobbyLabels();
-            if(menuOpen||resultsPointer)MenuInput();else pointer.enabled=false;
         }
         static bool Pressed(XRNode node,InputFeatureUsage<bool> feature) { var device=InputDevices.GetDeviceAtXRNode(node);return device.TryGetFeatureValue(feature,out bool value)&&value; }
         static bool Trigger(XRNode node) { var device=InputDevices.GetDeviceAtXRNode(node);return device.TryGetFeatureValue(XRUsages.trigger,out float value)&&value>.6f; }
@@ -361,7 +371,7 @@ namespace WormsVR
             triggerHeld=Trigger(XRNode.RightHand);
             if(!open)pointer.enabled=false;
             if(!game.Player.IsVR) { Cursor.lockState=CursorLockMode.None;Cursor.visible=true; }
-            if(open) { var camera=game.Player.View;menu.transform.SetPositionAndRotation(camera.position+camera.forward*2.2f,camera.rotation); }
+            if(open){bool enter=lobbyMenuScene!=SceneManager.GetActiveScene().handle.GetRawData();if(WormLobbyBillboard.Place(menu.transform,game.Player,enter))lobbyMenuScene=SceneManager.GetActiveScene().handle.GetRawData();else{menu.transform.localScale=Vector3.one*.0015f;var camera=game.Player.View;menu.transform.SetPositionAndRotation(camera.position+camera.forward*2.6f,camera.rotation);}}
         }
         void MenuInput()
         {
@@ -378,9 +388,9 @@ namespace WormsVR
                 if(Mouse.current!=null) { ray=camera.ScreenPointToRay(Mouse.current.position.ReadValue());pressed=Mouse.current.leftButton.isPressed; }
 #endif
             }
-            pointer.enabled=game.Player.IsVR;pointer.SetPosition(0,ray.origin);pointer.SetPosition(1,ray.origin+ray.direction*3);
+            pointer.enabled=game.Player.IsVR;pointer.SetPosition(0,ray.origin);pointer.SetPosition(1,ray.origin+ray.direction*(game.InLobbyScene?25:4));
             Collider found=null;
-            if(Physics.Raycast(ray,out var hit,4,~4,QueryTriggerInteraction.Collide)&&buttons.ContainsKey(hit.collider)) { found=hit.collider;pointer.SetPosition(1,hit.point); }
+            if(Physics.Raycast(ray,out var hit,game.InLobbyScene?25:4,~4,QueryTriggerInteraction.Collide)&&buttons.ContainsKey(hit.collider)) { found=hit.collider;pointer.SetPosition(1,hit.point); }
             if(hover!=found)
             {
                 if(hover!=null)hover.GetComponent<Image>().color=new Color(.07f,.16f,.24f);
@@ -390,22 +400,25 @@ namespace WormsVR
         }
         Text Label(Transform parent,string name,string text,Vector2 position,Vector2 size,int fontSize)
         {
+            if(parent==menu.transform&&pageParent!=null)parent=pageParent;
             var go=new GameObject(name,typeof(RectTransform),typeof(Text));go.transform.SetParent(parent,false);var rect=go.GetComponent<RectTransform>();rect.sizeDelta=size;rect.anchoredPosition=position;
             var label=go.GetComponent<Text>();label.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");label.fontSize=fontSize;label.alignment=TextAnchor.MiddleCenter;label.color=Color.white;label.text=text;label.raycastTarget=false;return label;
         }
         Text Button(string caption,Vector2 position,Vector2 size,Action action)
         {
-            var go=new GameObject(caption,typeof(RectTransform),typeof(Image));go.transform.SetParent(menu.transform,false);var rect=go.GetComponent<RectTransform>();rect.sizeDelta=size;rect.anchoredPosition=position;
+            var go=new GameObject(caption,typeof(RectTransform),typeof(Image));go.transform.SetParent(pageParent??menu.transform,false);var rect=go.GetComponent<RectTransform>();rect.sizeDelta=size;rect.anchoredPosition=position;
             go.GetComponent<Image>().color=new Color(.07f,.16f,.24f);var collider=go.AddComponent<BoxCollider>();collider.size=new Vector3(size.x,size.y,8);collider.isTrigger=true;
             buttons.Add(collider,action);return Label(go.transform,"Label",caption,Vector2.zero,size,24);
         }
         void CreateMenu()
         {
             menu=new GameObject("Main menu",typeof(RectTransform),typeof(Canvas));menu.transform.SetParent(transform,false);menu.transform.localScale=Vector3.one*.002f;
-            menu.GetComponent<RectTransform>().sizeDelta=new Vector2(1200,850);menu.GetComponent<Canvas>().renderMode=RenderMode.WorldSpace;
-            var background=new GameObject("Menu background",typeof(RectTransform),typeof(Image));background.transform.SetParent(menu.transform,false);background.GetComponent<RectTransform>().sizeDelta=new Vector2(1220,870);background.GetComponent<Image>().color=new Color(.018f,.035f,.055f,.98f);background.GetComponent<Image>().raycastTarget=false;
-            Label(menu.transform,"Title","WORM / RIFT  -  PLAY YOUR WAY",new Vector2(0,390),new Vector2(1160,55),32);
-            statusText=Label(menu.transform,"Status",status,new Vector2(0,335),new Vector2(1150,55),20);
+            menu.GetComponent<RectTransform>().sizeDelta=new Vector2(1200,1000);menu.GetComponent<Canvas>().renderMode=RenderMode.WorldSpace;
+            var background=new GameObject("Menu background",typeof(RectTransform),typeof(Image));background.transform.SetParent(menu.transform,false);background.GetComponent<RectTransform>().sizeDelta=new Vector2(1220,1000);background.GetComponent<Image>().color=new Color(.018f,.035f,.055f,.98f);background.GetComponent<Image>().raycastTarget=false;
+            Label(menu.transform,"Title","WORM / RIFT  -  PLAY YOUR WAY",new Vector2(0,445),new Vector2(1160,55),32);
+            statusText=Label(menu.transform,"Status",status,new Vector2(0,390),new Vector2(1150,55),20);
+            tabHost=Button("HOST",new Vector2(-300,325),new Vector2(530,50),()=>{joinTab=false;UpdateBrowserPage(true);});tabJoin=Button("JOIN",new Vector2(300,325),new Vector2(530,50),ShowJoinTab);
+            hostPage=Page("Host settings and room lobby",menu.transform).gameObject;pageParent=hostPage.transform;
             Button("",new Vector2(-330,270),new Vector2(420,55),()=>{if(!Connected||IsHost)game.Session.difficulty=(WormDifficulty)(((int)game.Session.difficulty+1)%3);});
             difficultyText=Label(menu.transform,"Difficulty","",new Vector2(-330,270),new Vector2(410,50),23);
             Button("",new Vector2(-330,205),new Vector2(420,55),()=>{if(!Connected||IsHost)game.SelectedCourse=(game.SelectedCourse+1)%(game.CourseCount+1);});
@@ -426,15 +439,16 @@ namespace WormsVR
             codeText=Label(menu.transform,"Code","ROOM CODE:",new Vector2(290,210),new Vector2(560,55),25);
             const string keys="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
             for(int i=0;i<keys.Length;i++){char key=keys[i];roomKeypad.Add(Button(key.ToString(),new Vector2(65+i%9*56,145-i/9*55),new Vector2(48,46),()=>{if(enteredCode.Length<12)enteredCode+=key;}).transform.parent.gameObject);}
-            rosterText=Label(menu.transform,"Lobby players","",new Vector2(290,65),new Vector2(550,220),21);rosterText.alignment=TextAnchor.UpperLeft;rosterText.supportRichText=true;
+            rosterText=Label(menu.transform,"Lobby players","",new Vector2(290,61),new Vector2(550,236),17);rosterText.alignment=TextAnchor.UpperLeft;rosterText.supportRichText=true;
             readyButtonText=Button("DELETE",new Vector2(145,-85),new Vector2(200,50),ReadyOrDelete);
             Button("MIC ON / OFF",new Vector2(410,-85),new Vector2(230,50),ToggleVoice);
             voiceText=Label(menu.transform,"Voice",voiceStatus,new Vector2(290,-145),new Vector2(560,45),20);
-            roomHint=Label(menu.transform,"Room hint","Empty code: random room. Or enter your own code.\nHost chooses themes and difficulty for everyone.",new Vector2(290,-210),new Vector2(560,75),19);
+            publicText=Button("[X] SHOW IN OPEN GAMES",new Vector2(290,-195),new Vector2(490,40),()=>{if(!Connected||IsHost){publicRoom=!publicRoom;nextDirectoryUpdate=0;UpdateBrowserPage(true);}});
+            roomHint=Label(menu.transform,"Room hint","",new Vector2(290,-240),new Vector2(560,40),16);
             hostButtonText=Button("CREATE ROOM",new Vector2(145,-285),new Vector2(230,60),Host);
-            joinButtonText=Button("JOIN",new Vector2(415,-285),new Vector2(200,60),()=>{if(Connected){Leave(false);SetMenu(true);}else Join();});
-            Button("RESUME / CLOSE",new Vector2(290,-355),new Vector2(490,55),()=>SetMenu(false));
-            menu.SetActive(false);
+            joinButtonText=Button("JOIN",new Vector2(415,-285),new Vector2(200,60),()=>{if(Connected){Leave(false);SetMenu(true);}else ShowJoinTab();});
+            resumeButtonText=Button("RESUME / CLOSE",new Vector2(290,-355),new Vector2(490,55),()=>SetMenu(false));
+            pageParent=null;CreateBrowserMenu();UpdateBrowserPage(true);RefreshMenuLabels();AdaptWideMenu();menu.SetActive(false);
         }
         async void Heartbeat(){try{await LobbyService.Instance.SendHeartbeatPingAsync(lobbyId);}catch(Exception e){Debug.LogWarning("Room name heartbeat: "+e.Message);}}
         void ReleaseDirectory(){string old=lobbyId;lobbyId="";if(!string.IsNullOrEmpty(old))_ = WormRoomDirectory.Delete(old);}
@@ -447,14 +461,15 @@ namespace WormsVR
         }
     }
     // Friendly room codes resolve to Relay's generated allocation code through Lobby.
-    public static class WormRoomDirectory
+    public static partial class WormRoomDirectory
     {
         static string Name(string code)=>"AlienMissionsV7-"+code;
-        static Task<QueryResponse> Find(string code)=>LobbyService.Instance.QueryLobbiesAsync(new QueryLobbiesOptions{Count=10,Filters=new List<QueryFilter>{new QueryFilter(QueryFilter.FieldOptions.Name,Name(code),QueryFilter.OpOptions.EQ)}});
-        public static async Task<string> Create(string code,string relay)
+        static Task<QueryResponse> Find(string code)=>Query(new QueryLobbiesOptions{Count=10,Filters=new List<QueryFilter>{new QueryFilter(QueryFilter.FieldOptions.Name,Name(code),QueryFilter.OpOptions.EQ)}});
+        public static async Task<string> Create(string code,string relay,Dictionary<string,DataObject> metadata=null)
         {
             var existing=await Find(code);if(existing.Results.Count>0)throw new InvalidOperationException("That room code is in use. Choose another.");
-            var lobby=await LobbyService.Instance.CreateLobbyAsync(Name(code),WormSessionSettings.MaxPlayers,new CreateLobbyOptions{IsPrivate=false,Data=new Dictionary<string,DataObject>{{"relay",new DataObject(DataObject.VisibilityOptions.Public,relay)}}});
+            var roomData=metadata??new Dictionary<string,DataObject>();roomData["relay"]=new DataObject(DataObject.VisibilityOptions.Public,relay);
+            var lobby=await LobbyService.Instance.CreateLobbyAsync(Name(code),WormSessionSettings.MaxPlayers,new CreateLobbyOptions{IsPrivate=false,Data=roomData});
             try
             {
                 var collisions=await Find(code);

@@ -60,18 +60,20 @@ namespace WormsVR
             if(Mission!=WormMission.Football||!CanSimulate||!Fighters.TryGetValue(player,out var fighter)||!fighter.Alive||hand<0||hand>1||Vector3.Distance(fighter.position,position)>3)return;
             var key=(player,hand);var ball=Ball();if(ball==null||Elapsed<ballResetUntil)return;
             var end=position+rotation*WormBeachBallPhysics.PaddleHead;float elapsed=paddleTimes.TryGetValue(key,out var before)?now-before:0;
-            var velocity=previousPaddles.TryGetValue(key,out var start)&&elapsed>.008f&&elapsed<.3f?(end-start)/elapsed:Vector3.zero;
+            var velocity=previousPaddles.TryGetValue(key,out var start)&&elapsed>.0001f&&elapsed<.3f?(end-start)/elapsed:Vector3.zero;
             previousPaddles[key]=end;paddleTimes[key]=now;
             if(Elapsed<nextPaddleContact)return;
             if(paddleReady.TryGetValue(key,out float ready)&&now<ready)return;
             if(press)velocity=forward.normalized*12;
-            if(velocity.magnitude<.8f)return;
-            var relative=ball.position-end;float distance=relative.magnitude;
-            var movement=velocity*Mathf.Clamp(elapsed,0,.1f);float fraction=movement.sqrMagnitude>.00001f?Mathf.Clamp01(Vector3.Dot(ball.position-(end-movement),movement)/movement.sqrMagnitude):1;
-            if(Vector3.Distance(ball.position,end-movement+movement*fraction)>1.65f||!WormGeometry.ClearSight(game.gameObject.scene.GetPhysicsScene(),position,ball.position))return;
-            var normal=distance>.01f?relative/distance:forward.normalized;
-            if(Vector3.Dot(velocity,normal)<.3f)return;
-            BallVelocity=WormBeachBallPhysics.Strike(BallVelocity,velocity,forward);
+            // Sweep the actual visible bat head, including rotation, between samples.
+            var movement=elapsed>0&&elapsed<.3f?end-start:Vector3.zero;
+            if(press)movement=Vector3.zero;
+            float fraction=movement.sqrMagnitude>.000001f?Mathf.Clamp01(Vector3.Dot(ball.position-(end-movement),movement)/movement.sqrMagnitude):1;
+            var closest=end-movement+movement*fraction;var relative=ball.position-closest;
+            if(relative.magnitude>WormBeachBallPhysics.BallRadius+WormBeachBallPhysics.PaddleRadius||!WormGeometry.ClearSight(game.gameObject.scene.GetPhysicsScene(),position,ball.position))return;
+            var normal=relative.sqrMagnitude>.0001f?relative.normalized:velocity.sqrMagnitude>.001f?velocity.normalized:rotation*Vector3.right;
+            if(Vector3.Dot(velocity-BallVelocity,normal)<.1f)return;
+            BallVelocity=WormBeachBallPhysics.Strike(BallVelocity,velocity,normal);
             nextPaddleContact=Elapsed+.1f;Cue(WormFeedbackKind.Paddle,ball.position,player,hand:hand);ball.position+=normal*.1f;paddleReady[key]=now+.22f;
         }
         void ResetBall()

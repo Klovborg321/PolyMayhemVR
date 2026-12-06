@@ -65,6 +65,7 @@ namespace WormsVR.Editor
         {
             if(EditorApplication.isPlayingOrWillChangePlaymode)return;
             var scene=SceneManager.GetActiveScene();if(string.IsNullOrEmpty(scene.path)){EditorUtility.DisplayDialog("Save stage first","Save this scene as a .unity file before registering it.","OK");return;}
+            if(scene.name.Equals("Stage_00_lobby",StringComparison.OrdinalIgnoreCase)){Debug.Log("Lobby is the startup scene, not a campaign course.");return;}
             AddStageMarkers();
             var list=Resources.Load<WormStageList>("WormStages");
             if(list==null){System.IO.Directory.CreateDirectory("Assets/WormsVR/Resources");list=ScriptableObject.CreateInstance<WormStageList>();AssetDatabase.CreateAsset(list,"Assets/WormsVR/Resources/WormStages.asset");}

@@ -533,7 +533,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f6a75d1f5ff90154ea2a8e58222a1f59, type: 3}
   m_Name: FoveatedRenderingFeature Android
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.Features.FoveatedRenderingFeature
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Foveated Rendering
   version: 1
   featureIdInternal: com.unity.openxr.feature.foveatedrendering
@@ -725,6 +725,28 @@ MonoBehaviour:
   required: 0
   customRuntimeLoaderName: 
   m_UseRightHandedNDC: 0
+--- !u!114 &4557956660746705093
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2f5186dcc60f46559f75599c6bfe2859, type: 3}
+  m_Name: WormQuestRefreshRate Android
+  m_EditorClassIdentifier: Assembly-CSharp::WormsVR.WormQuestRefreshRate
+  m_enabled: 1
+  nameUi: Arcade Quest frame pacing
+  version: 1
+  featureIdInternal: com.niels.arcade.refresh-rate
+  openxrExtensionStrings: XR_FB_display_refresh_rate
+  company: Niels
+  priority: 0
+  targetOpenXRApiVersion: 
+  required: 0
+  customRuntimeLoaderName: 
 --- !u!114 &4905027863194746570
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -898,6 +920,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.XR.OpenXR::UnityEngine.XR.OpenXR.OpenXRSettings
   features:
   - {fileID: 4446521416678405581}
+  - {fileID: 4557956660746705093}
   - {fileID: 5801323931226246991}
   - {fileID: 9112314657369110048}
   - {fileID: -1160101718892876549}
@@ -929,7 +952,7 @@ MonoBehaviour:
   m_optimizeMultiviewRenderRegions: 0
   m_multiviewRenderRegionsOptimizationMode: 0
   m_hasMigratedMultiviewRenderRegionSetting: 1
-  m_foveatedRenderingApi: 0
+  m_foveatedRenderingApi: 1
   m_useOpenXRPredictedTime: 0
 --- !u!114 &8477452296077068667
 MonoBehaviour:

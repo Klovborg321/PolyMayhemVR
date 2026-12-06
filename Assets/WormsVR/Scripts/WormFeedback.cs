@@ -13,6 +13,7 @@ namespace WormsVR
         public void Cue(WormFeedbackKind kind,Vector3 position,ulong actor=ulong.MaxValue,ulong subject=ulong.MaxValue,int hand=-1,int amount=0)
         {feedback.Add(new WormFeedbackEvent{serial=++feedbackSerial,kind=(int)kind,position=position,actor=actor,subject=subject,hand=hand,amount=amount,time=Time.unscaledTime});if(feedback.Count>96)feedback.RemoveAt(0);}
         public WormFeedbackEvent[] Feedback=>feedback.ToArray();
+        public IReadOnlyList<WormFeedbackEvent> FeedbackEntries=>feedback;
         void ClearFeedback(){feedback.Clear();feedbackSerial=0;}
     }
     public sealed partial class WormGame
@@ -32,9 +33,10 @@ namespace WormsVR
         void Notice(string text,Color color){feedbackCaption.text=text;feedbackCaption.color=color;captionUntil=Time.unscaledTime+1.4f;}
         void ProcessFeedback()
         {
-            var entries=Match!=null?Match.Feedback:remote?.match?.feedback;float clock=IsAuthority?Time.unscaledTime:remote?.match?.clock??Time.unscaledTime;
-            if(entries!=null)foreach(var entry in entries)
+            IReadOnlyList<WormFeedbackEvent> entries=Match!=null?Match.FeedbackEntries:remote?.match?.feedback;float clock=IsAuthority?Time.unscaledTime:remote?.match?.clock??Time.unscaledTime;
+            if(entries!=null)for(int eventIndex=0;eventIndex<entries.Count;eventIndex++)
             {
+                var entry=entries[eventIndex];
                 if(entry.serial<=feedbackCursor)continue;feedbackCursor=entry.serial;if(clock-entry.time>3)continue;
                 var kind=(WormFeedbackKind)entry.kind;bool mine=entry.actor==LocalId,victim=entry.subject==LocalId;
                 switch(kind)

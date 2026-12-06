@@ -27,7 +27,7 @@ namespace WormsVR
             if(IsHost){room.SetReady(LocalId,ready);PublishLobby();}else Send(0,new Message{kind="ready",ready=ready});
         }
         void PublishLobby()
-        {if(IsHost&&game.AtMainMenu)Broadcast(new Message{kind="lobby",lobby=room.Capture(ConnectedIds)});}
+        {if(IsHost&&game.AtMainMenu)Broadcast(new Message{kind="lobby",lobby=CaptureLobby()});}
         bool StartRoom()
         {
             if(!IsHost||!game.AtMainMenu)return false;
@@ -38,17 +38,17 @@ namespace WormsVR
         {
             if(state?.joined==null)return "Waiting for room details...";
             var text=new System.Text.StringBuilder("PLAYERS IN LOBBY\n");
-            foreach(var id in state.joined){bool ready=state.ready!=null&&Array.IndexOf(state.ready,id)>=0;text.Append(id==0?"HOST":"PLAYER "+(id+1));if(id==local)text.Append(" (YOU)");text.Append(ready?"   <color=#66FF99>READY</color>\n":"   <color=#FFCC77>NOT READY</color>\n");}
-            for(int i=state.joined.Length;i<state.expected;i++)text.Append("Waiting for player...\n");return text.ToString();
+            for(int index=0;index<state.joined.Length;index++){var id=state.joined[index];bool ready=state.ready!=null&&Array.IndexOf(state.ready,id)>=0;text.Append(state.names!=null&&state.names.Length==state.joined.Length?state.names[index]:id==0?"HOST":"PLAYER "+(id+1));if(id==0&&state.names!=null)text.Append(" [HOST]");if(id==local)text.Append(" (YOU)");text.Append(ready?"   <color=#66FF99>READY</color>\n":"   <color=#FFCC77>NOT READY</color>\n");}
+            for(int i=state.joined.Length;i<state.expected;i++)text.Append("Waiting for player...\n");return text.ToString().TrimEnd('\n');
         }
         void UpdateLobbyLabels()
         {
-            var state=IsHost?room.Capture(ConnectedIds):remoteLobby;
+            var state=IsHost?CaptureLobby():remoteLobby;
             bool ready=Connected&&(IsHost?room.IsReady(LocalId):state?.ready!=null&&Array.IndexOf(state.ready,LocalId)>=0);
             readyButtonText.text=Connected?(ready?"NOT READY":"READY"):"DELETE";
             hostButtonText.text=Connected?(IsHost?"START MATCH":"HOST STARTS"):"CREATE ROOM";
             expectedText.text="PLAYERS: "+(Connected&&!IsHost?state?.expected??2:room.Expected);
-            foreach(var key in roomKeypad)key.SetActive(!Connected);rosterText.gameObject.SetActive(Connected);joinButtonText.text=Connected?"LEAVE ROOM":"JOIN";
+            foreach(var key in roomKeypad)key.SetActive(!Connected);rosterText.gameObject.SetActive(Connected);joinButtonText.text=Connected?"LEAVE ROOM":"JOIN";joinButtonText.transform.parent.gameObject.SetActive(Connected);
             roomHint.text=Connected?"Everyone presses READY. Host starts when all are ready.":"Empty code: random room. Or enter your own code.\nHost chooses themes and difficulty for everyone.";
             if(Connected){rosterText.text=LobbyRoster(state,LocalId);hostButtonText.color=IsHost&&room.CanStart(ConnectedIds)?new Color(.3f,1,.6f):new Color(.65f,.7f,.75f);}
             else{roomText.text="ONLINE ROOM";hostButtonText.color=Color.white;}

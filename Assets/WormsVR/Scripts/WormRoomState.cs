@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace WormsVR
 {
     [Serializable]public sealed class WormLobbyFrame
-    {public int expected=2;public ulong[] joined,ready;}
+    {public int expected=2;public ulong[] joined,ready;public string[] names;public bool listed=true;public int difficulty,course;public bool[] themes;public int[] modes;}
     public sealed class WormRoomState
     {
         public int Expected=2;

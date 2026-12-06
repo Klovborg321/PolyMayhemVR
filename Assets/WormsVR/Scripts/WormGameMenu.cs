@@ -16,7 +16,8 @@ namespace WormsVR
         {
             returnMenuRequested=true;++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;networkClient=false;lastSpawn=-1;
             phase=Phase.Menu;replayUntil=0;player.MovementEnabled=player.ShootingEnabled=false;player.SetPaddleMode(false);ResetFlagAlerts();
-            multiplayer.Leave(false);multiplayer.SetResultsPointer(false);multiplayer.ShowMenu();
+            multiplayer.Leave(false);multiplayer.SetResultsPointer(false);
+            if(Application.isPlaying&&!InLobbyScene&&Application.CanStreamedLevelBeLoaded(LobbyScenePath)){StartCoroutine(OpenLobbyScene());return;}multiplayer.ShowMenu();
         }
         bool sessionSolo;
         bool PlanSession(bool solo)=>PlanRound(solo,false);
@@ -29,9 +30,7 @@ namespace WormsVR
                 for(int course=1;course<=CourseCount;course++)
                 {
                     var path=stages?.SceneForLevel(course)??ActiveScenePath;
-                    if(!WormSessionSettings.CourseAllows(path,mission))continue;
-                    // Sport courses need a clear pitch; existing authored cities retain their four mission types.
-                    if((mission==WormMission.Football||mission==WormMission.Zombies)&&WormSessionSettings.NamedTheme(path)!=mission&&!(path==ActiveScenePath&&stage!=null&&Array.IndexOf(stage.availableMissions,mission)>=0))continue;
+                    if(!CourseHasTheme(path,mission))continue;
                     candidates.Add((mission,course));
                 }
             }
@@ -70,6 +69,14 @@ namespace WormsVR
             if(!IsAuthority||!IsFighting||Match==null)return;
             if(leftVisible)Match.Paddle(id,0,left,leftRotation,Time.unscaledTime);
             Match.Paddle(id,1,right,rightRotation,Time.unscaledTime,press);
+        }
+        string LocalSpecialHud()
+        {
+            if(Match.Mission==WormMission.Football)return "BLUE "+Match.Goals[0]+" : "+Match.Goals[1]+" RED / FIRST TO 3";
+            if(Match.Mission!=WormMission.Zombies)return "";
+            int team=LocalFighter?.team??0,health=100;
+            foreach(var prop in Match.Props)if(prop.kind==(int)WormPropKind.DefenceBuilding&&(!Match.Pvp||prop.team==team))health=prop.health;
+            return "WAVE "+Match.Wave+" / 5   "+Match.WaveResolved+" / "+Match.WaveSize+"   BUILDING "+health+"%";
         }
         string SpecialHud(WormMatchFrame frame)
         {

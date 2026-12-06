@@ -1,5 +1,49 @@
 # Worm / Rift - game and course guide
 
+## Billboard lobby and open games
+
+The build starts in Assets/Scenes/Stage_00_lobby.unity. Settings are fitted to
+Props_BillBoard_large and the player faces it. The scene artwork is preserved;
+the lobby is excluded from the campaign rotation. Returning to the menu loads
+this scene again. An optional WormLobbyBillboard component can override the
+screen transform, centre, size and player spawn if the billboard is changed.
+
+HOST and JOIN are separate pages. HOST has difficulty, themes/modes, starting
+course, expected party size and room creation. SHOW IN OPEN GAMES advertises the
+room; CODE ONLY hides it from search while preserving code joining. JOIN offers
+FIND OPEN GAMES and JOIN BY CODE. Select a result to inspect stages, themes,
+current course, in-game player names and remaining slots on the other half of
+the sign; JOIN SELECTED GAME is a separate action. Results support pages and
+manual refresh. Names come from Unity Authentication, with player labels as a
+fallback, and are not Meta account identities.
+
+Hosts update their listing every five seconds. Searches require the matching
+browser version and free slots, exclude code-only and stale listings, and
+recheck capacity through the host's connection approval. Listings use Unity
+Lobby to locate the existing Relay connection. Ready state and host selections
+are synchronized after joining; the host starts once the expected party is ready.
+Live internet discovery still needs testing with the configured Unity Services
+project and multiple built headsets.
+
+## Quest frame pacing
+
+Standalone Android requests a supported 72 Hz OpenXR display rate at session
+start/resume, with optimized Android frame pacing. Medium fixed foveation is
+enabled through the installed OpenXR SRP API. The mobile renderer keeps 4x MSAA
+and 0.8 render scale, uses vertex additional lights and a 25 m shadow range.
+The profile is reapplied before Android builds. Unsupported refresh rates retain
+the runtime's existing rate.
+
+HUD text updates at 10 Hz while tracking, movement, paddle contacts and ball
+physics continue every rendered frame. Hidden menus do not rebuild their text.
+HUD and feedback no longer create full multiplayer snapshots each frame; world
+sync and AI reuse collections, AI sight checks are staggered, and only the nearest
+local sniper scope renders. Scene geometry and gameplay collision are preserved.
+Round-end logs report sampled late frames and worst frame time after warmup.
+These changes target steady 72 FPS; they do not prove sustained performance.
+Profile CPU/GPU, dense scrapyard combat, eight-player hosting and thermal load
+on the actual Quest before treating the frame rate as verified.
+
 ## Current round and lobby flow
 
 Checked themes now continue automatically between compatible courses. After the
@@ -20,8 +64,12 @@ your dropped flag returns it. Players must capture the alien flag with their own
 flag safely home. Aliens winning that race ends the round. Guarding, attacking,
 escorting and intercepting ships still need clear sight to fire.
 
-Paddleball rackets now have upright faces matching their contact positions and
-controller rotation. Decorative stadium collision is replaced during play by an
+Paddleball uses two large table-tennis bats with a short handle, wooden rim and
+two rubber faces. The blades extend forward from the controller rather than
+above it. Gun models, scopes, forearm and knuckle pieces are hidden in bat mode.
+Visible bat positions match swept contact positions, including wrist rotation.
+Swing sampling works at 30-144 Hz; gentle taps and either hand move the ball,
+with contact sound and haptics. Decorative stadium collision is replaced during play by an
 open court with proper posts, crossbars and no wall across either goal mouth.
 The ball has a 14 m/s strike cap, low rebound, limited lift and rolling friction;
 it settles rather than bouncing indefinitely. Both goals were checked across

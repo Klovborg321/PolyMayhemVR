@@ -162,12 +162,13 @@ namespace WormsVR
             var route=new List<Vector3>();for(var cell=best;cell!=first;cell=parents[cell])route.Add(positions[cell]);route.Add(start);route.Reverse();
             Route.Add(route[0]);for(int i=1;i<route.Count-1;i++)if(Vector3.Angle(route[i]-route[i-1],route[i+1]-route[i])>5)Route.Add(route[i]);Route.Add(route[route.Count-1]);
         }
-        public void Synchronize(WormPropFrame[] props,bool isReplica)
+        readonly HashSet<int> liveProps=new HashSet<int>();readonly List<int> removedProps=new List<int>();
+        public void Synchronize(IReadOnlyList<WormPropFrame> props,bool isReplica)
         {
-            replica=isReplica;var live=new HashSet<int>();
-            foreach(var prop in props)
+            replica=isReplica;var live=liveProps;live.Clear();
+            for(int propIndex=0;propIndex<props.Count;propIndex++)
             {
-                live.Add(prop.id);if(!visuals.TryGetValue(prop.id,out var visual)){visual=BuildProp(prop);visuals[prop.id]=visual;}
+                var prop=props[propIndex];live.Add(prop.id);if(!visuals.TryGetValue(prop.id,out var visual)){visual=BuildProp(prop);visuals[prop.id]=visual;}
                 float travel=Vector3.Distance(visual.position,prop.position);visual.position=prop.position;visual.rotation=prop.rotation;
                 if(prop.kind==(int)WormPropKind.Truck&&travel<3)foreach(Transform child in visual)if(child.name=="Wheel")child.Rotate(Vector3.up,travel*90,Space.Self);
                 var label=visual.GetComponentInChildren<TextMesh>(true);if(label!=null&&game!=null&&game.Player!=null){label.gameObject.SetActive(Vector3.Distance(game.Player.BodyPosition,prop.position)<7);label.transform.rotation=Quaternion.LookRotation(label.transform.position-game.Player.View.position);}
@@ -177,7 +178,8 @@ namespace WormsVR
                 visual.gameObject.SetActive(prop.active&&near);
                 var target=visual.GetComponent<WormHitTarget>();if(target!=null){target.index=prop.id;target.team=prop.team;}
             }
-            foreach(var id in new List<int>(visuals.Keys))if(!live.Contains(id)){WormSwarm.DestroyOwned(visuals[id].gameObject);visuals.Remove(id);}
+            removedProps.Clear();foreach(var pair in visuals)if(!live.Contains(pair.Key))removedProps.Add(pair.Key);
+            foreach(var id in removedProps){WormSwarm.DestroyOwned(visuals[id].gameObject);visuals.Remove(id);}
         }
         Material Mat(string key,Color color)
         {

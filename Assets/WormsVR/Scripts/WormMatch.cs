@@ -220,9 +220,10 @@ namespace WormsVR
             DropAlienFlag(alien);Destroyed++;Cue(WormFeedbackKind.Destroyed,alien.transform.position,alien.LastDamager);Explosion?.Invoke(alien.transform.position);
             if(Mission==WormMission.HiddenFlag)guardReturns.Enqueue(Elapsed+20);
         }
+        readonly List<Vector3> combatTargets=new List<Vector3>(9);
         public List<Vector3> Targets()
         {
-            var result=new List<Vector3>();foreach(var fighter in Fighters.Values)if(fighter.Alive)result.Add(fighter.position);
+            var result=combatTargets;result.Clear();foreach(var fighter in Fighters.Values)if(fighter.Alive)result.Add(fighter.position);
             if(Mission==WormMission.Convoy){var truck=Truck();if(truck!=null&&truck.health>0)result.Add(truck.position+Vector3.up*2);}
             return result;
         }
