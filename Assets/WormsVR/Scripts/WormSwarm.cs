@@ -55,7 +55,7 @@ namespace WormsVR
                 if(!replicas.TryGetValue(item.id,out var segment))
                 {
                     var go=GameObject.CreatePrimitive(PrimitiveType.Sphere);go.name="Network worm segment";go.transform.SetParent(transform,false);
-                    go.transform.position=item.position; segment=go.AddComponent<WormSegment>();segment.Configure(this,surface,item.color,spacing);replicas.Add(item.id,segment);
+                    go.transform.position=item.position; segment=go.AddComponent<WormSegment>();segment.Configure(this,surface,item.color,spacing);segment.NetworkId=item.id;replicas.Add(item.id,segment);
                 }
                 if(segment.BodyColor!=item.color)segment.UpdateColor(item.color);
                 if(segment.IsHead!=item.head)segment.SetHead(item.head);
@@ -91,6 +91,7 @@ namespace WormsVR
         public const float ChewDuration=3f;
         public bool Running { get; set; } = true;
         public int WormCount => isReplica?replicaHeads:chains.Count;
+        public WormSegment Segment(int id){foreach(var segment in owners.Keys)if(segment!=null&&segment.NetworkId==id)return segment;return null;}
         public int SegmentCount => isReplica?replicas.Count:owners.Count;
         public void Initialize(int seed, Vector3Int minCell, Vector3Int maxCell, float cellSize)
         {

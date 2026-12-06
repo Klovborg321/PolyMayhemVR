@@ -23,6 +23,8 @@ namespace WormsVR
         public bool InputBlocked {get;set;}
         public bool LocalDamageEnabled {get;set;}=true;
         public event Action<Vector3,Vector3,WeaponKind> ShotFired;
+        /// <summary>A shot traced without damage (co-op client): what it touched, for the host to check and apply.</summary>
+        public event Action<Vector3,Vector3,WeaponKind,WormBallistics.ShotResult> ShotTraced;
         public event Action<Vector3,Vector3,WeaponKind,bool> ShotResolved;
         public bool RestrictMovementToBounds {get;set;}
         [SerializeField] float movementSpeed=12f;
@@ -399,6 +401,7 @@ namespace WormsVR
             hand.NextShot = Time.time + cooldown;
             var shot = WormBallistics.Fire(origin, forward, equipped, LocalDamageEnabled,Physics.defaultPhysicsScene,ShooterId);
             bool anyHit = LocalDamageEnabled && shot.Hit;
+            if(!LocalDamageEnabled)ShotTraced?.Invoke(origin,forward,equipped,shot);
             Vector3 end = shot.Ends[0];
             if(equipped!=WeaponKind.Rail)foreach(var endpoint in shot.Ends) LaunchBolt(hand.Muzzle.position,endpoint,equipped);
             ShotResolved?.Invoke(origin,end,equipped,anyHit);
@@ -697,6 +700,15 @@ namespace WormsVR
             if(!peers.TryGetValue(id,out var peer))return;
             if(peer.Talking==null){peer.Talking=Round(peer.Head,"Voice speaking light",new Vector3(0,1.25f,0),new Vector3(.45f,.12f,.45f),cyan);}
             peer.Talking.SetActive(talking);
+        }
+        /// <summary>Remote players, as drawn here, whose body the shot ray passes through before reach metres.</summary>
+        public void PeersOnRay(Vector3 start,Vector3 direction,float radius,float reach,List<ulong> into)
+        {
+            foreach(var pair in peers)
+            {
+                var peer=pair.Value;if(peer.Root==null||!peer.Root.gameObject.activeSelf||peer.Head==null)continue;
+                if(WormBallistics.BodyDistance(start,direction,reach,peer.Head.position,out _)<=radius+WormBallistics.BodyRadius)into.Add(pair.Key);
+            }
         }
         public void RemovePeer(ulong id) { if(peers.TryGetValue(id,out var peer)) { WormSwarm.DestroyOwned(peer.Root.gameObject);peers.Remove(id); } }
         void InterpolatePeers()

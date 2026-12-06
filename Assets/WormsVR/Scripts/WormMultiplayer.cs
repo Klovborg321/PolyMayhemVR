@@ -39,12 +39,19 @@ namespace WormsVR
             public string kind,scene,displayName;public int run;public bool ready;public WormLobbyFrame lobby; public ulong actor; public PoseFrame pose;
             public ulong[] playerIds; public WormGame.GameFrame world;
             public Vector3 start,direction,end; public int weapon,hand;public bool hit;
+            // Client hit claims: what the shooter saw the shot touch. The host checks each one before applying damage.
+            public bool claims;public int[] raiders,segments,props;public ulong[] victims;
         }
         readonly Dictionary<ulong,PoseFrame> players=new Dictionary<ulong,PoseFrame>();
         readonly Dictionary<(ulong,int),float> nextShot=new Dictionary<(ulong,int),float>();
         readonly Dictionary<(ulong,int),WormLaserCycle> lasers=new Dictionary<(ulong,int),WormLaserCycle>();
         string lobbyId="";float nextHeartbeat;
         readonly Dictionary<ulong,float> nextPose=new Dictionary<ulong,float>();
+        // Recent head positions per player (host only), so a claimed hit on a moving player can be checked against where they were.
+        readonly Dictionary<ulong,List<(float time,Vector3 head)>> headHistory=new Dictionary<ulong,List<(float,Vector3)>>();
+        const float HeadHistorySeconds=.6f;
+        // How far (metres) the host lets a claimed target be from the shot ray, to cover snapshot delay and latency.
+        const float ClaimTolerance=2.5f,PlayerClaimTolerance=.45f;
         readonly Dictionary<Collider,Action> buttons=new Dictionary<Collider,Action>();
         WormGame game; NetworkManager manager; UnityTransport transport;
         GameObject menu; Text statusText,codeText,roomText,voiceText,courseText,difficultyText,soundText,voiceVolumeText;
@@ -83,7 +90,7 @@ namespace WormsVR
             manager.OnClientConnectedCallback+=ConnectedClient;
             manager.OnClientDisconnectCallback+=DisconnectedClient;
             manager.OnTransportFailure+=TransportFailed;
-            game.Player.ShotFired+=LocalShot;
+            game.Player.ShotTraced+=LocalShot;
             game.Player.ShotResolved+=LocalShotResolved;
             WormVoice.Talking+=PeerTalking;
             CreateMenu();
@@ -171,7 +178,7 @@ namespace WormsVR
                 string reason=manager.DisconnectReason;
                 Leave(true);status=string.IsNullOrEmpty(reason)?"Disconnected. The host may have left.":reason;SetMenu(true);
             }
-            else { playerNames.Remove(id);room.Remove(id);PublishLobby();game.RemoveActor(id);players.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
+            else { playerNames.Remove(id);room.Remove(id);PublishLobby();game.RemoveActor(id);players.Remove(id);headHistory.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
         }
         void TransportFailed() { if(!closing) { Leave(true);status="Connection lost. You are back in solo.";SetMenu(true); } }
         public void Leave(bool resume)
@@ -181,7 +188,7 @@ namespace WormsVR
             {
                 WormVoice.SetMuted(true);WormVoice.Leave();micMuted=true;voiceWanted=false;voiceStatus="Voice off";
                 if(manager!=null) manager.Shutdown();
-                room.Clear();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();roomCode="";ReleaseDirectory();
+                room.Clear();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();roomCode="";ReleaseDirectory();
                 if(game!=null&&game.Player!=null) { game.Player.ClearPeers();game.Player.LocalDamageEnabled=true;if(resume)game.SetNetworkClient(false); }
                 status="Solo / room closed";
             }
@@ -231,10 +238,17 @@ namespace WormsVR
             finally{voiceJoining=false;}
         }
         void PeerTalking(ulong id,bool talking){if(game!=null&&game.Player!=null)game.Player.SetPeerTalking(id,talking);}
-        void LocalShot(Vector3 start,Vector3 direction,WeaponKind weapon)
+        readonly List<int> claimIds=new List<int>();readonly List<ulong> claimVictims=new List<ulong>();
+        // A client traces its own shot against what it sees and reports what it hit; the host checks the claims (ProcessShot).
+        void LocalShot(Vector3 start,Vector3 direction,WeaponKind weapon,WormBallistics.ShotResult traced)
         {
             if(!Connected||IsHost)return;
-            var shot=new Message{kind="shot",actor=manager.LocalClientId,start=start,direction=direction,weapon=(int)weapon,hand=Vector3.Distance(start,game.Player.LeftAim.position)<Vector3.Distance(start,game.Player.RightAim.position)?0:1};
+            var shot=new Message{kind="shot",actor=manager.LocalClientId,start=start,direction=direction,end=traced.Ends[0],weapon=(int)weapon,claims=true,hand=Vector3.Distance(start,game.Player.LeftAim.position)<Vector3.Distance(start,game.Player.RightAim.position)?0:1};
+            claimIds.Clear();if(traced.Pilots!=null)foreach(var pilot in traced.Pilots)if(pilot!=null)claimIds.Add(pilot.Id);shot.raiders=claimIds.ToArray();
+            claimIds.Clear();if(traced.Segments!=null)foreach(var segment in traced.Segments)if(segment!=null)claimIds.Add(segment.NetworkId);shot.segments=claimIds.ToArray();
+            claimIds.Clear();if(traced.Targets!=null)foreach(var target in traced.Targets)if(target!=null&&!target.isPlayer)claimIds.Add(target.index);shot.props=claimIds.ToArray();
+            float reach=0;foreach(var end in traced.Ends)reach=Mathf.Max(reach,Vector3.Distance(start,end));
+            claimVictims.Clear();game.Player.PeersOnRay(start,direction.normalized,WormBallistics.Radius(weapon),reach+.3f,claimVictims);shot.victims=claimVictims.ToArray();
             Send(0,shot);
         }
         void LocalShotResolved(Vector3 start,Vector3 end,WeaponKind weapon,bool hit)
@@ -257,10 +271,77 @@ namespace WormsVR
             if(!game.AuthorizeRemoteShot(from,(WeaponKind)shot.weapon))return;
             game.InvestigateShot(shot.start);game.RemoteShotSound(shot.start);
             nextShot[(from,shot.hand)]=now+WormRules.Interval((WeaponKind)shot.weapon)*.75f;
-            var result=WormBallistics.Fire(shot.start,shot.direction,(WeaponKind)shot.weapon,true,Physics.defaultPhysicsScene,from);
-            shot.end=result.Ends[0];shot.hit=result.Hit;shot.actor=from;
+            if(shot.claims){shot.hit=ApplyClaims(from,shot);if(!Finite(shot.end)||Vector3.Distance(shot.start,shot.end)>WormBallistics.Range+1)shot.end=shot.start+shot.direction.normalized*WormBallistics.Reach((WeaponKind)shot.weapon);}
+            else{var result=WormBallistics.Fire(shot.start,shot.direction,(WeaponKind)shot.weapon,true,Physics.defaultPhysicsScene,from);shot.end=result.Ends[0];shot.hit=result.Hit;}
+            shot.actor=from;shot.raiders=null;shot.segments=null;shot.props=null;shot.victims=null;shot.claims=false;
             if(from!=manager.LocalClientId)game.Player.ShowNetworkShot(shot.start,shot.end,(WeaponKind)shot.weapon,from,shot.hand);
             shot.kind="shotfx";Broadcast(shot);
+        }
+        /// <summary>
+        /// Applies a client's hit claims after checking each one against the host's world: the target must exist and be
+        /// alive, lie within reach and close to the shot ray (allowing for snapshot delay and latency), and be in clear
+        /// sight of the muzzle. Damage then goes through the same calls as a host shot.
+        /// </summary>
+        bool ApplyClaims(ulong from,Message shot)
+        {
+            var weapon=(WeaponKind)shot.weapon;var world=Physics.defaultPhysicsScene;Vector3 direction=shot.direction.normalized;
+            float radius=WormBallistics.Radius(weapon),reach=WormBallistics.Reach(weapon);bool hit=false;
+            int budget=weapon==WeaponKind.Scatter?11:weapon==WeaponKind.Rail?8:2;
+            var pilots=new HashSet<WormRaider>();var targets=new HashSet<WormHitTarget>();var segments=new HashSet<WormSegment>();
+            if(shot.raiders!=null&&game.Raiders!=null)foreach(int id in shot.raiders)
+            {
+                if(budget<=0)break;if(!game.Raiders.TryGet(id,out var ship)||!pilots.Add(ship)||!Plausible(world,shot.start,direction,reach,radius,ship))continue;
+                budget--;if(ship.TakeHit(WormRules.Damage(weapon,true),from))hit=true;if(weapon==WeaponKind.Paint)ship.Coat(from);
+            }
+            if(shot.segments!=null&&game.Swarm!=null)foreach(int id in shot.segments)
+            {
+                if(budget<=0)break;var segment=game.Swarm.Segment(id);if(segment==null||segment.Owner==null||!segments.Add(segment)||!Plausible(world,shot.start,direction,reach,radius,segment))continue;
+                budget--;if(segment.Owner.Hit(segment))hit=true;
+            }
+            if(shot.props!=null)foreach(int id in shot.props)
+            {
+                if(budget<=0)break;var target=WormHitTarget.Find(false,0,id);if(target==null||!targets.Add(target)||!Plausible(world,shot.start,direction,reach,radius,target))continue;
+                budget--;if(target.Hit(from,weapon,shot.start))hit=true;
+            }
+            if(shot.victims!=null)foreach(ulong id in shot.victims)
+            {
+                if(budget<=0)break;if(id==from)continue;var target=WormHitTarget.Find(true,id,0);if(target==null||!targets.Add(target)||!PlayerWasOnRay(world,id,shot.start,direction,reach,radius))continue;
+                budget--;if(target.Hit(from,weapon,shot.start))hit=true;
+            }
+            if(weapon==WeaponKind.Rocket&&hit&&Finite(shot.end)&&WormBallistics.RayDistance(shot.start,direction,reach,shot.end,out _)<1.5f)
+                WormBallistics.Splash(world,shot.end,weapon,from,shot.start,pilots,targets);
+            return hit;
+        }
+        static bool Plausible(PhysicsScene world,Vector3 start,Vector3 direction,float reach,float radius,Component target)
+        {
+            var bounds=BoundsOf(target);WormBallistics.RayDistance(start,direction,reach,bounds.center,out float along);
+            var onRay=start+direction*along;var closest=bounds.ClosestPoint(onRay);
+            if(Vector3.Distance(onRay,closest)>radius+ClaimTolerance||Vector3.Distance(start,closest)>reach+ClaimTolerance)return false;
+            // Stop just short of the target so its own collider (e.g. a building) does not count as a blocker.
+            float distance=Vector3.Distance(start,closest);
+            return distance<.7f||WormGeometry.ClearSight(world,start,Vector3.MoveTowards(closest,start,.6f));
+        }
+        static Bounds BoundsOf(Component target)
+        {
+            bool any=false;var bounds=new Bounds(target.transform.position,Vector3.one*.5f);
+            foreach(var collider in target.GetComponentsInChildren<Collider>())if(collider.enabled&&!collider.isTrigger){if(!any){bounds=collider.bounds;any=true;}else bounds.Encapsulate(collider.bounds);}
+            return bounds;
+        }
+        bool PlayerWasOnRay(PhysicsScene world,ulong id,Vector3 start,Vector3 direction,float reach,float radius)
+        {
+            if(!headHistory.TryGetValue(id,out var history))return false;float since=Time.unscaledTime-HeadHistorySeconds;
+            foreach(var sample in history)
+            {
+                if(sample.time<since)continue;
+                if(WormBallistics.BodyDistance(start,direction,reach,sample.head,out float along)>radius+WormBallistics.BodyRadius+PlayerClaimTolerance)continue;
+                if(WormGeometry.ClearSight(world,start,start+direction*Mathf.Max(0,along-.3f)))return true;
+            }
+            return false;
+        }
+        void RecordHead(ulong id,Vector3 head)
+        {
+            if(!headHistory.TryGetValue(id,out var history)){history=new List<(float,Vector3)>(16);headHistory[id]=history;}
+            float now=Time.unscaledTime;history.Add((now,head));int old=0;while(old<history.Count&&history[old].time<now-HeadHistorySeconds)old++;if(old>0)history.RemoveRange(0,old);
         }
         static bool Finite(Vector3 v)=>!float.IsNaN(v.x)&&!float.IsNaN(v.y)&&!float.IsNaN(v.z)&&!float.IsInfinity(v.x)&&!float.IsInfinity(v.y)&&!float.IsInfinity(v.z);
         PoseFrame LocalPose()
@@ -292,7 +373,7 @@ namespace WormsVR
                         if(nextPose.TryGetValue(from,out float ready)&&Time.unscaledTime<ready)return;nextPose[from]=Time.unscaledTime+.025f;
                         var pose=packet.pose;if(!Finite(pose.head)||!Finite(pose.left)||!Finite(pose.right)||Vector3.Distance(pose.head,pose.left)>3||Vector3.Distance(pose.head,pose.right)>3)return;
                         var bounds=game.Player.MovementBounds;if(game.Player.RestrictMovementToBounds&&(pose.head.x<bounds.min.x-3||pose.head.x>bounds.max.x+3||pose.head.z<bounds.min.z-3||pose.head.z>bounds.max.z+3))return;
-                        pose.id=from;pose.weapon=Mathf.Clamp(pose.weapon,0,5);game.MoveActor(from,pose.head-Vector3.up*.45f,pose.spawnVersion);players[from]=pose;ShowPose(pose);if(pose.controlsActive)game.SubmitPaddles(from,pose.left,pose.leftQ,pose.right,pose.rightQ,pose.leftVisible);
+                        pose.id=from;pose.weapon=Mathf.Clamp(pose.weapon,0,5);game.MoveActor(from,pose.head-Vector3.up*.45f,pose.spawnVersion);players[from]=pose;RecordHead(from,pose.head);ShowPose(pose);if(pose.controlsActive)game.SubmitPaddles(from,pose.left,pose.leftQ,pose.right,pose.rightQ,pose.leftVisible);
                         // Relay straight away (20 Hz, unreliable) instead of waiting for the 8 Hz world snapshot.
                         Broadcast(new Message{kind="pose",pose=pose},from);
                     }
@@ -386,7 +467,7 @@ namespace WormsVR
                 if(!IsHost&&game.IsFootball&&game.IsFighting&&!game.Player.IsVR&&!game.Player.InputBlocked&&Mouse.current!=null&&Mouse.current.leftButton.wasPressedThisFrame)Send(0,new Message{kind="paddle",start=game.Player.RightSelector.position,direction=game.Player.RightSelector.forward,hand=1});
 #endif
                 if(Time.unscaledTime>=nextPoseSend)
-                { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();var message=new Message{kind="pose",pose=pose};if(IsHost){players[manager.LocalClientId]=pose;Broadcast(message);}else Send(0,message); }
+                { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();var message=new Message{kind="pose",pose=pose};if(IsHost){players[manager.LocalClientId]=pose;RecordHead(manager.LocalClientId,pose.head);Broadcast(message);}else Send(0,message); }
                 if(IsHost&&Time.unscaledTime>=nextSnapshot)
                 { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();if(manager.ConnectedClientsIds.Count>1)Broadcast(new Message{kind="world",world=game.CaptureNetworkFrame(),playerIds=new List<ulong>(players.Keys).ToArray()}); }
             }
@@ -503,7 +584,7 @@ namespace WormsVR
         void OnApplicationPause(bool paused) { WormVoice.SetPaused(paused); }
         void OnDestroy()
         {
-            if(game!=null&&game.Player!=null)game.Player.ShotFired-=LocalShot;
+            if(game!=null&&game.Player!=null)game.Player.ShotTraced-=LocalShot;
             if(game!=null&&game.Player!=null)game.Player.ShotResolved-=LocalShotResolved;
             WormVoice.Talking-=PeerTalking;
             Leave(false);if(manager!=null)WormSwarm.DestroyOwned(manager.gameObject);if(pointerMaterial!=null)WormSwarm.DestroyOwned(pointerMaterial);

@@ -34,7 +34,7 @@ namespace WormsVR
         readonly List<GameObject> resultButtons=new List<GameObject>();
         AudioClip shotClip,hitClip,rewardClip;Material effectMaterial;
         GameObject[] sparks;Vector3[] sparkVelocity;float[] sparkLife;int nextSpark;
-        public WormPlayer Player=>player;public WormSwarm Swarm=>swarm;
+        public WormPlayer Player=>player;public WormSwarm Swarm=>swarm;public WormRaiders Raiders=>raiders;
         public WormMultiplayer Multiplayer=>multiplayer;
         public int CurrentLevel=>level;public int Score=>score;public int LifetimeCredits=>credits;
         public int SuppliesRemaining=>0;public string CurrentEnvironment=>StageName;
