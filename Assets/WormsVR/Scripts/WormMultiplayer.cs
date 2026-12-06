@@ -37,7 +37,7 @@ namespace WormsVR
         [Serializable] sealed class Message
         {
             public string kind,scene,displayName;public int run;public bool ready;public WormLobbyFrame lobby; public ulong actor; public PoseFrame pose;
-            public PoseFrame[] players; public WormGame.GameFrame world;
+            public ulong[] playerIds; public WormGame.GameFrame world;
             public Vector3 start,direction,end; public int weapon,hand;public bool hit;
         }
         readonly Dictionary<ulong,PoseFrame> players=new Dictionary<ulong,PoseFrame>();
@@ -294,7 +294,7 @@ namespace WormsVR
                         var bounds=game.Player.MovementBounds;if(game.Player.RestrictMovementToBounds&&(pose.head.x<bounds.min.x-3||pose.head.x>bounds.max.x+3||pose.head.z<bounds.min.z-3||pose.head.z>bounds.max.z+3))return;
                         pose.id=from;pose.weapon=Mathf.Clamp(pose.weapon,0,5);game.MoveActor(from,pose.head-Vector3.up*.45f,pose.spawnVersion);players[from]=pose;ShowPose(pose);if(pose.controlsActive)game.SubmitPaddles(from,pose.left,pose.leftQ,pose.right,pose.rightQ,pose.leftVisible);
                         // Relay straight away (20 Hz, unreliable) instead of waiting for the 8 Hz world snapshot.
-                        var relay=new Message{kind="pose",pose=pose};foreach(var id in manager.ConnectedClientsIds)if(id!=manager.LocalClientId&&id!=from)Send(id,relay);
+                        Broadcast(new Message{kind="pose",pose=pose},from);
                     }
                     else if(packet.kind=="paddle"&&game.IsFootball&&game.IsFighting&&Finite(packet.start)&&Finite(packet.direction)&&packet.direction.sqrMagnitude>.8f&&packet.direction.sqrMagnitude<1.2f&&players.TryGetValue(from,out var paddlePose)&&paddlePose.controlsActive&&Vector3.Distance(paddlePose.head,packet.start)<2.5f)game.Match?.Paddle(from,1,packet.start,packet.direction,Time.unscaledTime,true);
                     else if(packet.kind=="shot") ProcessShot(from,packet);
@@ -308,8 +308,8 @@ namespace WormsVR
                     {
                         game.ApplyNetworkFrame(packet.world);var live=new HashSet<ulong>();
                         // The snapshot only says who is still in the room; movement arrives in the 20 Hz "pose" messages.
-                        if(packet.players!=null&&packet.players.Length<=WormSessionSettings.MaxPlayers) foreach(var pose in packet.players) if(pose.id!=manager.LocalClientId) { live.Add(pose.id);if(!players.ContainsKey(pose.id)){players[pose.id]=pose;ShowPose(pose);} }
-                        foreach(var id in new List<ulong>(players.Keys)) if(!live.Contains(id)) { players.Remove(id);game.Player.RemovePeer(id); }
+                        if(packet.playerIds!=null&&packet.playerIds.Length<=WormSessionSettings.MaxPlayers) foreach(var id in packet.playerIds) if(id!=manager.LocalClientId) live.Add(id);
+                        if(packet.playerIds!=null)foreach(var id in new List<ulong>(players.Keys)) if(!live.Contains(id)) { players.Remove(id);game.Player.RemovePeer(id); }
                     }
                     else if(packet.kind=="pose"&&packet.pose!=null&&packet.pose.id!=manager.LocalClientId&&Finite(packet.pose.head)&&Finite(packet.pose.left)&&Finite(packet.pose.right))
                     {packet.pose.weapon=Mathf.Clamp(packet.pose.weapon,0,5);players[packet.pose.id]=packet.pose;ShowPose(packet.pose);}
@@ -323,14 +323,29 @@ namespace WormsVR
             catch(Exception error) { Debug.LogWarning("Co-op packet ignored: "+error.Message); }
         }
         void ShowPose(PoseFrame pose) { game.Player.UpdatePeer(pose.id,pose.head,pose.headQ,pose.left,pose.leftQ,pose.right,pose.rightQ,(WeaponKind)pose.weapon,pose.leftVisible); }
+        const int MaxPacketBytes=60000;float nextOversizeLog;
+        // Serialise and compress a message once, then send the same bytes to every recipient.
+        byte[] Pack(Message packet)
+        {
+            var bytes=Zip(JsonUtility.ToJson(packet));if(bytes.Length<=MaxPacketBytes)return bytes;
+            if(Time.unscaledTime>=nextOversizeLog){nextOversizeLog=Time.unscaledTime+5;Debug.LogError("Co-op "+packet.kind+" message is "+bytes.Length+" bytes compressed, over the "+MaxPacketBytes+" byte limit. It was not sent.");}
+            return null;
+        }
+        void SendPacked(ulong to,byte[] bytes,string kind)
+        {
+            using(var writer=new FastBufferWriter(bytes.Length+4,Allocator.Temp))
+            { writer.WriteValueSafe(bytes.Length);writer.WriteBytesSafe(bytes);manager.CustomMessagingManager.SendNamedMessage(Channel,to,writer,kind=="pose"?NetworkDelivery.UnreliableSequenced:NetworkDelivery.ReliableFragmentedSequenced); }
+        }
         void Send(ulong to,Message packet)
         {
             if(manager==null||!manager.IsListening)return;
-            var bytes=Zip(JsonUtility.ToJson(packet));if(bytes.Length>60000)return;
-            using(var writer=new FastBufferWriter(bytes.Length+4,Allocator.Temp))
-            { writer.WriteValueSafe(bytes.Length);writer.WriteBytesSafe(bytes);manager.CustomMessagingManager.SendNamedMessage(Channel,to,writer,packet.kind=="pose"?NetworkDelivery.UnreliableSequenced:NetworkDelivery.ReliableFragmentedSequenced); }
+            var bytes=Pack(packet);if(bytes!=null)SendPacked(to,bytes,packet.kind);
         }
-        void Broadcast(Message packet) { foreach(var id in manager.ConnectedClientsIds) if(id!=manager.LocalClientId) Send(id,packet); }
+        void Broadcast(Message packet,ulong except=ulong.MaxValue)
+        {
+            if(manager==null||!manager.IsListening)return;byte[] bytes=null;
+            foreach(var id in manager.ConnectedClientsIds){if(id==manager.LocalClientId||id==except)continue;if(bytes==null){bytes=Pack(packet);if(bytes==null)return;}SendPacked(id,bytes,packet.kind);}
+        }
         public static byte[] Zip(string value)
         {
             using(var stream=new MemoryStream())
@@ -373,7 +388,7 @@ namespace WormsVR
                 if(Time.unscaledTime>=nextPoseSend)
                 { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();var message=new Message{kind="pose",pose=pose};if(IsHost){players[manager.LocalClientId]=pose;Broadcast(message);}else Send(0,message); }
                 if(IsHost&&Time.unscaledTime>=nextSnapshot)
-                { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();Broadcast(new Message{kind="world",world=game.CaptureNetworkFrame(),players=new List<PoseFrame>(players.Values).ToArray()}); }
+                { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();if(manager.ConnectedClientsIds.Count>1)Broadcast(new Message{kind="world",world=game.CaptureNetworkFrame(),playerIds=new List<ulong>(players.Keys).ToArray()}); }
             }
             if(menuOpen&&Time.unscaledTime>=nextMenuLabels){nextMenuLabels=Time.unscaledTime+.1f;
             RefreshMenuLabels();}

@@ -317,6 +317,18 @@ namespace WormsVR
         void Win(int winner,string result){if(Complete||Failed)return;Winner=winner;Result=(Pvp&&winner>=0?(TeamMode?"TEAM "+(winner+1):"PLAYER "+(winner+1))+" WINS!\n":"")+result;Complete=true;Cue(WormFeedbackKind.Finish,Vector3.zero,amount:winner);}
         void Fail(string result){if(Complete||Failed)return;Failed=true;Result=result;Cue(WormFeedbackKind.Finish,Vector3.zero,amount:int.MinValue);}
         public WormMatchFrame Capture(float now)=>new WormMatchFrame{mission=(int)Mission,mode=(int)Mode,teamDeathmatch=TeamDeathmatch,round=Round,spawned=Spawned,destroyed=Destroyed,winner=Winner,difficulty=(int)Difficulty,wave=Wave,waveSize=WaveSize,goalCount=Goal,waveSpawned=WaveSpawned,waveResolved=WaveResolved,goals=(int[])Goals.Clone(),ballVelocity=BallVelocity,complete=Complete,failed=Failed,swapPending=SwapPending,clock=now,elapsed=Elapsed,truckProgress=TruckProgress,result=Result,feedback=Feedback,fighters=new List<WormFighter>(Fighters.Values).ToArray(),props=Props.ToArray(),flagEvents=flagEvents.ToArray(),route=Mission==WormMission.Convoy?world.Route.ToArray():null};
+        /// <summary>Snapshot for clients: only feedback/flag events newer than the last broadcast (snapshots are reliable,
+        /// so every client already has the older ones), and the static convoy route only when asked for.</summary>
+        public WormMatchFrame CaptureNetwork(float now,int feedbackAfter,int flagAfter,bool includeRoute)
+        {
+            var frame=Capture(now);
+            frame.feedback=feedback.FindAll(e=>e.serial>feedbackAfter).ToArray();
+            frame.flagEvents=flagEvents.FindAll(e=>e.serial>flagAfter).ToArray();
+            if(!includeRoute)frame.route=null;
+            return frame;
+        }
+        public int LastFeedbackSerial=>feedbackSerial;
+        public int LastFlagSerial=>flagSerial;
         public void Dispose(){foreach(var box in hitboxes.Values)if(box!=null)WormSwarm.DestroyOwned(box.gameObject);hitboxes.Clear();}
     }
 }

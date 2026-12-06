@@ -82,11 +82,35 @@ namespace WormsVR
             ConfigureFramePacing();CreateEffects();CreateVRHud();CreateFeedback();CreateCourseAudio();multiplayer=gameObject.AddComponent<WormMultiplayer>();multiplayer.Initialize(this);CreateResultButtons();convoyMap=Child("Convoy HUD map").AddComponent<WormConvoyMap>();convoyMap.Initialize(this);SetSound(true);player.MovementEnabled=player.ShootingEnabled=false;phase=Phase.Menu;multiplayer.ShowMenu();
         }
         GameObject Child(string name){var go=new GameObject(name);go.transform.SetParent(transform,false);return go;}
-        public GameFrame CaptureNetworkFrame()=>new GameFrame{level=level,score=score,run=runId,earned=earnedCredits,prize=stagePrize,phase=phase.ToString(),scene=stageLoading?loadingPath:ActiveScenePath,result=resultMessage,loading=stageLoading,replayRemaining=Mathf.Max(0,replayUntil-Time.unscaledTime),countdownRemaining=phase==Phase.Ready?Mathf.Max(0,phaseUntil-Time.unscaledTime):0,waitingForPlayers=phase==Phase.Ready&&((Match!=null&&Match.Pvp&&Match.Fighters.Count<2)||!multiplayer.AllPlayersInStage(ActiveScenePath,runId)),match=Match?.Capture(Time.unscaledTime),raiders=raiders.CaptureNetworkFrame()};
+        // Network snapshot cursors: each event is broadcast once, the static convoy route every 16th snapshot (2 s).
+        WormMatch sentMatch;int sentRun=-1,sentFeedback,sentFlags,routeCountdown;
+        public GameFrame CaptureNetworkFrame()
+        {
+            WormMatchFrame match=null;
+            if(Match!=null)
+            {
+                if(Match!=sentMatch||runId!=sentRun){sentMatch=Match;sentRun=runId;sentFeedback=sentFlags=0;routeCountdown=0;}
+                if(Match.LastFeedbackSerial<sentFeedback||Match.LastFlagSerial<sentFlags)sentFeedback=sentFlags=0; // Begin() restarted the serials.
+                bool route=--routeCountdown<=0;if(route)routeCountdown=16;
+                match=Match.CaptureNetwork(Time.unscaledTime,sentFeedback,sentFlags,route);
+                sentFeedback=Match.LastFeedbackSerial;sentFlags=Match.LastFlagSerial;
+            }
+            return new GameFrame{level=level,score=score,run=runId,earned=earnedCredits,prize=stagePrize,phase=phase.ToString(),scene=stageLoading?loadingPath:ActiveScenePath,result=resultMessage,loading=stageLoading,replayRemaining=Mathf.Max(0,replayUntil-Time.unscaledTime),countdownRemaining=phase==Phase.Ready?Mathf.Max(0,phaseUntil-Time.unscaledTime):0,waitingForPlayers=phase==Phase.Ready&&((Match!=null&&Match.Pvp&&Match.Fighters.Count<2)||!multiplayer.AllPlayersInStage(ActiveScenePath,runId)),match=match,raiders=raiders.CaptureNetworkFrame()};
+        }
+        // Client side: events from every snapshot are kept here, so none are lost when two snapshots arrive in one frame.
+        readonly List<WormFeedbackEvent> clientFeedback=new List<WormFeedbackEvent>();
+        readonly List<WormFlagEvent> clientFlagEvents=new List<WormFlagEvent>();
+        Vector3[] clientRoute;
+        void AccumulateNetworkEvents(WormMatchFrame match)
+        {
+            if(match.feedback!=null){clientFeedback.AddRange(match.feedback);if(clientFeedback.Count>96)clientFeedback.RemoveRange(0,clientFeedback.Count-96);}
+            if(match.flagEvents!=null){clientFlagEvents.AddRange(match.flagEvents);if(clientFlagEvents.Count>16)clientFlagEvents.RemoveRange(0,clientFlagEvents.Count-16);}
+            if(match.route!=null&&match.route.Length>0)clientRoute=match.route;else match.route=clientRoute;
+        }
         public void SetNetworkClient(bool value)
         {
             networkClient=value;lastSpawn=-1;Match?.Dispose();Match=null;
-            if(value){returnMenuRequested=false;++prepareVersion;raiders.Clear();player.ShootingEnabled=false;phase=Phase.Preparing;}else{ReturnToMenu();}
+            if(value){returnMenuRequested=false;++prepareVersion;raiders.Clear();clientFeedback.Clear();clientFlagEvents.Clear();clientRoute=null;player.ShootingEnabled=false;phase=Phase.Preparing;}else{ReturnToMenu();}
         }
         public void ApplyNetworkFrame(GameFrame frame)
         {
@@ -97,7 +121,8 @@ namespace WormsVR
             if(frame.loading||frame.match==null){player.ShootingEnabled=false;phase=Phase.Preparing;multiplayer.CloseForMatch();return;}
             if(frame.match.fighters==null||frame.match.fighters.Length>WormSessionSettings.MaxPlayers||frame.match.props==null||frame.match.props.Length>160||frame.raiders==null)return;
             multiplayer.CloseForMatch();
-            if(level!=frame.level||remote?.run!=frame.run){missionWorld.Clear();raiders.Clear();lastSpawn=-1;paidReward=false;stagePrize=0;ResetFlagAlerts();}
+            if(level!=frame.level||remote?.run!=frame.run){missionWorld.Clear();raiders.Clear();lastSpawn=-1;paidReward=false;stagePrize=0;ResetFlagAlerts();clientFeedback.Clear();clientFlagEvents.Clear();clientRoute=null;}
+            AccumulateNetworkEvents(frame.match);
             replayUntil=frame.replayRemaining>0?Time.unscaledTime+frame.replayRemaining:0;remote=frame;remoteReceivedAt=Time.unscaledTime;level=frame.level;Session.difficulty=(WormDifficulty)Mathf.Clamp(frame.match.difficulty,0,2);score=frame.score;resultMessage=frame.match.complete?(frame.match.result??""):(frame.result??"");
             if(Enum.TryParse(frame.phase,out Phase state))phase=state;SelectedMode=(WormRoomMode)frame.match.mode;
             multiplayer.ReportStageReady(ActiveScenePath,frame.run);
@@ -354,8 +379,8 @@ namespace WormsVR
         void ResetFlagAlerts(){feedbackCursor=0;flagCursor=0;flagAlertUntil=0;flagAlert="";if(flagAlertCanvas!=null)flagAlertCanvas.gameObject.SetActive(false);}
         void ProcessFlagAlerts(WormFighter fighter)
         {
-            if(fighter==null)return;var entries=Match!=null?Match.FlagEvents:remote?.match?.flagEvents;if(entries==null)return;
-            float clock=IsAuthority?Time.unscaledTime:remote.match.clock;bool pvp=SelectedMode==WormRoomMode.PlayerVersusPlayer;
+            if(fighter==null)return;IReadOnlyList<WormFlagEvent> entries=Match!=null?Match.FlagEvents:networkClient?clientFlagEvents:null;if(entries==null)return;
+            float clock=IsAuthority?Time.unscaledTime:remote?.match?.clock??Time.unscaledTime;bool pvp=SelectedMode==WormRoomMode.PlayerVersusPlayer;
             foreach(var entry in entries)
             {
                 if(entry.serial<=flagCursor)continue;flagCursor=entry.serial;if(clock-entry.time>8)continue;

@@ -33,7 +33,7 @@ namespace WormsVR
         void Notice(string text,Color color){feedbackCaption.text=text;feedbackCaption.color=color;captionUntil=Time.unscaledTime+1.4f;}
         void ProcessFeedback()
         {
-            IReadOnlyList<WormFeedbackEvent> entries=Match!=null?Match.FeedbackEntries:remote?.match?.feedback;float clock=IsAuthority?Time.unscaledTime:remote?.match?.clock??Time.unscaledTime;
+            IReadOnlyList<WormFeedbackEvent> entries=Match!=null?Match.FeedbackEntries:networkClient?clientFeedback:null;float clock=IsAuthority?Time.unscaledTime:remote?.match?.clock??Time.unscaledTime;
             if(entries!=null)for(int eventIndex=0;eventIndex<entries.Count;eventIndex++)
             {
                 var entry=entries[eventIndex];
