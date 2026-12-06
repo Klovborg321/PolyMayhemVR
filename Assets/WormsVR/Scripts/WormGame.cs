@@ -32,7 +32,7 @@ namespace WormsVR
         int flagCursor;float flagAlertUntil;string flagAlert="";Color flagAlertColor=Color.white;
         Image shipFill,shieldFill,lifeFill,missionIcon;Texture2D shipIcon,shieldIcon,lifeIcon;Sprite shipSprite,shieldSprite,lifeSprite;WormMission iconMission=(WormMission)(-99);GUIStyle bannerStyle;
         readonly List<GameObject> resultButtons=new List<GameObject>();
-        AudioSource audioSource;AudioClip shotClip,hitClip,rewardClip;Material effectMaterial;
+        AudioClip shotClip,hitClip,rewardClip;Material effectMaterial;
         GameObject[] sparks;Vector3[] sparkVelocity;float[] sparkLife;int nextSpark;
         public WormPlayer Player=>player;public WormSwarm Swarm=>swarm;
         public WormMultiplayer Multiplayer=>multiplayer;
@@ -77,7 +77,7 @@ namespace WormsVR
             raiders=Child("Alien spaceships").AddComponent<WormRaiders>();raiders.Initialize(this);raiders.BodyHit+=EnemyHit;raiders.ShipDestroyed+=AlienKilled;
             missionWorld=Child("Mission world").AddComponent<WormMissionWorld>();missionWorld.Initialize(this);missionWorld.ReadDefenceLayout(stage);
             credits=Mathf.Max(0,PlayerPrefs.GetInt(CreditsKey,0));best=PlayerPrefs.GetInt(BestKey,0);
-            audioSource=gameObject.AddComponent<AudioSource>();audioSource.spatialBlend=0;audioSource.volume=.4f;
+            CreateAudioPools();
             shotClip=Tone("Blaster",420,.10f,730);hitClip=Tone("Hit",720,.07f,130);rewardClip=Tone("Victory",880,.45f,-660);effectMaterial=Material("Explosion sparks",gold);
             ConfigureFramePacing();CreateEffects();CreateVRHud();CreateFeedback();CreateCourseAudio();multiplayer=gameObject.AddComponent<WormMultiplayer>();multiplayer.Initialize(this);CreateResultButtons();convoyMap=Child("Convoy HUD map").AddComponent<WormConvoyMap>();convoyMap.Initialize(this);SetSound(true);player.MovementEnabled=player.ShootingEnabled=false;phase=Phase.Menu;multiplayer.ShowMenu();
         }
@@ -158,7 +158,7 @@ namespace WormsVR
         }
         public bool ResolveHit(WormHitTarget target,ulong shooter,WeaponKind kind,Vector3 origin)=>IsAuthority&&IsFighting&&Match!=null&&Match.Hit(target,shooter,kind);
         public IReadOnlyList<Vector3> CombatTargets()=>Match!=null?Match.Targets():Array.Empty<Vector3>();
-        void EnemyHit(Vector3 point,int units){if(IsAuthority&&IsFighting){Match?.EnemyHit(point,units);Play(hitClip,.55f);}}
+        void EnemyHit(Vector3 point,int units){if(IsAuthority&&IsFighting){Match?.EnemyHit(point,units);PlayAt(hitClip,point,.55f);}}
         void AlienKilled(WormRaider alien){if(IsAuthority&&Match!=null){Match.AlienKilled(alien);score+=100;}}
         void RequestWeapon(int requested)
         {
@@ -252,7 +252,6 @@ namespace WormsVR
         void SaveProgress(){best=Mathf.Max(best,score);PlayerPrefs.SetInt(CreditsKey,credits);PlayerPrefs.SetInt(BestKey,best);PlayerPrefs.Save();}
         void OnApplicationPause(bool paused){if(paused&&built)SaveProgress();}
         void OnApplicationQuit(){if(built)SaveProgress();}
-        void Play(AudioClip clip,float pitch){if(audioSource==null||clip==null)return;audioSource.pitch=pitch;audioSource.PlayOneShot(clip);}
         void ConfigureStageEnvironment()
         {
             cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));

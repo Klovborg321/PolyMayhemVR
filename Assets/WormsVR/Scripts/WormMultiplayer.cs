@@ -47,7 +47,7 @@ namespace WormsVR
         readonly Dictionary<ulong,float> nextPose=new Dictionary<ulong,float>();
         readonly Dictionary<Collider,Action> buttons=new Dictionary<Collider,Action>();
         WormGame game; NetworkManager manager; UnityTransport transport;
-        GameObject menu; Text statusText,codeText,roomText,voiceText,courseText,difficultyText,soundText;
+        GameObject menu; Text statusText,codeText,roomText,voiceText,courseText,difficultyText,soundText,voiceVolumeText;
         readonly Text[] themeNames=new Text[6],themeModes=new Text[6];
         bool resultsPointer;
         string enteredCode="",roomCode="",status="Choose themes, difficulty, and a course.",voiceStatus="Voice off";
@@ -384,7 +384,7 @@ namespace WormsVR
             roomText.text=Connected?"Room: "+roomCode+"   Players: "+(IsHost?manager.ConnectedClientsIds.Count:players.Count+1):"Play with friends";
             statusText.text=status;codeText.text="ROOM CODE: "+(Connected?roomCode:enteredCode);voiceText.text=voiceStatus;
             difficultyText.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
-            soundText.text="SOUND: "+(game.Session.sound?"ON":"OFF");
+            soundText.text="EFFECTS "+Mathf.RoundToInt(game.EffectsVolume*100)+"%";voiceVolumeText.text="VOICE "+Mathf.RoundToInt(game.VoiceVolume*100)+"%";
             courseText.text=game.SelectedCourse==0?"START: FIRST COMPATIBLE":"START COURSE "+game.SelectedCourse+" / "+game.CourseCount;
             for(int i=0;i<6;i++)
             {
@@ -465,7 +465,7 @@ namespace WormsVR
                 Button("",new Vector2(-150,y),new Vector2(115,48),()=>{if(!Connected||IsHost)game.Session.modes[theme]=game.Session.modes[theme]==WormRoomMode.Cooperative?WormRoomMode.PlayerVersusPlayer:WormRoomMode.Cooperative;});
                 themeModes[i]=Label(menu.transform,"Mode "+i,"",new Vector2(-150,y),new Vector2(110,44),21);
             }
-            Button("",new Vector2(-330,-275),new Vector2(420,50),()=>game.SetSound(!game.Session.sound));soundText=Label(menu.transform,"Sound","SOUND: ON",new Vector2(-330,-275),new Vector2(410,45),22);
+            Button("",new Vector2(-436,-275),new Vector2(208,50),game.CycleEffectsVolume);soundText=Label(menu.transform,"Effects volume","EFFECTS 100%",new Vector2(-436,-275),new Vector2(200,45),20);Button("",new Vector2(-224,-275),new Vector2(208,50),game.CycleVoiceVolume);voiceVolumeText=Label(menu.transform,"Voice volume","VOICE 100%",new Vector2(-224,-275),new Vector2(200,45),20);
             Button("START SOLO",new Vector2(-330,-345),new Vector2(420,60),()=>{Leave(false);if(game.StartSelectedSession(true))SetMenu(false);else status=game.MenuError;});
             roomText=Label(menu.transform,"Room","ONLINE ROOM",new Vector2(200,270),new Vector2(360,45),20);
             expectedText=Button("PLAYERS: 2",new Vector2(470,270),new Vector2(180,45),()=>{if(!Connected||IsHost){room.Expected=room.Expected%8+1;if(room.Expected<2)room.Expected=2;PublishLobby();}});

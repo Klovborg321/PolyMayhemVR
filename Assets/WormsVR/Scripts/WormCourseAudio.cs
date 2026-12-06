@@ -3,9 +3,18 @@ using System.Collections.Generic;
 using UnityEngine;
 namespace WormsVR
 {
+    // Looping 3D engine/growl sounds. Each nearby ship, zombie or the convoy truck keeps its own looping source
+    // (up to AmbientVoices at once, nearest first), so sounds no longer jump between enemies or restart with a pop.
     public sealed partial class WormGame
     {
-        float nextCourseAudio;AudioSource courseAudio;AudioClip truckLoop,alienLoop,zombieLoop;
+        const int AmbientVoices=6;
+        float nextCourseAudio;AudioClip truckLoop,alienLoop,zombieLoop;
+        readonly List<AudioSource> ambientSources=new List<AudioSource>(AmbientVoices);
+        readonly Dictionary<int,AudioSource> ambientByKey=new Dictionary<int,AudioSource>();
+        readonly List<AmbientCandidate> ambientCandidates=new List<AmbientCandidate>();
+        readonly HashSet<int> ambientKeep=new HashSet<int>();readonly List<int> ambientDrop=new List<int>();
+        struct AmbientCandidate{public int Key;public Vector3 Position;public AudioClip Clip;public float Distance,Volume;}
+        const int PropKeyOffset=1000000;
         AudioClip EngineLoop(string name,float frequency,float roughness)
         {
             const int rate=22050;var data=new float[rate*4];var random=new System.Random((int)frequency);float noise=0;
@@ -15,26 +24,49 @@ namespace WormsVR
         void CreateCourseAudio()
         {
             truckLoop=EngineLoop("Convoy diesel engine",70,.06f);alienLoop=EngineLoop("Alien thruster hum",110,.025f);zombieLoop=EngineLoop("Nearby zombie growl",45,.2f);
-            var go=Child("Directional course audio");courseAudio=go.AddComponent<AudioSource>();courseAudio.loop=true;courseAudio.spatialBlend=1;courseAudio.dopplerLevel=0;courseAudio.minDistance=4;courseAudio.maxDistance=65;courseAudio.rolloffMode=AudioRolloffMode.Linear;courseAudio.volume=.30f;
+            var root=Child("Directional course audio");
+            for(int i=0;i<AmbientVoices;i++)
+            {
+                var go=new GameObject("Ambient loop "+i);go.transform.SetParent(root.transform,false);var source=go.AddComponent<AudioSource>();
+                source.playOnAwake=false;source.loop=true;source.spatialBlend=1;source.dopplerLevel=0;source.minDistance=4;source.maxDistance=65;source.rolloffMode=AudioRolloffMode.Linear;source.spatialize=true;
+                ambientSources.Add(source);
+            }
         }
+        void StopAmbient(){foreach(var source in ambientSources)if(source.isPlaying)source.Stop();ambientByKey.Clear();}
         void UpdateCourseAudio()
         {
-            if(courseAudio==null)return;
-            if(!IsFighting){if(courseAudio.isPlaying)courseAudio.Stop();return;}
+            if(ambientSources.Count==0)return;
+            if(!IsFighting||EffectsVolume<=0){if(ambientByKey.Count>0)StopAmbient();return;}
             if(Time.unscaledTime<nextCourseAudio)return;nextCourseAudio=Time.unscaledTime+.1f;
-            var mission=Match!=null?Match.Mission:(WormMission)remote.match.mission;AudioClip clip=null;Vector3 location=Vector3.zero;float nearest=float.MaxValue;
-            IReadOnlyList<WormPropFrame> props=Match!=null?Match.Props:remote?.match?.props;
+            var mission=Match!=null?Match.Mission:remote?.match!=null?(WormMission)remote.match.mission:WormMission.Random;
+            var listener=player.BodyPosition;ambientCandidates.Clear();
             if(mission==WormMission.Convoy||mission==WormMission.Zombies)
             {
-                if(props!=null)foreach(var prop in props)if(prop.active&&prop.kind==(int)(mission==WormMission.Convoy?WormPropKind.Truck:WormPropKind.Zombie))
-                {float distance=(prop.position-player.BodyPosition).sqrMagnitude;if(distance<nearest){nearest=distance;location=prop.position+Vector3.up;clip=mission==WormMission.Convoy?truckLoop:zombieLoop;}}
+                IReadOnlyList<WormPropFrame> props=Match!=null?(IReadOnlyList<WormPropFrame>)Match.Props:remote?.match?.props;
+                var kind=(int)(mission==WormMission.Convoy?WormPropKind.Truck:WormPropKind.Zombie);
+                if(props!=null)for(int i=0;i<props.Count;i++){var prop=props[i];if(!prop.active||prop.kind!=kind)continue;
+                    ambientCandidates.Add(new AmbientCandidate{Key=PropKeyOffset+prop.id,Position=prop.position+Vector3.up,Clip=mission==WormMission.Convoy?truckLoop:zombieLoop,Distance=(prop.position-listener).sqrMagnitude,Volume=mission==WormMission.Convoy?.3f:.2f});}
             }
-            else if(mission!=WormMission.Football)
+            if(mission!=WormMission.Football&&mission!=WormMission.Zombies)
+                foreach(var ship in raiders.Actors())if(ship!=null&&ship.Health>0)
+                    ambientCandidates.Add(new AmbientCandidate{Key=ship.Id,Position=ship.transform.position,Clip=alienLoop,Distance=(ship.transform.position-listener).sqrMagnitude,Volume=.25f});
+            ambientCandidates.Sort((a,b)=>a.Distance.CompareTo(b.Distance));
+            ambientKeep.Clear();int count=Mathf.Min(AmbientVoices,ambientCandidates.Count);
+            for(int i=0;i<count;i++)ambientKeep.Add(ambientCandidates[i].Key);
+            ambientDrop.Clear();foreach(var pair in ambientByKey)if(!ambientKeep.Contains(pair.Key)){pair.Value.Stop();ambientDrop.Add(pair.Key);}
+            foreach(var key in ambientDrop)ambientByKey.Remove(key);
+            for(int i=0;i<count;i++)
             {
-                var frame=raiders.CaptureNetworkFrame();if(frame?.pilots!=null)foreach(var pilot in frame.pilots){float distance=(pilot.position-player.BodyPosition).sqrMagnitude;if(distance<nearest){nearest=distance;location=pilot.position;clip=alienLoop;}}
+                var candidate=ambientCandidates[i];
+                if(!ambientByKey.TryGetValue(candidate.Key,out var source))
+                {
+                    source=null;foreach(var free in ambientSources)if(!free.isPlaying){source=free;break;}if(source==null)continue;
+                    source.clip=candidate.Clip;source.transform.position=candidate.Position;
+                    // Start each loop at a random point so several identical engines do not phase together.
+                    source.time=UnityEngine.Random.Range(0,candidate.Clip.length*.9f);source.Play();ambientByKey[candidate.Key]=source;
+                }
+                source.transform.position=candidate.Position;source.volume=candidate.Volume*EffectsVolume;
             }
-            if(clip==null){if(courseAudio.isPlaying)courseAudio.Stop();return;}
-            courseAudio.transform.position=location;if(courseAudio.clip!=clip){courseAudio.Stop();courseAudio.clip=clip;}if(!courseAudio.isPlaying)courseAudio.Play();
         }
         void DisposeCourseAudio(){foreach(var clip in new[]{truckLoop,alienLoop,zombieLoop})if(clip!=null)WormSwarm.DestroyOwned(clip);}
     }

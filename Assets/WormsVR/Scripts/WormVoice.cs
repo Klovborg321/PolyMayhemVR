@@ -191,6 +191,8 @@ namespace WormsVR
         public static string ChannelFor(string room, bool positional) => ChannelName(room) + (positional ? "_3d" : "");
         /// <summary>Re-applies mic and speaker state, e.g. after the game's SOUND setting changed.</summary>
         public static void RefreshOutput() => Apply();
+        /// <summary>Voice-chat volume, 0 (muted) to 1 (normal).</summary>
+        public static float OutputVolume = 1;
         static bool channelPositional;
         /// <summary>Moves the local listener/speaker in a positional (in-match) channel so voices come from avatars.</summary>
         public static void UpdatePosition(Vector3 position, Vector3 forward, Vector3 up)
@@ -317,8 +319,8 @@ namespace WormsVR
             try
             {
                 if (muted || paused) VivoxService.Instance.MuteInputDevice(); else VivoxService.Instance.UnmuteInputDevice();
-                // what I hear: the Sound volume setting (voices only - all other sounds follow FX)
-                float sound = AudioListener.volume;
+                // what I hear: the menu's VOICE volume (sound effects have their own EFFECTS volume)
+                float sound = OutputVolume;
                 if (paused || sound <= .001f) VivoxService.Instance.MuteOutputDevice();
                 else
                 {

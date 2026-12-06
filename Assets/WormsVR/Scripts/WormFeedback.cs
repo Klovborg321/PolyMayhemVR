@@ -43,13 +43,13 @@ namespace WormsVR
                 {
                     case WormFeedbackKind.Start:Play(startClip,1);break;
                     case WormFeedbackKind.Hit:if(mine){dotUntil=Time.unscaledTime+.12f;feedbackDot.color=Color.green;if(entry.hand>=0)player.PulseHand(entry.hand,.18f,.035f);}break;
-                    case WormFeedbackKind.Destroyed:if(networkClient)Burst(entry.position);if(mine){if(Time.unscaledTime>=nextImpactSound){Play(hitClip,.8f);nextImpactSound=Time.unscaledTime+.06f;}dotUntil=Time.unscaledTime+.22f;feedbackDot.color=gold;if(entry.hand>=0)player.PulseHand(entry.hand,.35f,.07f);}break;
+                    case WormFeedbackKind.Destroyed:if(networkClient)Burst(entry.position);if(!mine)PlayAt(hitClip,entry.position,.6f);if(mine){if(Time.unscaledTime>=nextImpactSound){Play(hitClip,.8f);nextImpactSound=Time.unscaledTime+.06f;}dotUntil=Time.unscaledTime+.22f;feedbackDot.color=gold;if(entry.hand>=0)player.PulseHand(entry.hand,.35f,.07f);}break;
                     case WormFeedbackKind.Pickup:if(mine){Play(pickupClip,1);Notice(entry.amount<0?"Life restored":"Weapon collected",Color.cyan);player.PulseHand(1,.25f,.08f);}break;
                     case WormFeedbackKind.Hurt:if(victim){Play(damageClip,1);hurtUntil=Time.unscaledTime+.23f;player.PulseHand(-1,.5f,.12f);}break;
                     case WormFeedbackKind.Down:if(victim){Play(downClip,1);Notice("Knocked out",Color.red);}break;
                     case WormFeedbackKind.Respawn:if(victim){Play(startClip,1.2f);Notice("Back in action",Color.cyan);}break;
-                    case WormFeedbackKind.Paddle:if(mine||Vector3.Distance(player.BodyPosition,entry.position)<60)Play(paddleClip,1);if(mine){player.PulseHand(entry.hand,.4f,.06f);dotUntil=Time.unscaledTime+.16f;feedbackDot.color=Color.cyan;}break;
-                    case WormFeedbackKind.Bounce:if(Vector3.Distance(player.BodyPosition,entry.position)<50)Play(bounceClip,.9f);break;
+                    case WormFeedbackKind.Paddle:if(mine)Play(paddleClip,1);else PlayAt(paddleClip,entry.position,1);if(mine){player.PulseHand(entry.hand,.4f,.06f);dotUntil=Time.unscaledTime+.16f;feedbackDot.color=Color.cyan;}break;
+                    case WormFeedbackKind.Bounce:PlayAt(bounceClip,entry.position,.9f);break;
                     case WormFeedbackKind.Goal:Play(goalClip,1);Notice("GOAL!",gold);player.PulseHand(-1,.35f,.15f);break;
                     case WormFeedbackKind.Wave:Play(waveClip,1);Notice("Wave "+entry.amount,Color.cyan);break;
                     case WormFeedbackKind.Breach:Play(alarmClip,1);Notice("Fence breached!",Color.red);break;
@@ -70,6 +70,6 @@ namespace WormsVR
             GUI.color=Color.white;if(Time.unscaledTime<captionUntil)GUI.Label(new Rect(width/2-300,height/2+65,600,45),feedbackCaption.text,bannerStyle);
         }
         void DisposeFeedback(){foreach(var clip in new[]{paddleClip,bounceClip,pickupClip,damageClip,downClip,goalClip,startClip,alarmClip,waveClip})if(clip!=null)WormSwarm.DestroyOwned(clip);}
-        public void RemoteShotSound(Vector3 position){if(player!=null&&Vector3.Distance(player.BodyPosition,position)<65)Play(shotClip,.85f);}
+        public void RemoteShotSound(Vector3 position){if(player!=null)PlayAt(shotClip,position,.85f);}
     }
 }
