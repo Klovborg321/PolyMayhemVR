@@ -11,7 +11,17 @@ namespace WormsVR
         public string MenuError {get;private set;}="";
         bool returnMenuRequested;
         float replayUntil;
-        public void SetSound(bool enabled){Session.sound=enabled;AudioListener.pause=false;AudioListener.volume=enabled?1:0;}
+        public void SetSound(bool enabled){Session.sound=enabled;AudioListener.pause=false;AudioListener.volume=enabled?1:0;WormVoice.RefreshOutput();}
+        /// <summary>The local player's team while a team-based PvP match is running, else -1 (whole-room voice).</summary>
+        public int VoiceTeam
+        {
+            get
+            {
+                if(AtMainMenu)return -1;var f=LocalFighter;if(f==null)return -1;
+                bool teamMode=Match!=null?Match.TeamMode:remote?.match!=null&&remote.match.mode==(int)WormRoomMode.PlayerVersusPlayer&&(remote.match.mission!=(int)WormMission.Invasion||remote.match.teamDeathmatch);
+                return teamMode?f.team:-1;
+            }
+        }
         public void ReturnToMenu()
         {
             returnMenuRequested=true;++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;networkClient=false;lastSpawn=-1;

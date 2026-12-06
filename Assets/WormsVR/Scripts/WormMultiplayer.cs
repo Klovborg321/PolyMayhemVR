@@ -46,7 +46,6 @@ namespace WormsVR
         string lobbyId="";float nextHeartbeat;
         readonly Dictionary<ulong,float> nextPose=new Dictionary<ulong,float>();
         readonly Dictionary<Collider,Action> buttons=new Dictionary<Collider,Action>();
-        readonly HashSet<ulong> mutedPeers=new HashSet<ulong>();
         WormGame game; NetworkManager manager; UnityTransport transport;
         GameObject menu; Text statusText,codeText,roomText,voiceText,courseText,difficultyText,soundText;
         readonly Text[] themeNames=new Text[6],themeModes=new Text[6];
@@ -86,6 +85,7 @@ namespace WormsVR
             manager.OnTransportFailure+=TransportFailed;
             game.Player.ShotFired+=LocalShot;
             game.Player.ShotResolved+=LocalShotResolved;
+            WormVoice.Talking+=PeerTalking;
             CreateMenu();
             pointerMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit")){color=Color.cyan};
             pointer=new GameObject("Menu aim ray").AddComponent<LineRenderer>();pointer.transform.SetParent(transform,false);
@@ -121,7 +121,7 @@ namespace WormsVR
                 manager.NetworkConfig.ConnectionData=Encoding.UTF8.GetBytes(Protocol);
                 if(!manager.StartHost()) throw new InvalidOperationException("Could not start host.");
                 Register();roomCode=code;status="Hosting / code "+code;game.Player.LocalDamageEnabled=true;
-                room.Clear();game.EnterRoomLobby(false);SetMenu(true);PublishLobby();voiceStatus="Mic muted / enable voice in menu";
+                room.Clear();game.EnterRoomLobby(false);SetMenu(true);PublishLobby();voiceStatus="Connecting room voice...";
             }
             catch(Exception e) { if(version==operation) { Debug.LogWarning("Co-op hosting failed: "+e);status="Host failed: "+e.Message;game.Player.LocalDamageEnabled=true;manager.Shutdown();ReleaseDirectory(); } }
             finally { if(version==operation) busy=false; }
@@ -158,7 +158,7 @@ namespace WormsVR
             if(manager.IsServer){room.SetReady(id,false);game.AddActor(id);PublishLobby();}
             if(id==manager.LocalClientId)
             {
-                joining=false;playerNames[id]=LocalDisplayName;
+                joining=false;playerNames[id]=LocalDisplayName;voiceWanted=true;voiceRetryAt=0;
                 if(!manager.IsServer)Send(0,new Message{kind="hello",displayName=LocalDisplayName});
                 if(!manager.IsServer) { status="Connected / room "+roomCode+". Press READY when everyone has joined.";SetMenu(true); }
             }
@@ -179,7 +179,7 @@ namespace WormsVR
             if(closing)return;closing=true;++operation;busy=joining=false;
             try
             {
-                WormVoice.SetMuted(true);WormVoice.Leave();micMuted=true;voiceStatus="Voice off";
+                WormVoice.SetMuted(true);WormVoice.Leave();micMuted=true;voiceWanted=false;voiceStatus="Voice off";
                 if(manager!=null) manager.Shutdown();
                 room.Clear();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();roomCode="";ReleaseDirectory();
                 if(game!=null&&game.Player!=null) { game.Player.ClearPeers();game.Player.LocalDamageEnabled=true;if(resume)game.SetNetworkClient(false); }
@@ -187,10 +187,14 @@ namespace WormsVR
             }
             finally { closing=false; }
         }
-        async void ToggleVoice()
+        // Voice: everyone in a room joins voice automatically with the mic muted, so they can listen straight away.
+        // MIC ON / OFF only toggles the microphone. In matches the channel is positional (voices come from avatars),
+        // and in team PvP each team gets its own channel so the other team cannot hear call-outs.
+        bool voiceWanted,voiceJoining;float nextVoiceCheck,nextVoicePosition,voiceRetryAt;
+        void ToggleVoice()
         {
             if(!Connected) { voiceStatus="Join a room first";return; }
-            if(!micMuted) { micMuted=true;WormVoice.SetMuted(true);voiceStatus="Mic muted";return; }
+            if(!micMuted) { micMuted=true;WormVoice.SetMuted(true);voiceStatus=WormVoice.Active?"Mic muted / you still hear others":"Mic muted";return; }
 #if UNITY_ANDROID && !UNITY_EDITOR
             if(!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Microphone))
             {
@@ -198,12 +202,35 @@ namespace WormsVR
                 voiceStatus="Allow microphone access, then press MIC again";return;
             }
 #endif
-            voiceStatus="Connecting room voice...";int version=operation;
-            bool ok=await WormVoice.Join(roomCode,manager.LocalClientId);
-            if(version!=operation||!Connected)return;
-            micMuted=!ok;WormVoice.SetMuted(micMuted);
-            voiceStatus=ok?"Mic ON / room voice":"Voice unavailable. Check Vivox in Unity Services.";
+            micMuted=false;WormVoice.SetMuted(false);voiceWanted=true;voiceRetryAt=0;
+            voiceStatus=WormVoice.Active?VoiceLabel():"Connecting room voice...";
         }
+        string VoiceRoom(){int team=game.VoiceTeam;return team>=0?roomCode+"_T"+team:roomCode;}
+        string VoiceLabel()=>(micMuted?"Mic muted":"Mic ON")+(game.VoiceTeam>=0?" / team voice":" / room voice");
+        void TickVoice()
+        {
+            if(!Connected||!voiceWanted||string.IsNullOrEmpty(roomCode))return;
+            float now=Time.unscaledTime;
+            if(now>=nextVoicePosition){nextVoicePosition=now+.1f;var view=game.Player.View;WormVoice.UpdatePosition(view.position,view.forward,view.up);}
+            if(voiceJoining||now<nextVoiceCheck)return;nextVoiceCheck=now+.5f;
+            string room=VoiceRoom();bool positional=!game.AtMainMenu;
+            if(WormVoice.CurrentChannel!=WormVoice.ChannelFor(room,positional)&&now>=voiceRetryAt)JoinVoice(room,positional);
+        }
+        async void JoinVoice(string room,bool positional)
+        {
+            voiceJoining=true;int version=operation;
+            try
+            {
+                if(!WormVoice.Active)voiceStatus="Connecting room voice...";
+                WormVoice.SetMuted(micMuted);
+                bool ok=await WormVoice.Join(room,manager.LocalClientId,positional);
+                if(version!=operation||!Connected)return;
+                if(!ok){voiceRetryAt=Time.unscaledTime+15;voiceStatus="Voice unavailable. Check Vivox in Unity Services.";return;}
+                WormVoice.SetMuted(micMuted);voiceStatus=VoiceLabel();
+            }
+            finally{voiceJoining=false;}
+        }
+        void PeerTalking(ulong id,bool talking){if(game!=null&&game.Player!=null)game.Player.SetPeerTalking(id,talking);}
         void LocalShot(Vector3 start,Vector3 direction,WeaponKind weapon)
         {
             if(!Connected||IsHost)return;
@@ -332,6 +359,7 @@ namespace WormsVR
             if(menuButton&&!menuHeld)SetMenu(game.AtMainMenu||!menuOpen);menuHeld=menuButton;
             if(joining&&Time.unscaledTime>connectDeadline) { Leave(true);status="Join timed out. Check the code and connection.";SetMenu(true); }
             if(IsHost&&!string.IsNullOrEmpty(lobbyId)&&Time.unscaledTime>=nextHeartbeat){nextHeartbeat=Time.unscaledTime+15;Heartbeat();}
+            TickVoice();
             if(Connected)
             {
 #if ENABLE_INPUT_SYSTEM
@@ -457,6 +485,7 @@ namespace WormsVR
         {
             if(game!=null&&game.Player!=null)game.Player.ShotFired-=LocalShot;
             if(game!=null&&game.Player!=null)game.Player.ShotResolved-=LocalShotResolved;
+            WormVoice.Talking-=PeerTalking;
             Leave(false);if(manager!=null)WormSwarm.DestroyOwned(manager.gameObject);if(pointerMaterial!=null)WormSwarm.DestroyOwned(pointerMaterial);
         }
     }

@@ -636,7 +636,7 @@ namespace WormsVR
         }
         sealed class PeerAvatar
         {
-            public Transform Root, Head,Body;public Renderer Visor;
+            public Transform Root, Head,Body;public Renderer Visor;public GameObject Talking;
             public Hand Left,Right;
             public WeaponKind Weapon;
             public Vector3 TargetHead,TargetLeft,TargetRight;
@@ -683,6 +683,13 @@ namespace WormsVR
         {
             var part=root.Find(name);if(part==null)return;var renderer=part.GetComponent<Renderer>();if(renderer==null)return;
             if(teamBlock==null)teamBlock=new MaterialPropertyBlock();teamBlock.SetColor("_BaseColor",color);teamBlock.SetColor("_Color",color);teamBlock.SetColor("_EmissionColor",color*.3f);renderer.SetPropertyBlock(teamBlock);
+        }
+        /// <summary>Shows a small speaking light above a remote player's helmet while Vivox hears them talk.</summary>
+        public void SetPeerTalking(ulong id,bool talking)
+        {
+            if(!peers.TryGetValue(id,out var peer))return;
+            if(peer.Talking==null){peer.Talking=Round(peer.Head,"Voice speaking light",new Vector3(0,1.25f,0),new Vector3(.45f,.12f,.45f),cyan);}
+            peer.Talking.SetActive(talking);
         }
         public void RemovePeer(ulong id) { if(peers.TryGetValue(id,out var peer)) { WormSwarm.DestroyOwned(peer.Root.gameObject);peers.Remove(id); } }
         void InterpolatePeers()

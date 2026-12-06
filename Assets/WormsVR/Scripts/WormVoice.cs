@@ -185,8 +185,24 @@ namespace WormsVR
             catch{return false;}
         }
 
-        /// <summary>Joins the room's voice channel as player 'me'. False when Vivox cannot be used.</summary>
-        public static async Task<bool> Join(string room, ulong me)
+        /// <summary>The Vivox channel this client is in (null when none).</summary>
+        public static string CurrentChannel => Active ? channel : null;
+        /// <summary>The Vivox channel name used for a room (and team) key.</summary>
+        public static string ChannelFor(string room, bool positional) => ChannelName(room) + (positional ? "_3d" : "");
+        /// <summary>Re-applies mic and speaker state, e.g. after the game's SOUND setting changed.</summary>
+        public static void RefreshOutput() => Apply();
+        static bool channelPositional;
+        /// <summary>Moves the local listener/speaker in a positional (in-match) channel so voices come from avatars.</summary>
+        public static void UpdatePosition(Vector3 position, Vector3 forward, Vector3 up)
+        {
+            if (!initialized || !Active || !channelPositional || channel == null) return;
+            try { VivoxService.Instance.Set3DPosition(position, position, forward, up, channel); }
+            catch (Exception e) { WormVoiceLog.Warn("Vivox", "[Voice] 3D position: " + e.Message); }
+        }
+
+        /// <summary>Joins the room's voice channel as player 'me'. False when Vivox cannot be used.
+        /// Positional channels are used during matches: voices are heard from the speaker's avatar.</summary>
+        public static async Task<bool> Join(string room, ulong me, bool positional = false)
         {
             if (!Enabled || string.IsNullOrEmpty(room)) return false;
             int v = ++version;
@@ -217,14 +233,19 @@ namespace WormsVR
                     loggedAs = me; echoLoggedIn = false;
                 }
                 if (v != version) return false;   // (left / joined somewhere else meanwhile)
-                string name = ChannelName(room);
-                if (channel != null && channel != name) { await VivoxService.Instance.LeaveChannelAsync(channel); channel = null; ForgetPeers(); }
+                string name = ChannelFor(room, positional);
+                if (channel != null && channel != name) { Active = false; await VivoxService.Instance.LeaveChannelAsync(channel); channel = null; ForgetPeers(); }
                 if(channel!=null && !VivoxService.Instance.ActiveChannels.ContainsKey(channel)){channel=null;ForgetPeers();}
                 if (channel == null)
                 {
                     // Initial participant events arrive before the SDK join task completes.
-                    channel = name;
-                    try { await VivoxService.Instance.JoinGroupChannelAsync(name, ChatCapability.AudioOnly); }
+                    channel = name; channelPositional = positional;
+                    try
+                    {
+                        // Audible to 120 m, full volume within 6 m, gentle fade: team-mates across the map stay faintly audible.
+                        if (positional) await VivoxService.Instance.JoinPositionalChannelAsync(name, ChatCapability.AudioOnly, new Channel3DProperties(120, 6, 0.6f, AudioFadeModel.InverseByDistance));
+                        else await VivoxService.Instance.JoinGroupChannelAsync(name, ChatCapability.AudioOnly);
+                    }
                     catch
                     {
                         if (channel == name) channel = null;
