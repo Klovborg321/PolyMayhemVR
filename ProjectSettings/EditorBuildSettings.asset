@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Scenes/Stage_01.unity
+    guid: 83b10614f8c755e44b474b133e31fc4f
+  - enabled: 1
+    path: Assets/Scenes/Stage_02.unity
+    guid: 761450e575360364494e24d0db28e87f
+  - enabled: 1
+    path: Assets/Scenes/Stage_03.unity
+    guid: 2f19b1edea05d0146a723228679288a0
+  - enabled: 0
+    path: Assets/WormsVR/Scenes/WormsCity.unity
+    guid: 6f998d3f4ebcdae4588c4a21cab5ac66
+  - enabled: 1
+    path: Assets/Scenes/Stage_04_football.unity
+    guid: 1d7ac44b10b2135469069129edc3d3a1
+  - enabled: 1
+    path: Assets/Scenes/Stage_05_zombies.unity
+    guid: 43e11d45419869b479fd57c37f51b9a1
+  m_configObjects:
+    com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 4102eb3415c53c846b33957df7bf9622, type: 2}
+    com.unity.xr.openxr.settings4: {fileID: 11400000, guid: 983230a1b21671d4cac09c12f7906da5, type: 2}

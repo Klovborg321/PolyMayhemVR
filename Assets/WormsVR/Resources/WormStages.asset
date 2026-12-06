@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4284c8e5d1f144518535c87589e015fa, type: 3}
+  m_Name: WormStages
+  m_EditorClassIdentifier:
+  scenes:
+  - Assets/Scenes/Stage_01.unity
+  - Assets/Scenes/Stage_02.unity
+  - Assets/Scenes/Stage_03.unity
+  - Assets/Scenes/Stage_04_football.unity
+  - Assets/Scenes/Stage_05_zombies.unity
