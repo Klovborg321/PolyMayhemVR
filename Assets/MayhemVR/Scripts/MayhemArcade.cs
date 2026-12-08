@@ -46,10 +46,18 @@ namespace MayhemVR {
    if(tex==null){tex=new Texture2D(64,36,TextureFormat.RGBA32,false){name="Tile "+g.id,wrapMode=TextureWrapMode.Clamp};for(int y=0;y<36;y++)for(int x=0;x<64;x++){float t=y/35f,stripe=((x+y)/6)%2==0?1:.9f;tex.SetPixel(x,y,Color.Lerp(g.colour*.55f,g.colour,t)*stripe);}tex.Apply();}
    pictures[g.id]=tex;return tex;
   }
+  /// <summary>The picture of a map (Resources/ArcadeTiles/map_SCENE), or a plain panel in the game's colour.</summary>
+  public static Texture2D MapPicture(string scenePath,Color colour)
+  {
+   string id="map_"+System.IO.Path.GetFileNameWithoutExtension(scenePath??"");
+   if(pictures.TryGetValue(id,out var tex)&&tex!=null)return tex;tex=Resources.Load<Texture2D>("ArcadeTiles/"+id);
+   if(tex==null){tex=new Texture2D(64,36,TextureFormat.RGBA32,false){name="Tile "+id,wrapMode=TextureWrapMode.Clamp};for(int y=0;y<36;y++)for(int x=0;x<64;x++)tex.SetPixel(x,y,Color.Lerp(colour*.4f,colour*.8f,y/35f));tex.Apply();}
+   pictures[id]=tex;return tex;
+  }
  }
  public sealed partial class MayhemMultiplayer {
   // ---------------------------------------------------------------- arcade choice (what the next round plays)
-  int arcadePick=-1,arcadeVariant,arcadeMap;bool arcadeDetail,askedName;string joinFilter;
+  int arcadePick=-1,arcadeVariant,arcadeMap;bool arcadeDetail,arcadeMapBoard,askedName;string joinFilter;
   const ulong NoSeat=ulong.MaxValue;readonly ulong[] seats=new ulong[MayhemSessionSettings.MaxPlayers];
   MayhemArcadeGame PickedGame=>arcadePick>=0&&arcadePick<MayhemArcade.Games.Length?MayhemArcade.Games[arcadePick]:null;
   MayhemArcadeVariant PickedVariant{get{var g=PickedGame;return g==null?null:g.variants[Mathf.Clamp(arcadeVariant,0,g.variants.Length-1)];}}
@@ -68,7 +76,9 @@ namespace MayhemVR {
   }
   /// <summary>Between rounds: a game set to "Random map" rolls a new map for the next round.</summary>
   public void ArcadeNextRound(){if(PickedGame!=null&&arcadeMap<=0&&(!Connected||IsHost))ApplyArcadeChoice(true);}
-  void PickGame(int index){if(index<0||index>=MayhemArcade.Games.Length)return;if(Connected&&!IsHost)return;if(arcadePick!=index){arcadePick=index;arcadeVariant=0;arcadeMap=0;}arcadeDetail=true;ArcadeChanged();}
+  void PickGame(int index){if(index<0||index>=MayhemArcade.Games.Length)return;if(Connected&&!IsHost)return;if(arcadePick!=index){arcadePick=index;arcadeVariant=0;arcadeMap=0;}arcadeDetail=true;arcadeMapBoard=ArcadeMaps(PickedVariant).Count>1;mapBoardPage=0;ArcadeChanged();}
+  void PickMap(int choice){if(!CanConfigure)return;int count=ArcadeMaps(PickedVariant).Count;arcadeMap=choice>=0&&choice<=count?choice:0;arcadeMapBoard=false;ArcadeChanged();}
+  void OpenMapBoard(){if(!CanConfigure||ArcadeMaps(PickedVariant).Count<2)return;arcadeMapBoard=true;mapBoardPage=Mathf.Max(0,arcadeMap-1)/MapsPerPage;}
   void CycleVariant(){if(!CanConfigure||PickedGame==null)return;arcadeVariant=(arcadeVariant+1)%PickedGame.variants.Length;arcadeMap=0;ArcadeChanged();}
   void CycleMap(){if(!CanConfigure)return;int count=ArcadeMaps(PickedVariant).Count;if(count<2)return;arcadeMap=(arcadeMap+1)%(count+1);ArcadeChanged();}
   void CycleDifficulty(){if(!CanConfigure)return;game.Session.difficulty=(MayhemDifficulty)(((int)game.Session.difficulty+1)%3);ArcadeChanged();}
@@ -125,7 +135,8 @@ namespace MayhemVR {
   }
   // ---------------------------------------------------------------- board UI
   GameObject boardPanel,detailPanel,lobbyNoRoom;readonly List<Text> tileLabels=new List<Text>();readonly List<RawImage> tilePictures=new List<RawImage>();int boardPage;GameObject boardPrevious,boardNext;
-  RawImage detailPicture;Text joinHeading,joinHost,detailModeHeading,detailTitle,detailBlurb,detailMap,detailDifficulty,detailSolo,detailOnline,detailFind,boardName;readonly List<Text> variantButtons=new List<Text>();
+  RawImage detailPicture;GameObject mapPanel,mapPrevious,mapNext;Text mapHeading;readonly List<Text> mapLabels=new List<Text>();readonly List<RawImage> mapPictures=new List<RawImage>();int mapBoardPage;const int MapsPerPage=6;
+  Text joinHeading,joinHost,detailModeHeading,detailTitle,detailBlurb,detailMap,detailDifficulty,detailSolo,detailOnline,detailFind,boardName;readonly List<Text> variantButtons=new List<Text>();
   readonly List<Text> spotButtons=new List<Text>();Text lobbyBench,lobbyMode,lobbyMap,lobbyDifficulty;
   const int TilesPerPage=6;
   RawImage Picture(Text button,float inset,float bottom)
@@ -154,10 +165,25 @@ namespace MayhemVR {
    detailTitle=Caption("Game title","",330,196,580,60,44);detailTitle.fontStyle=FontStyle.Bold;
    detailBlurb=Caption("Game blurb","",330,124,580,84,24);
    detailModeHeading=Caption("Ways heading","MODE",330,56,580,34,22);
-   for(int i=0;i<6;i++){int option=i;variantButtons.Add(Control("",190+i%2*285,-4-i/2*58,275,50,()=>{if(!CanConfigure||PickedGame==null||option>=PickedGame.variants.Length)return;arcadeVariant=option;arcadeMap=0;ArcadeChanged();},22));}
-   detailMap=Control("",-300,-146,572,52,CycleMap,24);detailDifficulty=Control("",330,-176,572,50,CycleDifficulty,22);
+   for(int i=0;i<6;i++){int option=i;variantButtons.Add(Control("",190+i%2*285,-4-i/2*58,275,50,()=>{if(!CanConfigure||PickedGame==null||option>=PickedGame.variants.Length)return;int before=arcadeMap>0?ArcadeMaps(PickedVariant)[Mathf.Min(arcadeMap,ArcadeMaps(PickedVariant).Count)-1]:0;arcadeVariant=option;int keep=ArcadeMaps(PickedVariant).IndexOf(before);arcadeMap=keep>=0?keep+1:0;ArcadeChanged();},22));}
+   detailMap=Control("",-300,-146,572,52,OpenMapBoard,24);detailDifficulty=Control("",330,-176,572,50,CycleDifficulty,22);
    detailSolo=Control("PLAY SOLO",-200,-270,420,96,PlayArcadeSolo,36);detailOnline=Control("PLAY ONLINE",260,-270,420,96,PlayArcadeOnline,36);detailFind=detailOnline;
    Control("< BACK",-530,-270,150,96,()=>{arcadeDetail=false;},26);
+   // Map board: one picture tile per map the chosen game can be played on, plus a random pick.
+   pageParent=page;mapPanel=NewPanel("Map board");pageParent=mapPanel.transform;
+   mapHeading=Caption("Map heading","PICK A MAP",0,196,1160,50,30);
+   for(int i=0;i<MapsPerPage;i++)
+   {
+    int slot=i;float x=-400+i%3*400,y=60-i/3*230;
+    var label=Control("",x,y,384,220,()=>PickMap(mapBoardPage*MapsPerPage+slot+1),28);
+    var rect=label.GetComponent<RectTransform>();rect.anchorMin=rect.anchorMax=new Vector2(.5f,0);rect.pivot=new Vector2(.5f,0);rect.sizeDelta=new Vector2(368,44);rect.anchoredPosition=new Vector2(0,6);
+    mapPictures.Add(Picture(label,8,6));
+    var strip=new GameObject("Name strip",typeof(RectTransform),typeof(Image));strip.transform.SetParent(label.transform.parent,false);strip.transform.SetSiblingIndex(1);var sr=strip.GetComponent<RectTransform>();sr.anchorMin=new Vector2(0,0);sr.anchorMax=new Vector2(1,0);sr.pivot=new Vector2(.5f,0);sr.offsetMin=new Vector2(8,6);sr.offsetMax=new Vector2(-8,50);var si=strip.GetComponent<Image>();si.color=new Color(.07f,.14f,.22f,.82f);si.raycastTarget=false;
+    label.color=Color.white;label.fontStyle=FontStyle.Bold;label.transform.SetAsLastSibling();mapLabels.Add(label);
+   }
+   mapPrevious=Control("<",-560,-306,90,56,()=>mapBoardPage=Mathf.Max(0,mapBoardPage-1),30).transform.parent.gameObject;mapNext=Control(">",560,-306,90,56,()=>mapBoardPage++,30).transform.parent.gameObject;
+   Control("RANDOM MAP",0,-306,360,60,()=>PickMap(0),26);
+   Control("< BACK",-400,-306,170,60,()=>{arcadeMapBoard=false;if(arcadeMap<=0&&!Connected)arcadeDetail=false;},24);
    pageParent=null;
   }
   void CreateArcadeLobby(Transform panel)
@@ -174,7 +200,13 @@ namespace MayhemVR {
   {
    if(!askedName&&string.IsNullOrEmpty(SavedName)&&keyPage!=null&&menu.activeSelf){askedName=true;OpenName();}
    var g=PickedGame;var v=PickedVariant;bool show=!keyboard&&activeMenuTab==SetupTab;
-   boardPanel.SetActive(show&&(!arcadeDetail||g==null));detailPanel.SetActive(show&&arcadeDetail&&g!=null);
+   var mapList=ArcadeMaps(v);if(arcadeMapBoard&&(g==null||mapList.Count<2||!arcadeDetail))arcadeMapBoard=false;
+   boardPanel.SetActive(show&&(!arcadeDetail||g==null));detailPanel.SetActive(show&&arcadeDetail&&g!=null&&!arcadeMapBoard);mapPanel.SetActive(show&&arcadeDetail&&g!=null&&arcadeMapBoard);
+   if(arcadeMapBoard)
+   {
+    int mapPages=Mathf.Max(1,(mapList.Count+MapsPerPage-1)/MapsPerPage);mapBoardPage=Mathf.Clamp(mapBoardPage,0,mapPages-1);mapPrevious.SetActive(mapPages>1);mapNext.SetActive(mapPages>1);mapHeading.text=g.title.ToUpperInvariant()+"  -  PICK A MAP";
+    for(int i=0;i<MapsPerPage;i++){int index=mapBoardPage*MapsPerPage+i;bool exists=index<mapList.Count;mapLabels[i].transform.parent.gameObject.SetActive(exists);if(!exists)continue;int course=mapList[index];mapLabels[i].text=game.CourseTitle(course);mapPictures[i].texture=MayhemArcade.MapPicture(game.CourseScene(course),g.colour);Tint(mapLabels[i],arcadeMap==index+1);}
+   }
    int pages=Mathf.Max(1,(MayhemArcade.Games.Length+TilesPerPage-1)/TilesPerPage);boardPage=Mathf.Clamp(boardPage,0,pages-1);boardPrevious.SetActive(pages>1);boardNext.SetActive(pages>1);
    for(int i=0;i<TilesPerPage;i++){int index=boardPage*TilesPerPage+i;bool exists=index<MayhemArcade.Games.Length;tileLabels[i].transform.parent.gameObject.SetActive(exists);if(!exists)continue;var tile=MayhemArcade.Games[index];tileLabels[i].text=tile.title;tilePictures[i].texture=MayhemArcade.Picture(tile);Tint(tileLabels[i],Connected&&index==arcadePick);}
    boardName.text="YOUR NAME: "+LocalDisplayName+"   (change)";
@@ -183,7 +215,7 @@ namespace MayhemVR {
     detailPicture.texture=MayhemArcade.Picture(g);detailTitle.text=g.title;detailBlurb.text=g.blurb;
     detailModeHeading.gameObject.SetActive(g.variants.Length>1);
     for(int i=0;i<variantButtons.Count;i++){bool exists=i<g.variants.Length&&g.variants.Length>1;variantButtons[i].transform.parent.gameObject.SetActive(exists);if(exists){var option=g.variants[i];variantButtons[i].text=option.label;Tint(variantButtons[i],i==arcadeVariant);}}
-    detailMap.text="MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   (tap to change)":"");detailMap.transform.parent.GetComponent<BoxCollider>().enabled=ArcadeMaps(v).Count>1;
+    detailMap.text="MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   (tap to pick)":"");detailMap.transform.parent.GetComponent<BoxCollider>().enabled=ArcadeMaps(v).Count>1;
     detailDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);detailDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
     bool solo=!Connected&&v!=null&&v.Solo;detailSolo.transform.parent.gameObject.SetActive(solo);
     detailOnline.text=Connected?(IsHost?"PLAY IN MY LOBBY":"YOU ARE IN A LOBBY"):"PLAY ONLINE";detailOnline.transform.parent.GetComponent<RectTransform>().anchoredPosition=new Vector2(solo?260:30,-270);

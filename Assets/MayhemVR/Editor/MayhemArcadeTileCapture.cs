@@ -18,7 +18,7 @@ namespace MayhemVR.Editor
    foreach(var g in MayhemArcade.Games){try{lines.Add(g.id+": "+Capture(g));}catch(System.Exception e){lines.Add(g.id+": failed - "+e.Message);}}
    AssetDatabase.Refresh();return string.Join("\n",lines);
   }
-  static string Capture(MayhemArcadeGame g)
+  internal static string Capture(MayhemArcadeGame g)
   {
    if(string.IsNullOrEmpty(g.pictureScene)||!File.Exists(g.pictureScene))return "no scene "+g.pictureScene;
    var scene=SceneManager.GetSceneByPath(g.pictureScene);bool opened=false;
@@ -31,7 +31,7 @@ namespace MayhemVR.Editor
     go=new GameObject("Tile camera");SceneManager.MoveGameObjectToScene(go,scene);var cam=go.AddComponent<Camera>();
     cam.scene=scene;cam.fieldOfView=48;cam.nearClipPlane=.3f;cam.farClipPlane=2000;cam.clearFlags=CameraClearFlags.Skybox;cam.allowMSAA=true;
     cam.transform.SetPositionAndRotation(position,Quaternion.LookRotation(target-position));
-    rt=new RenderTexture(Width,Height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){antiAliasing=4};cam.targetTexture=rt;
+    rt=new RenderTexture(Width,Height,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB){antiAliasing=1};cam.targetTexture=rt;
     var request=new RenderPipeline.StandardRequest{destination=rt};
     if(RenderPipeline.SupportsRenderRequest(cam,request))RenderPipeline.SubmitRenderRequest(cam,request);else cam.Render();
     var active=RenderTexture.active;RenderTexture.active=rt;tex=new Texture2D(Width,Height,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,Width,Height),0,0);tex.Apply();RenderTexture.active=active;
@@ -53,7 +53,7 @@ namespace MayhemVR.Editor
    var track=Find<MayhemRaceTrack>(scene);var stage=Find<MayhemStage>(scene);
    if(track!=null&&track.Valid)
    {
-    position=track.Lateral(-9,track.roadWidth*.9f)+Vector3.up*8;target=track.Point(3)+Vector3.up*3;
+    position=track.Lateral(-12,track.roadWidth*.35f)+Vector3.up*6.5f;target=track.Point(3)+Vector3.up*3;
    }
    else if(stage!=null&&stage.footballCenter!=null)
    {

@@ -211,6 +211,8 @@ namespace MayhemVR
             if(!game.RaceGreen)return;bool upside=Vector3.Dot(car.up,Vector3.up)<.35f&&body.linearVelocity.magnitude<4;
             if(upside){if(upsideSince<=0)upsideSince=Time.time;else if(Time.time-upsideSince>2.5f)BackOnTrack();}else upsideSince=0;
             var terrain=Terrain.activeTerrain;if(terrain!=null&&car.position.y<terrain.SampleHeight(car.position)+terrain.transform.position.y-6)BackOnTrack();
+            else if(car.position.y<track.resetBelow)BackOnTrack();
+            else{int near=track.Nearest(car.position,out float off);if(off<track.roadWidth*2&&car.position.y<track.Point(near).y-12)BackOnTrack();} // fell off a raised road
         }
         // ------------------------------------------------------------ Physics
         void FixedUpdate()

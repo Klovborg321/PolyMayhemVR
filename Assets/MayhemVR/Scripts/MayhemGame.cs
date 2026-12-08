@@ -42,6 +42,7 @@ namespace MayhemVR
         public string StageName=>stage!=null?stage.stageName:SceneManager.GetActiveScene().name.Replace("Stage_","Stage ");
         public string CurrentPhase=>phase.ToString();public string ActiveScenePath=>SceneManager.GetActiveScene().path;
         public int CourseCount=>stages!=null?stages.scenes.Count:1;
+        public string CourseScene(int course)=>stages?.SceneForLevel(course);
         public int UnlockedCourses=>Mathf.Clamp(PlayerPrefs.GetInt(UnlockKey,1),1,CourseCount);
         public ulong LocalId=>multiplayer!=null?multiplayer.LocalId:0;
         public bool IsAuthority=>!networkClient;

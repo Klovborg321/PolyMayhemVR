@@ -19,6 +19,7 @@ namespace MayhemVR
         [Tooltip("Driver's eyes, relative to the middle of the car (+Z forward, the ground is about 0.42 m below 0).")]
         public Vector3 seat=new Vector3(0,.62f,-.15f);
         [Tooltip("Tick if the car model's nose points along -Z in the prefab.")] public bool modelFacesBack=true;
+        [Tooltip("A car below this height is put back on the track (the sea, or the floor under a sky track).")] public float resetBelow=-10000;
         public bool Valid=>points!=null&&points.Length>=40;
         public int Count=>points.Length;
         public int Wrap(int i){int n=points.Length;i%=n;return i<0?i+n:i;}

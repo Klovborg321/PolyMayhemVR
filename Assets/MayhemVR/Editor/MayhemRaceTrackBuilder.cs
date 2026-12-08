@@ -9,7 +9,7 @@ namespace MayhemVR.Editor
  /// and registers the scene. Safe to run again: it rebuilds everything under "Canyon Rally - generated".
  /// The trail centre line was traced from the terrain's own valley floor, in terrain coordinates (0-1 x 100000).
  /// </summary>
- public static class MayhemRaceTrackBuilder
+ public static partial class MayhemRaceTrackBuilder
  {
   public const string ScenePath="Assets/Scenes/Stage_11.unity",Folder="Assets/MayhemVR/Race/",RootName="Canyon Rally - generated";
   const float RoadWidth=13;
