@@ -9,20 +9,20 @@ using XRUsages=UnityEngine.XR.CommonUsages;
 namespace MayhemVR
 {
     /// <summary>
-    /// The local player's race car: arcade physics, thumbstick steering (the wheel turns with it), gas on the right
+    /// The local player's race car: arcade physics, a steering wheel you grab (GRIP) and turn with your hands, gas on the right
     /// trigger, brake / reverse on the left trigger, A or X to fire, B or Y to get back on the track. The VR rig rides
     /// in the seat (yaw only, so slopes do not tilt your view). Also draws the other players' cars, the boost pads,
     /// rocket and mine effects, and the dashboard (place, lap, lap times, weapon, countdown and the controls hint).
     /// </summary>
     public sealed class MayhemRaceDriver:MonoBehaviour
     {
-        const float MaxSpeed=44,BoostSpeed=60,Accel=15,BrakeDecel=24,ReverseSpeed=10,WheelLock=135,Wheelbase=3f,Rest=.6f,Spring=13000,Damper=2400;
+        const float MaxSpeed=44,BoostSpeed=60,Accel=15,BrakeDecel=24,ReverseSpeed=10,WheelLock=135,RimRadius=.18f,Wheelbase=3f,Rest=.6f,Spring=13000,Damper=2400;
         const int Mask=~(1<<2);const float RideHeight=.42f;
         static readonly Vector3 BodySize=new Vector3(2.1f,.8f,4.7f);
         static readonly Vector2[] Corners={new Vector2(-.9f,-1.5f),new Vector2(.9f,-1.5f),new Vector2(-.9f,1.45f),new Vector2(.9f,1.45f)};
         MayhemGame game;MayhemRaceTrack track;
         Rigidbody body;Transform car,wheelSpin,wheelFrame;readonly List<Transform> carWheels=new List<Transform>();readonly List<Quaternion> wheelRest=new List<Quaternion>();readonly List<bool> wheelFront=new List<bool>();
-        int modelIndex=-1;float steer,wheelAngle,throttle,brake,boostUntil,padCooldown,wheelSpinAngle,speed,upsideSince;
+        int modelIndex=-1;float steer,wheelAngle,throttle,brake,boostUntil,padCooldown,wheelSpinAngle,speed,upsideSince,lastHands=-99;readonly bool[] holding=new bool[2];float previousHandAngle;int previousHeld;readonly List<Renderer> rim=new List<Renderer>();int rimState=-1;
         
         Vector3 headCalibration;float yawCalibration;bool calibrate=true,firePressed,resetPressed,greenShown;
         Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
@@ -114,9 +114,10 @@ namespace MayhemVR
         }
         void BuildWheel()
         {
+            rim.Clear();rimState=-1;
             wheelFrame=new GameObject("Steering wheel").transform;wheelFrame.SetParent(car,false);wheelFrame.localPosition=track.seat+new Vector3(0,-.32f,.42f);wheelFrame.localRotation=Quaternion.Euler(22,0,0);
             wheelSpin=new GameObject("Turning part").transform;wheelSpin.SetParent(wheelFrame,false);
-            for(int i=0;i<20;i++){float a=i*Mathf.PI*2/20;var seg=Shape(wheelSpin,"Rim",PrimitiveType.Cylinder,new Vector3(Mathf.Cos(a)*.18f,Mathf.Sin(a)*.18f,0),new Vector3(.032f,.03f,.032f),new Color(.08f,.08f,.09f));seg.transform.localRotation=Quaternion.Euler(0,0,a*Mathf.Rad2Deg);}
+            for(int i=0;i<20;i++){float a=i*Mathf.PI*2/20;var seg=Shape(wheelSpin,"Rim",PrimitiveType.Cylinder,new Vector3(Mathf.Cos(a)*.18f,Mathf.Sin(a)*.18f,0),new Vector3(.032f,.03f,.032f),new Color(.08f,.08f,.09f));seg.transform.localRotation=Quaternion.Euler(0,0,a*Mathf.Rad2Deg);rim.Add(seg.GetComponent<Renderer>());}
             for(int i=0;i<3;i++){float a=(i*120-90)*Mathf.Deg2Rad;var spoke=Shape(wheelSpin,"Spoke",PrimitiveType.Cube,new Vector3(Mathf.Cos(a)*.09f,Mathf.Sin(a)*.09f,0),new Vector3(.17f,.025f,.02f),new Color(.25f,.27f,.3f));spoke.transform.localRotation=Quaternion.Euler(0,0,i*120-90);}
             Shape(wheelSpin,"Hub",PrimitiveType.Cylinder,Vector3.zero,new Vector3(.08f,.02f,.08f),new Color(.9f,.7f,.1f)).transform.localRotation=Quaternion.Euler(90,0,0);
             Shape(wheelFrame,"Column",PrimitiveType.Cylinder,new Vector3(0,0,.2f),new Vector3(.05f,.2f,.05f),new Color(.15f,.15f,.17f)).transform.localRotation=Quaternion.Euler(90,0,0);
@@ -157,10 +158,30 @@ namespace MayhemVR
             if(player.IsVR)
             {
                 gas=Trigger(false);stop=Trigger(true);fire=Primary(false)||Primary(true);reset=Secondary(false)||Secondary(true);
-                // Steering is on the thumbstick (either hand); the wheel in the car just turns along with it.
-                var stick=XrStick(XRNode.LeftHand);var right=XrStick(XRNode.RightHand);stickSteer=Mathf.Abs(stick.x)>Mathf.Abs(right.x)?stick.x:right.x;
-                if(Mathf.Abs(stickSteer)<.12f)stickSteer=0;else stickSteer=Mathf.Sign(stickSteer)*Mathf.InverseLerp(.12f,1,Mathf.Abs(stickSteer));
-                wheelAngle=Mathf.MoveTowards(wheelAngle,stickSteer*WheelLock,(stickSteer!=0?400:260)*Time.deltaTime);
+                // Steering: grab the wheel rim with GRIP (one or both hands) and turn it like a real wheel. The rig is moved
+                // into the seat first, so the hands are measured against where the car is this frame, even at full speed.
+                SnapRig();
+                var hands=new[]{player.LeftSelector,player.RightSelector};bool[] grips={Grip(true),Grip(false)};int near=0;
+                for(int h=0;h<2;h++)
+                {
+                    var v=wheelFrame.InverseTransformPoint(hands[h].position);float toRim=Mathf.Sqrt(Mathf.Pow(new Vector2(v.x,v.y).magnitude-RimRadius,2)+v.z*v.z);
+                    bool close=hands[h].gameObject.activeInHierarchy&&toRim<.16f;if(close)near|=1<<h;
+                    if(!grips[h])holding[h]=false;else if(!holding[h]&&close){holding[h]=true;player.PulseHand(h,.35f,.06f);}
+                }
+                int held=(holding[0]?1:0)+(holding[1]?2:0);
+                if(held!=0)
+                {
+                    lastHands=Time.time;
+                    Vector3 a=wheelFrame.InverseTransformPoint(hands[0].position),b=wheelFrame.InverseTransformPoint(hands[1].position);
+                    float angle=held==3?Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg:HandAngle(hands[held==1?0:1].position);
+                    if(held==previousHeld)wheelAngle=Mathf.Clamp(wheelAngle-Mathf.DeltaAngle(previousHandAngle,angle),-WheelLock,WheelLock);
+                    previousHandAngle=angle;
+                }
+                else wheelAngle=Mathf.MoveTowards(wheelAngle,0,90*Time.deltaTime); // let go: the wheel slowly centres itself
+                previousHeld=held;
+                // The rim lights up when a hand can grab it, and turns green while held.
+                int state=held!=0?2:near!=0?1:0;if(state!=rimState){rimState=state;var m=Mat(state==2?new Color(.2f,.75f,.3f):state==1?new Color(.85f,.7f,.15f):new Color(.08f,.08f,.09f));foreach(var r in rim)if(r!=null)r.sharedMaterial=m;}
+                if(canDrive&&held==0&&Time.time-lastHands>3&&Time.time>=noticeUntil)Notice("GRAB THE WHEEL\nhold GRIP on the rim",new Color(1,.85f,.2f),1);
             }
             else
             {
@@ -223,6 +244,12 @@ namespace MayhemVR
         {
             if(car==null||game==null||!game.RaceActive)return;var player=game.Player;var view=player.View;
             if(calibrate&&(!player.IsVR||view.localPosition.sqrMagnitude>.01f)){headCalibration=view.localPosition;yawCalibration=view.localEulerAngles.y;calibrate=false;}
+            SnapRig();
+        }
+        /// <summary>Puts the VR rig in the driver's seat of the car as it is now.</summary>
+        void SnapRig()
+        {
+            if(calibrate)return;var player=game.Player;
             var eye=car.TransformPoint(track.seat);var rotation=Quaternion.Euler(0,car.eulerAngles.y-yawCalibration,0);
             player.transform.SetPositionAndRotation(eye-rotation*headCalibration,rotation);
         }
@@ -369,7 +396,7 @@ namespace MayhemVR
             miniSelf=Dot(mini.transform,"You",22,new Color(.3f,1,.4f));miniSelf.localRotation=Quaternion.Euler(0,0,45);
             hint=Panel("Controls hint",track.seat+new Vector3(0,.3f,1.6f),new Vector2(1000,200),.7f);hint.transform.localRotation=Quaternion.Euler(-8,0,0);hint.transform.localScale=Vector3.one*.0007f;
             hintText=DashText(hint.transform,"Controls",Vector2.zero,new Vector2(980,190),36,Color.white);
-            hintText.text="THUMBSTICK = steer    RIGHT TRIGGER = gas    LEFT TRIGGER = brake\nA or X = fire weapon    B or Y = back on the track";
+            hintText.text="Hold GRIP on the wheel with both hands and turn it\nRIGHT TRIGGER = gas    LEFT TRIGGER = brake    A/X = fire    B/Y = back on track";
         }
         const int MiniDots=140;const float MiniMetresPerPixel=1.1f;static readonly Vector2 MiniSelfAt=new Vector2(0,-80);
         RectTransform Dot(Transform parent,string name,float size,Color color)
