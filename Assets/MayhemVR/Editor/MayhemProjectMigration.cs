@@ -10,7 +10,7 @@ namespace MayhemVR.Editor
  [InitializeOnLoad]
  static class MayhemProjectMigration
  {
-  const int Version=3;const string Marker="ProjectSettings/MayhemMigrations.txt";
+  const int Version=4;const string Marker="ProjectSettings/MayhemMigrations.txt";
   public const string ApkName="PolyMayhemVR.apk";
   static MayhemProjectMigration(){RenameApk();if(Application.isBatchMode||Done()>=Version)return;EditorApplication.delayCall+=Run;}
   // Build And Run reuses the last APK path Unity remembers, which was still Snakes.apk: point it at PolyMayhemVR.apk.
@@ -30,10 +30,11 @@ namespace MayhemVR.Editor
    try
    {
     MayhemConstructionKitBuilder.Build();var log="MAYHEM PROJECT FIXES "+(done+1)+"-"+Version+": construction kit rebuilt.";
-    if(done<1)log+="\nPROP GROUNDING\n"+string.Join("\n",MayhemPropGrounding.SettleClosedStages());
     // Version 2: coloured, windowed and graffiti containers, container forts, crane ladders, pipe floors.
     if(done<2)log+="\nCONSTRUCTION SITE UPGRADE\n"+string.Join("\n",MayhemConstructionSiteUpgrade.UpgradeClosedSites());
     // Version 3: concrete pipes get solid box colliders (kit rebuild above is all it needs).
+    // Version 4: props settled again with every corner sampled, so no bottom floats (terrain and mesh stages).
+    if(done<4)log+="\nPROP GROUNDING\n"+string.Join("\n",MayhemPropGrounding.SettleClosedStages());
     Debug.Log(log);
    }
    catch(System.Exception e){Debug.LogError("Mayhem project fixes failed: "+e);}
