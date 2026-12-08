@@ -40,7 +40,7 @@ namespace MayhemVR
         [Serializable] sealed class Message
         {
             public string kind,scene,displayName;public int run;public bool ready;public MayhemLobbyFrame lobby; public ulong actor; public PoseFrame pose;
-            public ulong[] playerIds; public MayhemGame.GameFrame world;
+            public ulong[] playerIds; public string[] playerNames; public MayhemGame.GameFrame world;
             public Vector3 start,direction,end; public int weapon,hand;public bool hit;
             // Client hit claims: what the shooter saw the shot touch. The host checks each one before applying damage.
             public bool claims;public int[] raiders,segments,props;public ulong[] victims;
@@ -166,7 +166,7 @@ namespace MayhemVR
         }
         void ConnectedClient(ulong id)
         {
-            if(manager.IsServer){room.SetReady(id,false);game.AddActor(id);NormalizeSeats();PublishLobby();}
+            if(manager.IsServer){room.SetReady(id,false);NormalizeSeats();game.AddActor(id);PublishLobby();}
             if(id==manager.LocalClientId)
             {
                 SelectMenuTab(PlayTab);
@@ -184,7 +184,7 @@ namespace MayhemVR
                 string reason=manager.DisconnectReason;
                 Leave(true);status=string.IsNullOrEmpty(reason)?"Disconnected. The host may have left.":reason;SetMenu(true);
             }
-            else { playerNames.Remove(id);room.Remove(id);int seat=SeatOf(id);if(seat>=0)seats[seat]=NoSeat;NormalizeSeats();PublishLobby();game.RemoveActor(id);players.Remove(id);headHistory.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
+            else { playerNames.Remove(id);room.Remove(id);int seat=SeatOf(id);if(seat>=0)seats[seat]=NoSeat;NormalizeSeats(id);PublishLobby();game.RemoveActor(id);players.Remove(id);headHistory.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
         }
         void TransportFailed() { if(!closing) { Leave(true);status="Connection lost. You are back in solo.";SetMenu(true); } }
         public void Leave(bool resume)
@@ -405,6 +405,7 @@ namespace MayhemVR
                         game.ApplyNetworkFrame(packet.world);var live=new HashSet<ulong>();
                         // The snapshot only says who is still in the room; movement arrives in the 20 Hz "pose" messages.
                         if(packet.playerIds!=null&&packet.playerIds.Length<=MayhemSessionSettings.MaxPlayers) foreach(var id in packet.playerIds) if(id!=manager.LocalClientId) live.Add(id);
+                        if(packet.playerIds!=null&&packet.playerNames!=null&&packet.playerNames.Length==packet.playerIds.Length&&packet.playerIds.Length<=MayhemSessionSettings.MaxPlayers)for(int i=0;i<packet.playerIds.Length;i++)if(packet.playerIds[i]!=manager.LocalClientId&&!string.IsNullOrEmpty(packet.playerNames[i]))playerNames[packet.playerIds[i]]=MayhemRoomDirectory.Clean(packet.playerNames[i],24);
                         if(packet.playerIds!=null)foreach(var id in new List<ulong>(players.Keys)) if(!live.Contains(id)) { players.Remove(id);game.Player.RemovePeer(id); }
                     }
                     else if(packet.kind=="pose"&&packet.pose!=null&&packet.pose.id!=manager.LocalClientId&&Finite(packet.pose.head)&&Finite(packet.pose.left)&&Finite(packet.pose.right))
@@ -484,7 +485,7 @@ namespace MayhemVR
                 if(Time.unscaledTime>=nextPoseSend)
                 { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();var message=new Message{kind="pose",pose=pose};if(IsHost){players[manager.LocalClientId]=pose;RecordHead(manager.LocalClientId,pose.head);Broadcast(message);}else Send(0,message); }
                 if(IsHost&&Time.unscaledTime>=nextSnapshot)
-                { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();if(manager.ConnectedClientsIds.Count>1)Broadcast(new Message{kind="world",world=game.CaptureNetworkFrame(),playerIds=new List<ulong>(players.Keys).ToArray()}); }
+                { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();if(manager.ConnectedClientsIds.Count>1){var ids=new List<ulong>(players.Keys).ToArray();var names=new string[ids.Length];for(int i=0;i<ids.Length;i++)names[i]=NameOf(ids[i]);Broadcast(new Message{kind="world",world=game.CaptureNetworkFrame(),playerIds=ids,playerNames=names});} }
             }
             if(menuOpen&&Time.unscaledTime>=nextMenuLabels){nextMenuLabels=Time.unscaledTime+.1f;
             RefreshMenuLabels();}

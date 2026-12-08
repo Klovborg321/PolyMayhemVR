@@ -54,7 +54,7 @@ namespace MayhemVR
             if(replayUntil<=0)replayUntil=now+MayhemSessionSettings.ReplaySeconds;
             if(IsAuthority&&now>=replayUntil)
             {
-                if(Match!=null&&(Match.Complete||Match.Failed)&&PlanRound(sessionSolo,true))StartRun(true);
+                if(Match!=null&&(Match.Complete||Match.Failed)){multiplayer.ArcadeNextRound();if(PlanRound(sessionSolo,true))StartRun(true);else ReturnToMenu();}
                 else ReturnToMenu();
             }
         }

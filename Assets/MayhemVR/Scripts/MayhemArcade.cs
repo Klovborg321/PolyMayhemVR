@@ -66,6 +66,8 @@ namespace MayhemVR {
    var s=game.Session;s.EnsureCourses(game.CourseCount);Array.Fill(s.courses,false);s.courses[course-1]=true;s.courseThemes[course-1]=(int)v.mission;s.courseModes[course-1]=(int)v.mode;s.courseOrder=new[]{course};
    game.SelectedCourse=course;game.TeamDeathmatch=v.teamDeathmatch;game.NormalizeSessionRules();return true;
   }
+  /// <summary>Between rounds: a game set to "Random map" rolls a new map for the next round.</summary>
+  public void ArcadeNextRound(){if(PickedGame!=null&&arcadeMap<=0&&(!Connected||IsHost))ApplyArcadeChoice(true);}
   void PickGame(int index){if(index<0||index>=MayhemArcade.Games.Length)return;if(Connected&&!IsHost)return;if(arcadePick!=index){arcadePick=index;arcadeVariant=0;arcadeMap=0;}arcadeDetail=true;ArcadeChanged();}
   void CycleVariant(){if(!CanConfigure||PickedGame==null)return;arcadeVariant=(arcadeVariant+1)%PickedGame.variants.Length;arcadeMap=0;ArcadeChanged();}
   void CycleMap(){if(!CanConfigure)return;int count=ArcadeMaps(PickedVariant).Count;if(count<2)return;arcadeMap=(arcadeMap+1)%(count+1);ArcadeChanged();}
@@ -95,11 +97,11 @@ namespace MayhemVR {
    for(int i=0;i<count;i++)if(seats[i]==NoSeat){seats[i]=id;return;}
   }
   /// <summary>Drops spots of players who left or past the game's spot count, then seats everyone without a spot.</summary>
-  void NormalizeSeats()
+  void NormalizeSeats(ulong gone=NoSeat)
   {
-   if(!IsHost)return;var present=new HashSet<ulong>(ConnectedIds);
+   if(!IsHost)return;var present=new HashSet<ulong>(ConnectedIds);present.Remove(gone);
    for(int i=0;i<seats.Length;i++)if(seats[i]!=NoSeat&&(i>=SpotCount||!present.Contains(seats[i])))seats[i]=NoSeat;
-   foreach(var id in ConnectedIds)AutoSeat(id);
+   foreach(var id in present)AutoSeat(id);
   }
   void TakeSeat(ulong id,int spot)
   {

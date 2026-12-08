@@ -428,7 +428,7 @@ namespace MayhemVR
                 if(IsFootball)weaponText.text="BEACH BALL PADDLES";
                 if(MayhemRules.IsRace(mission))weaponText.text=RaceItemText(f);
                 weaponText.color=teamMode?MayhemTeamVisuals.ColorFor(f.team):Color.white;
-                if(teamMode)weaponText.text="TEAM "+(f.team+1)+" / "+weaponText.text;
+                if(teamMode)weaponText.text=(f.team==0?"BLUE TEAM":"RED TEAM")+" / "+weaponText.text;
                 if(protectedSpawn)weaponText.text+=" / SPAWN PROTECTION";}
             bool intro=phase==Phase.Ready||phase==Phase.Preparing;
             bool compact=intro||ResultsActive&&!RaceActive;
