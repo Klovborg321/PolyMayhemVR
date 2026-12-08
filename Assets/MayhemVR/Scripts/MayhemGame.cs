@@ -400,7 +400,9 @@ namespace MayhemVR
         void UpdateHud(MayhemFighter f)
         {
             if(Time.unscaledTime<nextHudUpdate)return;nextHudUpdate=Time.unscaledTime+.1f;
-            hudCanvas.gameObject.SetActive(player.IsVR&&!AtMainMenu&&!ResultsActive);vitalsCanvas.gameObject.SetActive(player.IsVR&&!AtMainMenu&&!ResultsActive);stageLabel.text="STAGE "+level+" / "+StageName;
+            // Racing has its own small HUD in the car, so the stage HUD (stage name, lap bar, shield/life bars) stays hidden there.
+            bool stageHud=player.IsVR&&!AtMainMenu&&!ResultsActive&&!RaceActive;
+            hudCanvas.gameObject.SetActive(stageHud);vitalsCanvas.gameObject.SetActive(stageHud);stageLabel.text="STAGE "+level+" / "+StageName;
             var mission=Match!=null?Match.Mission:remote?.match!=null?(MayhemMission)remote.match.mission:SelectedMission;bool pvp=SelectedMode==MayhemRoomMode.PlayerVersusPlayer;
             missionLabel.text=MayhemRules.MissionName(mission,pvp);
             if(iconMission!=mission){iconMission=mission;if(shipSprite!=null)MayhemSwarm.DestroyOwned(shipSprite);if(shipIcon!=null)MayhemSwarm.DestroyOwned(shipIcon);shipIcon=MayhemRules.Arena(mission)?CreateEnemyIcon(true):CreateHudIcon(MayhemRules.IsRace(mission)?1:mission==MayhemMission.Football?6:mission==MayhemMission.Zombies?7:(int)mission);shipSprite=Sprite.Create(shipIcon,new Rect(0,0,64,64),Vector2.one*.5f);missionIcon.sprite=shipSprite;}
