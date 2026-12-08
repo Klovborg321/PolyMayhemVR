@@ -25,10 +25,27 @@ namespace MayhemVR.Editor
    AssetDatabase.SaveAssets();if(!string.IsNullOrEmpty(original))EditorSceneManager.OpenScene(original,OpenSceneMode.Single);
    Debug.Log("PROP GROUNDING\n"+(lines.Count==0?"No scene in Assets/Scenes has a terrain.":string.Join("\n",lines)));
   }
+  /// <summary>
+  /// Settles every terrain stage in Assets/Scenes that is not open right now: each is opened additively, settled,
+  /// saved and closed, so the scene being edited is not touched. Returns one report line per stage.
+  /// </summary>
+  public static List<string> SettleClosedStages()
+  {
+   var lines=new List<string>();var open=new HashSet<string>();for(int i=0;i<SceneManager.sceneCount;i++)open.Add(SceneManager.GetSceneAt(i).path);
+   foreach(var path in AssetDatabase.FindAssets("t:Scene",new[]{"Assets/Scenes"}).Select(AssetDatabase.GUIDToAssetPath).OrderBy(p=>p))
+   {
+    if(open.Contains(path)){lines.Add(path+": open in the editor, skipped (use Settle Props On Ground (Open Scene))");continue;}
+    var scene=EditorSceneManager.OpenScene(path,OpenSceneMode.Additive);undo=false;
+    try{if(scene.GetRootGameObjects().Any(r=>r.GetComponentInChildren<Terrain>(false)!=null)){lines.Add(path+": "+Settle(scene));EditorSceneManager.SaveScene(scene);}}
+    finally{undo=true;EditorSceneManager.CloseScene(scene,true);}
+   }
+   AssetDatabase.SaveAssets();return lines;
+  }
   sealed class Surface{public Terrain Terrain;public float[,] Heights;public bool[,] Locked;public bool Recorded;}
+  static bool undo=true;
   public static string Settle(Scene scene)
   {
-   var terrains=Object.FindObjectsByType<Terrain>(FindObjectsInactive.Exclude,FindObjectsSortMode.None).Where(t=>t.gameObject.scene==scene&&t.terrainData!=null).ToArray();
+   var terrains=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Terrain>(false)).Where(t=>t.terrainData!=null).ToArray();
    if(terrains.Length==0)return "no terrain, nothing to do";
    var surfaces=terrains.ToDictionary(t=>t,t=>{int n=t.terrainData.heightmapResolution;return new Surface{Terrain=t,Heights=t.terrainData.GetHeights(0,0,n,n),Locked=new bool[n,n]};});
    var props=new List<Transform>();foreach(var root in scene.GetRootGameObjects())Collect(root.transform,props);
@@ -44,12 +61,12 @@ namespace MayhemVR.Editor
      float footprint=Mathf.Max(bounds.size.x,bounds.size.z);bool pad=footprint>=PadSize||(footprint>=SlopedPadSize&&high-low>SlopeForPad);
      if(pad!=pads)continue;
      float pivot=t.position.y,bottom=Mathf.Abs(bounds.min.y-pivot)<.6f?pivot:bounds.min.y;
-     if(bottom-high>MaxLift||bottom<low-bounds.size.y*.5f||RestsOnOther(t,bounds,bottom,centre)){skipped++;continue;}
+     if(bottom-high>MaxLift||bottom<low-bounds.size.y*.5f||RestsOnOther(t,bounds,bottom,centre,scene)){skipped++;continue;}
      float target;
      if(pad){target=centre;Flatten(surfaces[terrain],bounds,target);padded++;}
      else{target=low-.03f;dropped++;}
      float dy=target-bottom;if(Mathf.Abs(dy)<.02f)continue;
-     Undo.RecordObject(t,"Settle props on ground");t.position+=Vector3.up*dy;PrefabUtility.RecordPrefabInstancePropertyModifications(t);Physics.SyncTransforms();
+     if(undo)Undo.RecordObject(t,"Settle props on ground");t.position+=Vector3.up*dy;PrefabUtility.RecordPrefabInstancePropertyModifications(t);Physics.SyncTransforms();
     }
    foreach(var surface in surfaces.Values)if(surface.Recorded){EditorUtility.SetDirty(surface.Terrain.terrainData);}
    return padded+" props on flattened pads, "+dropped+" small props dropped to the ground, "+skipped+" left alone (resting on something, raised on purpose or off the terrain)";
@@ -88,11 +105,11 @@ namespace MayhemVR.Editor
    }
   }
   // Something other than the terrain directly under the prop and at its base (a container, a platform): leave it.
-  static bool RestsOnOther(Transform t,Bounds bounds,float bottom,float ground)
+  static bool RestsOnOther(Transform t,Bounds bounds,float bottom,float ground,Scene scene)
   {
    if(bottom-ground<.3f)return false;
    foreach(var hit in Physics.RaycastAll(new Vector3(bounds.center.x,bottom+.5f,bounds.center.z),Vector3.down,bottom-ground+.5f,~0,QueryTriggerInteraction.Ignore))
-    if(!(hit.collider is TerrainCollider)&&!hit.collider.transform.IsChildOf(t)&&hit.point.y>ground+.3f)return true;
+    if(hit.collider.gameObject.scene==scene&&!(hit.collider is TerrainCollider)&&!hit.collider.transform.IsChildOf(t)&&hit.point.y>ground+.3f)return true;
    return false;
   }
   static float Smooth(float value){value=Mathf.Clamp01(value);return value*value*(3-2*value);}
@@ -101,7 +118,7 @@ namespace MayhemVR.Editor
   static void Flatten(Surface surface,Bounds bounds,float height)
   {
    var data=surface.Terrain.terrainData;int n=data.heightmapResolution;var size=data.size;var origin=surface.Terrain.transform.position;
-   if(!surface.Recorded){Undo.RegisterCompleteObjectUndo(data,"Settle props on ground");surface.Recorded=true;}
+   if(!surface.Recorded){if(undo)Undo.RegisterCompleteObjectUndo(data,"Settle props on ground");surface.Recorded=true;}
    float value=Mathf.Clamp01((height-origin.y)/size.y),hx=bounds.extents.x+.5f,hz=bounds.extents.z+.5f;
    for(int z=0;z<n;z++)for(int x=0;x<n;x++)
    {

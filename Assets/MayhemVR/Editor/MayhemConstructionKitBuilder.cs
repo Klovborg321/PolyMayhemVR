@@ -42,7 +42,7 @@ namespace MayhemVR.Editor {public static class MayhemConstructionKitBuilder {
   foreach(int end in new[]{-1,1}){Box(r,"Entrance header",new Vector3(0,3.08f,end*(length/2-.05f)),new Vector3(3.2f,.2f,.22f),white,false);Group(r,end<0?"Entrance front":"Entrance rear",new Vector3(0,.05f,end*(length/2+2)));}
   Group(r,"Interior clear",new Vector3(0,.05f,0));
  }
- static void Stack(Transform r){Container(r,12,teal);var upper=Group(r,"Upper enterable container",new Vector3(0,3.3f,0));Container(upper,12,orange);Ladder(r,new Vector3(0,.05f,-8.6f),new Vector3(0,3.35f,-5.1f));}
+ static void Stack(Transform r){Container(r,12,teal);var upper=Group(r,"Upper enterable container",new Vector3(0,3.3f,0));Container(upper,12,orange);Ladder(r,new Vector3(1.05f,.05f,-6.35f),new Vector3(1.05f,3.35f,-5.1f)); /* against the end of the lower container, beside its entrance, up into the upper one */}
  static Mesh PipeMesh(){
   var vertices=new List<Vector3>();var indices=new List<int>();
   Action<Vector3,Vector3,Vector3,Vector3> quad=(a,b,c,d)=>{int n=vertices.Count;vertices.AddRange(new[]{a,b,c,d});indices.AddRange(new[]{n,n+1,n+2,n,n+2,n+3});};
@@ -55,7 +55,7 @@ namespace MayhemVR.Editor {public static class MayhemConstructionKitBuilder {
   foreach(int x in new[]{-1,1})foreach(int z in new[]{-1,1}){Box(r,"Scaffold upright",new Vector3(x*3.3f,2.1f,z*2.3f),new Vector3(.14f,4.2f,.14f),steel);Box(r,"Foot plate",new Vector3(x*3.3f,.04f,z*2.3f),new Vector3(.6f,.08f,.6f),steel);}
   foreach(int side in new[]{-1,1}){Beam(r,"Side cross brace",new Vector3(side*3.3f,.3f,-2.3f),new Vector3(side*3.3f,2.8f,2.3f),.09f,steel);Box(r,"Side rail",new Vector3(side*3.3f,3.7f,0),new Vector3(.1f,.12f,4.8f),orange);Box(r,"Rail cover panel",new Vector3(side*3.3f,3.4f,0),new Vector3(.1f,.65f,3.2f),teal);}
   Box(r,"Back rail",new Vector3(0,3.75f,2.3f),new Vector3(6.7f,.12f,.1f),orange);Box(r,"Front rail left",new Vector3(-2,3.75f,-2.3f),new Vector3(2.7f,.12f,.1f),orange);Box(r,"Front rail right",new Vector3(2,3.75f,-2.3f),new Vector3(2.7f,.12f,.1f),orange);
-  Ladder(r,new Vector3(0,.05f,-4),new Vector3(0,3.05f,-1.3f));Box(r,"Deck tool chest cover",new Vector3(-2,3.65f,.7f),new Vector3(1.6f,1.3f,1.6f),teal);
+  Ladder(r,new Vector3(0,.05f,-2.85f),new Vector3(0,3.05f,-1.3f)); /* against the deck edge */Box(r,"Deck tool chest cover",new Vector3(-2,3.65f,.7f),new Vector3(1.6f,1.3f,1.6f),teal);
  }
  static void Crane(Transform r){
   Box(r,"Concrete foundation",new Vector3(0,.6f,0),new Vector3(5,1.2f,5),concrete);

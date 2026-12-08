@@ -172,9 +172,9 @@ namespace MayhemVR
                 {
                     pilot.NextSight=simulationClock+.14f+(actor.Id%4)*.009f;pilot.CachedVisible=false;pilot.CachedNearest=float.MaxValue;
                     var eye=position+Vector3.up*(lowFlight?.75f:.85f);pilot.VisiblePlayers=pilot.LivingPlayers=0;
-                    if(game.Match!=null){foreach(var fighter in game.Match.Fighters.Values)if(fighter.Alive){pilot.LivingPlayers++;if((fighter.position-eye).sqrMagnitude<65*65&&MayhemGeometry.ClearSight(gameObject.scene.GetPhysicsScene(),eye,fighter.position,.025f,true))pilot.VisiblePlayers++;}}
-                    else {pilot.LivingPlayers=targets.Count;foreach(var candidate in targets)if((candidate-eye).sqrMagnitude<65*65&&MayhemGeometry.ClearSight(gameObject.scene.GetPhysicsScene(),eye,candidate,.025f,true))pilot.VisiblePlayers++;}
-                    foreach(var candidate in targets){float distance=(candidate-position).sqrMagnitude;if(distance<pilot.CachedNearest&&distance<65*65&&MayhemGeometry.ClearSight(gameObject.scene.GetPhysicsScene(),eye,candidate,.025f,true)){pilot.CachedNearest=distance;pilot.CachedTarget=candidate;pilot.CachedVisible=true;}}
+                    if(game.Match!=null){foreach(var fighter in game.Match.Fighters.Values)if(fighter.Alive){pilot.LivingPlayers++;if((fighter.position-eye).sqrMagnitude<65*65&&InView(actor,eye,fighter.position)&&MayhemGeometry.ClearSight(gameObject.scene.GetPhysicsScene(),eye,fighter.position,.025f,true))pilot.VisiblePlayers++;}}
+                    else {pilot.LivingPlayers=targets.Count;foreach(var candidate in targets)if((candidate-eye).sqrMagnitude<65*65&&InView(actor,eye,candidate)&&MayhemGeometry.ClearSight(gameObject.scene.GetPhysicsScene(),eye,candidate,.025f,true))pilot.VisiblePlayers++;}
+                    foreach(var candidate in targets){float distance=(candidate-position).sqrMagnitude;if(distance<pilot.CachedNearest&&distance<65*65&&InView(actor,eye,candidate)&&MayhemGeometry.ClearSight(gameObject.scene.GetPhysicsScene(),eye,candidate,.025f,true)){pilot.CachedNearest=distance;pilot.CachedTarget=candidate;pilot.CachedVisible=true;}}
                 }
                 pilot.Awareness.Tick(seconds,pilot.VisiblePlayers,pilot.LivingPlayers,game.Match?.Difficulty??game.Session.difficulty);
                 Vector3 target=pilot.CachedVisible?pilot.CachedTarget:pilot.LastSeen;float nearest=pilot.CachedNearest;bool visible=pilot.Awareness.Alerted&&pilot.CachedVisible;
@@ -184,11 +184,12 @@ namespace MayhemVR
                 // Continuously circle the nearest player; the orbit follows their flight.
                 if(!pilot.OrbitStarted){pilot.OrbitAngle=Mathf.Atan2(away.z,away.x);pilot.OrbitStarted=true;}
                 pilot.OrbitTime+=seconds;pilot.OrbitAngle+=seconds*1.35f*(actor.Id%2==0?1:-1);
-                float radius=5.5f+Mathf.Sin(pilot.OrbitTime*1.1f+actor.Id)*1.5f;
+                // Keep a wider ring around a spotted player so aliens do not crowd in on top of them.
+                float radius=10f+Mathf.Sin(pilot.OrbitTime*1.1f+actor.Id)*2f;
                 if(!visible&&pilot.Memory<=0)radius=12;
                 Vector3 desired=target+new Vector3(Mathf.Cos(pilot.OrbitAngle)*radius,(visible?2.5f:0)+Mathf.Sin(pilot.OrbitTime*1.7f+actor.Id)*1.3f,Mathf.Sin(pilot.OrbitAngle)*radius);
                 if(pilot.HasOrder)desired=pilot.Order;
-                Vector3 nextPosition=position;float speed=MovementSpeed;
+                Vector3 nextPosition=position;float speed=MovementSpeed;if(visible&&!pilot.HasOrder)speed*=ChaseSpeedFactor;
                 if(lowFlight){nextPosition=AdvanceGroundPilot(pilot,desired,speed*seconds);}else nextPosition=Vector3.MoveTowards(position,desired,speed*seconds);
                 if(!lowFlight&&SceneryBlocked(position,nextPosition,1.3f))
                 {
@@ -198,7 +199,9 @@ namespace MayhemVR
                 }
                 actor.transform.position=nextPosition;AnimateWalker(pilot,Vector3.Distance(position,nextPosition),seconds);
                 var facing=target-actor.transform.position;facing.y=0;
-                if(facing.sqrMagnitude>.01f)actor.transform.rotation=Quaternion.LookRotation(facing);
+                // An alien that has not spotted anyone looks where it is going and slowly scans left and right.
+                if(!pilot.Awareness.Alerted&&!pilot.HasOrder){var travel=nextPosition-position;travel.y=0;var ahead=travel.sqrMagnitude>.000001f?travel:facing.sqrMagnitude>.01f?facing:actor.transform.forward;ahead.y=0;facing=Quaternion.Euler(0,Mathf.Sin(simulationClock*.5f+actor.Id*1.7f)*55,0)*ahead;}
+                if(facing.sqrMagnitude>.0001f)actor.transform.rotation=Quaternion.RotateTowards(actor.transform.rotation,Quaternion.LookRotation(facing),TurnSpeed*seconds);
                 pilot.Cooldown-=seconds;
                 if(pilot.Charge>0)
                 {
@@ -235,7 +238,17 @@ namespace MayhemVR
         /// <summary>Alarm: the alien is alerted and searches from this point (e.g. the player carrying its flag).</summary>
         public void Alert(int id,Vector3 point){if(pilots.TryGetValue(id,out var pilot)){pilot.Awareness.Alert();pilot.LastSeen=point;pilot.Memory=3;}}
         public bool HasSpottedPlayers(int id)=>pilots.TryGetValue(id,out var pilot)&&pilot.Awareness.Alerted;
-        public void Investigate(Vector3 point){foreach(var pilot in pilots.Values)if(Vector3.Distance(pilot.Actor.transform.position,point)<55){if(pilot.Awareness.Alerted){pilot.LastSeen=point;pilot.Memory=3;}else pilot.Home=point;}}
+        // Aliens see only straight ahead: a 60 degree cone (anything closer than 2 m is noticed anyway).
+        const float ViewHalfAngle=30,TurnSpeed=110,ChaseSpeedFactor=.6f,HearingRange=30;const int Investigators=2;
+        static bool InView(MayhemRaider actor,Vector3 eye,Vector3 point){var to=point-eye;to.y=0;if(to.sqrMagnitude<4)return true;var forward=actor.transform.forward;forward.y=0;return Vector3.Angle(forward,to)<=ViewHalfAngle;}
+        readonly List<Pilot> listeners=new List<Pilot>();
+        // A shot is heard within 30 m. Alerted aliens update where they search; only the two nearest unaware ones come to look.
+        public void Investigate(Vector3 point)
+        {
+            listeners.Clear();foreach(var pilot in pilots.Values)if(Vector3.Distance(pilot.Actor.transform.position,point)<HearingRange)listeners.Add(pilot);
+            listeners.Sort((a,b)=>(a.Actor.transform.position-point).sqrMagnitude.CompareTo((b.Actor.transform.position-point).sqrMagnitude));
+            int sent=0;foreach(var pilot in listeners){if(pilot.Awareness.Alerted){pilot.LastSeen=point;pilot.Memory=3;}else if(sent<Investigators){pilot.Home=point;sent++;}}
+        }
         internal void Coat(MayhemRaider actor,ulong shooter)
         {
             if(!pilots.TryGetValue(actor.Id,out var pilot))return;pilot.BurnUntil=simulationClock+1.6f;pilot.NextBurn=simulationClock+.3f;pilot.PaintOwner=shooter;
