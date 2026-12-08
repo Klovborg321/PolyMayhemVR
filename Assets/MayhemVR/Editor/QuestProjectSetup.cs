@@ -329,7 +329,7 @@ namespace MayhemVR.Editor
                     AssetDatabase.CreateAsset(mat,path);
                 }
                 AssetDatabase.SaveAssets();
-                var build=BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes=EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).ToArray(),locationPathName=Path.Combine(directory,"MayhemRift.apk"),target=BuildTarget.Android,options=BuildOptions.Development });
+                var build=BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes=EditorBuildSettings.scenes.Where(s=>s.enabled).Select(s=>s.path).ToArray(),locationPathName=Path.Combine(directory,MayhemProjectMigration.ApkName),target=BuildTarget.Android,options=BuildOptions.Development });
                 report.success=build.summary.result==BuildResult.Succeeded;
                 report.detail=build.summary.result+" / "+build.summary.totalErrors+" errors / "+build.summary.outputPath;
             }

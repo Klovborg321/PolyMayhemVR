@@ -11,7 +11,16 @@ namespace MayhemVR.Editor
  static class MayhemProjectMigration
  {
   const int Version=1;const string Marker="ProjectSettings/MayhemMigrations.txt";
-  static MayhemProjectMigration(){if(Application.isBatchMode||Done()>=Version)return;EditorApplication.delayCall+=Run;}
+  public const string ApkName="PolyMayhemVR.apk";
+  static MayhemProjectMigration(){RenameApk();if(Application.isBatchMode||Done()>=Version)return;EditorApplication.delayCall+=Run;}
+  // Build And Run reuses the last APK path Unity remembers, which was still Snakes.apk: point it at PolyMayhemVR.apk.
+  static void RenameApk()
+  {
+   string old=EditorUserBuildSettings.GetBuildLocation(BuildTarget.Android);string file=Path.GetFileName(old??"");
+   if(file==ApkName)return;
+   if(string.IsNullOrEmpty(old)||file.Equals("Snakes.apk",System.StringComparison.OrdinalIgnoreCase)||file.Equals("WormsRift.apk",System.StringComparison.OrdinalIgnoreCase)||file.Equals("MayhemRift.apk",System.StringComparison.OrdinalIgnoreCase))
+   {string folder=string.IsNullOrEmpty(old)?"Builds/Quest":Path.GetDirectoryName(old);EditorUserBuildSettings.SetBuildLocation(BuildTarget.Android,Path.Combine(folder,ApkName).Replace('\\','/'));}
+  }
   static int Done()=>File.Exists(Marker)&&int.TryParse(File.ReadAllText(Marker).Trim(),out int value)?value:0;
   static void Run()
   {
