@@ -25,8 +25,8 @@ namespace MayhemVR
         int modelIndex=-1;float steer,wheelAngle,throttle,brake,boostUntil,padCooldown,wheelSpinAngle,speed,upsideSince,lastHands=-99;
         readonly bool[] holding=new bool[2];float previousHandAngle;int previousHeld;
         Vector3 headCalibration;float yawCalibration;bool calibrate=true,firePressed,resetPressed,greenShown;
-        Canvas dash,hint;Text dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
-        sealed class Remote{public Transform root;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
+        Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
+        sealed class Remote{public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
         readonly Dictionary<ulong,Remote> remotes=new Dictionary<ulong,Remote>();readonly List<ulong> stale=new List<ulong>();
         readonly List<Transform> pads=new List<Transform>();Material padMaterial;bool ownPadMaterial;
         sealed class Effect{public Transform t;public MayhemRaceShot shot;public float start;public LineRenderer trail;}
@@ -256,10 +256,18 @@ namespace MayhemVR
             {
                 r=new Remote();var go=new GameObject("Race car "+pose.id);go.layer=2;r.root=go.transform;r.root.SetPositionAndRotation(pose.car,pose.carQ);
                 r.body=go.AddComponent<Rigidbody>();r.body.isKinematic=true;r.body.interpolation=RigidbodyInterpolation.Interpolate;
-                var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);remotes[pose.id]=r;
+                var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);remotes[pose.id]=r;NameTag(r,pose.id);
             }
             if(r.model!=pose.carModel){var old=r.root.Find("Car model");if(old!=null)Destroy(old.gameObject);r.model=pose.carModel;BuildModel(r.root,pose.carModel,CarColour(pose.id),r.wheels,r.rest,r.front);}
             r.target=pose.car;r.targetQ=pose.carQ;r.speed=pose.carSpeed;r.steer=pose.carSteer;r.seen=Time.unscaledTime;
+        }
+        /// <summary>The player's lobby name floating above their car.</summary>
+        void NameTag(Remote r,ulong id)
+        {
+            var go=new GameObject("Name tag",typeof(RectTransform),typeof(Canvas));go.layer=2;go.transform.SetParent(r.root,false);go.transform.localPosition=new Vector3(0,2.7f,0);go.transform.localScale=Vector3.one*.01f;
+            go.GetComponent<Canvas>().renderMode=RenderMode.WorldSpace;go.GetComponent<RectTransform>().sizeDelta=new Vector2(600,110);
+            var t=DashText(go.transform,"Name",Vector2.zero,new Vector2(600,110),72,Color.white);t.gameObject.AddComponent<Outline>().effectColor=Color.black;
+            var c=CarColour(id);t.color=Color.Lerp(c,Color.white,.45f);t.text=game.Multiplayer.NameOf(id);r.tag=go.transform;r.tagText=t;r.tagRefresh=Time.unscaledTime+2;
         }
         void UpdateRemotes()
         {
@@ -272,6 +280,9 @@ namespace MayhemVR
                 r.body.MovePosition(p);r.body.MoveRotation(Quaternion.Slerp(r.root.rotation,r.targetQ,blend));
                 r.spin+=r.speed*Time.deltaTime/.36f*Mathf.Rad2Deg;Spin(r.root.Find("Car model"),r.wheels,r.rest,r.front,r.spin,r.steer);
             }
+            // Name tags turn to face you and pick up a name that arrives late.
+            var eye=game.Player.View;
+            foreach(var pair in remotes){var r=pair.Value;if(r.tag==null||r.root==null)continue;if(eye!=null)r.tag.rotation=Quaternion.LookRotation(r.tag.position-eye.position);if(Time.unscaledTime>r.tagRefresh){r.tagRefresh=Time.unscaledTime+2;r.tagText.text=game.Multiplayer.NameOf(pair.Key);}}
             foreach(var id in stale){if(remotes[id].root!=null)Destroy(remotes[id].root.gameObject);remotes.Remove(id);}
         }
         // ------------------------------------------------------------ Boost pads
@@ -358,11 +369,56 @@ namespace MayhemVR
             dashTimes=DashText(dash.transform,"Lap times",new Vector2(0,-8),new Vector2(720,50),32,new Color(.8f,.95f,1));
             dashItem=DashText(dash.transform,"Weapon",new Vector2(0,-70),new Vector2(720,56),34,new Color(1,.45f,.9f));
             dashNotice=DashText(dash.transform,"Notice",new Vector2(0,215),new Vector2(900,150),96,Color.white);dashNotice.gameObject.AddComponent<Outline>().effectColor=Color.black;
+            // Simple heads-up strip above the bonnet: place, laps to go, weapon, shield and life at a glance.
+            hud=Panel("Race HUD",track.seat+new Vector3(0,.36f,1.35f),new Vector2(1180,84),.6f);hud.transform.localRotation=Quaternion.Euler(-6,0,0);hud.transform.localScale=Vector3.one*.00075f;
+            hudLine=DashText(hud.transform,"HUD line",Vector2.zero,new Vector2(1160,80),40,Color.white);hudLine.supportRichText=true;
+            // Minimap, lower right: the road ahead turns as you turn (your car points up), other cars as orange dots.
+            mini=Panel("Race minimap",track.seat+new Vector3(.6f,-.14f,.8f),new Vector2(260,260),.72f);
+            for(int i=0;i<MiniDots;i++)miniRoad.Add(Dot(mini.transform,"Road",9,new Color(.85f,.85f,.8f,.95f)));
+            miniFinish=Dot(mini.transform,"Finish line",16,new Color(1,.85f,.2f));
+            for(int i=0;i<MayhemRace.MaxCars;i++)miniCars.Add(Dot(mini.transform,"Car",18,new Color(1,.45f,.1f)));
+            miniSelf=Dot(mini.transform,"You",22,new Color(.3f,1,.4f));miniSelf.localRotation=Quaternion.Euler(0,0,45);
             hint=Panel("Controls hint",track.seat+new Vector3(0,.32f,1.55f),new Vector2(1100,330),.88f);hint.transform.localScale=Vector3.one*.0011f;
             hintText=DashText(hint.transform,"Controls",Vector2.zero,new Vector2(1060,310),40,Color.white);
             hintText.text="HOW TO DRIVE\nGrab the wheel: hold both GRIP buttons on it\nRIGHT TRIGGER = gas     LEFT TRIGGER = brake / reverse\nA or X = fire weapon     B or Y = back on the track\nDrive through ? boxes for weapons, blue pads boost";
         }
+        const int MiniDots=140;const float MiniMetresPerPixel=1.1f;static readonly Vector2 MiniSelfAt=new Vector2(0,-80);
+        RectTransform Dot(Transform parent,string name,float size,Color color)
+        {
+            var go=new GameObject(name,typeof(RectTransform),typeof(Image));go.layer=2;go.transform.SetParent(parent,false);var rect=go.GetComponent<RectTransform>();rect.sizeDelta=Vector2.one*size;
+            var image=go.GetComponent<Image>();image.color=color;image.raycastTarget=false;return rect;
+        }
+        bool MiniPlace(RectTransform dot,Vector3 world,Quaternion inverseYaw)
+        {
+            var rel=inverseYaw*(world-car.position);var at=MiniSelfAt+new Vector2(rel.x,rel.z)/MiniMetresPerPixel;
+            bool inside=Mathf.Abs(at.x)<122&&Mathf.Abs(at.y)<122;dot.gameObject.SetActive(inside);if(inside)dot.anchoredPosition=at;return inside;
+        }
+        void UpdateMinimap()
+        {
+            if(mini==null||car==null||!track.Valid)return;
+            int here=wrongIndex>=0?wrongIndex:track.Nearest(car.position,out _);var forward=car.forward;forward.y=0;if(forward.sqrMagnitude<.01f)forward=Vector3.forward;
+            var inverseYaw=Quaternion.Inverse(Quaternion.LookRotation(forward.normalized));
+            for(int i=0;i<MiniDots;i++){float k=-10+i*.5f;int a=Mathf.FloorToInt(k);MiniPlace(miniRoad[i],Vector3.Lerp(track.Point(here+a),track.Point(here+a+1),k-a),inverseYaw);}
+            MiniPlace(miniFinish,track.Point(0),inverseYaw);
+            int n=0;foreach(var r in remotes.Values){if(n>=miniCars.Count)break;if(r.root!=null)MiniPlace(miniCars[n++],r.root.position,inverseYaw);}
+            for(;n<miniCars.Count;n++)miniCars[n].gameObject.SetActive(false);
+            miniSelf.anchoredPosition=MiniSelfAt;
+        }
         void Notice(string text,Color color,float seconds=2){dashNotice.text=text;dashNotice.color=color;noticeUntil=Time.time+seconds;}
+        int wrongIndex=-1;float wrongSince=-1,nextWrongPulse;
+        /// <summary>Big red WRONG WAY on the dashboard while the car has been driving against the track for a moment.</summary>
+        void WrongWay()
+        {
+            if(car==null||body==null||!track.Valid){wrongSince=-1;return;}
+            wrongIndex=wrongIndex<0?track.Nearest(car.position,out _):track.Nearest(car.position,wrongIndex,12,12,out _);
+            var v=body.linearVelocity;v.y=0;var f=game.LocalFighter;
+            bool wrong=game.RaceGreen&&f!=null&&f.finishTime<0&&!f.raceOut&&v.magnitude>4&&Vector3.Dot(v.normalized,track.Forward(wrongIndex))<-.4f;
+            if(!wrong){wrongSince=-1;return;}
+            if(wrongSince<0)wrongSince=Time.time;
+            if(Time.time-wrongSince<.8f)return;
+            dashNotice.text="WRONG WAY!\nTurn around";dashNotice.color=new Color(1,.2f,.15f);noticeUntil=Time.time+.25f;
+            if(Time.time>nextWrongPulse){nextWrongPulse=Time.time+1.2f;game.Player.PulseHand(-1,.35f,.15f);}
+        }
         void UpdateDash()
         {
             if(dash==null)return;var f=game.LocalFighter;int laps=game.RaceLapsTarget;float countdown=game.RaceCountdown;
@@ -381,9 +437,13 @@ namespace MayhemVR
                 if(f.raceOut&&!shownOut){shownOut=true;Notice("YOU ARE OUT",new Color(1,.3f,.2f),4);}
                 if(game.CurrentMission==MayhemMission.CheckpointRush&&f.raceTimer>lastTimer+1&&game.RaceGreen)Notice("+"+Mathf.RoundToInt(f.raceTimer-lastTimer)+" s",new Color(.4f,1,.5f),1.2f);
                 lastTimer=f.raceTimer;
+                string togo=game.CurrentMission==MayhemMission.CheckpointRush?"<color=#7CFF8A>"+Mathf.CeilToInt(f.raceTimer)+" s LEFT</color>":game.RaceTimeLimit>0?MayhemRace.Time(Mathf.Max(0,game.RaceTimeLimit-game.RaceClock))+" LEFT":f.finishTime>=0?"FINISHED":laps-f.lap<=1?"<color=#FFD54A>FINAL LAP</color>":(laps-f.lap)+" LAPS TO GO";
+                string weapon=f.raceItem>=0?"<color=#FF77E6>"+MayhemRace.ItemName(f.raceItem).ToUpperInvariant()+" (A/X)</color>":"<color=#8A96A0>NO WEAPON</color>";
+                hudLine.text="P"+f.place+"/"+cars+"    "+togo+"    "+weapon+"    <color=#66D9FF>SHIELD "+f.shield+"</color>  <color=#FF6B5E>LIFE "+f.life+"</color>";
             }
             if(countdown>=0){dashNotice.text=countdown>50?"WAITING FOR PLAYERS":countdown>3?"GET READY":Mathf.CeilToInt(Mathf.Max(.01f,countdown)).ToString();dashNotice.color=countdown>3?Color.white:new Color(1,.3f,.2f);noticeUntil=Time.time+.2f;greenShown=false;}
             else if(game.RaceGreen&&!greenShown){greenShown=true;Notice("GO!",new Color(.3f,1,.35f),1.5f);}
+            WrongWay();UpdateMinimap();
             dashNotice.gameObject.SetActive(Time.time<noticeUntil);
             // The hint stays up on the grid and for the first 12 seconds, and comes back if nobody has touched the wheel for a while.
             bool showHint=countdown>=0||game.RaceGreen&&game.RaceClock<12||game.Player.IsVR&&game.RaceGreen&&Time.time-lastHands>20&&Mathf.Abs(speed)<3;
