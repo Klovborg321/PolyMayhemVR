@@ -24,7 +24,7 @@ namespace MayhemVR
         Rigidbody body;Transform car,wheelSpin,wheelFrame;readonly List<Transform> carWheels=new List<Transform>();readonly List<Quaternion> wheelRest=new List<Quaternion>();readonly List<bool> wheelFront=new List<bool>();
         int modelIndex=-1;float steer,wheelAngle,throttle,brake,boostUntil,padCooldown,wheelSpinAngle,speed,upsideSince,lastHands=-99;readonly bool[] holding=new bool[2];float previousHandAngle;int previousHeld;readonly List<Renderer> rim=new List<Renderer>();int rimState=-1;
         
-        Vector3 headCalibration;float yawCalibration;bool calibrate=true,firePressed,resetPressed,greenShown;
+        Vector3 headCalibration;float yawCalibration;bool parked=true,calibrate=true,firePressed,resetPressed,greenShown;
         Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
         sealed class Remote{public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
         readonly Dictionary<ulong,Remote> remotes=new Dictionary<ulong,Remote>();readonly List<ulong> stale=new List<ulong>();
@@ -196,7 +196,7 @@ namespace MayhemVR
                 wheelAngle=Mathf.MoveTowards(wheelAngle,stickSteer*WheelLock,(Mathf.Abs(stickSteer)>.1f?300:260)*Time.deltaTime);
             }
             float s=wheelAngle/120f;steer=Mathf.Abs(wheelAngle)<3?0:Mathf.Clamp(s,-1,1);
-            throttle=canDrive?gas:0;brake=canDrive?stop:1;
+            throttle=canDrive?gas:0;brake=canDrive?stop:0;parked=!canDrive;
             if(fire&&!firePressed&&canDrive&&f.raceItem>=0){game.RequestRaceFire();player.PulseHand(-1,.4f,.1f);}
             firePressed=fire;
             if(reset&&!resetPressed&&canDrive)BackOnTrack();
@@ -228,7 +228,8 @@ namespace MayhemVR
                 normal.Normalize();var forward=Vector3.ProjectOnPlane(car.forward,normal).normalized;var side=Vector3.Cross(normal,forward);float grip=grounded/4f;
                 speed=Vector3.Dot(v,forward);bool boosting=Time.time<boostUntil;float top=boosting?BoostSpeed:MaxSpeed;
                 if(throttle>.05f&&speed<top){float push=Accel*throttle*(1-Mathf.Clamp01(speed/top)*Mathf.Clamp01(speed/top))+(boosting?14:0);body.AddForce(forward*push*body.mass*grip);}
-                if(brake>.05f){if(speed>.8f)body.AddForce(-forward*BrakeDecel*brake*body.mass*grip);else if(speed>-ReverseSpeed)body.AddForce(-forward*Accel*.55f*brake*body.mass*grip);}
+                if(parked){body.AddForce(-forward*speed*6*body.mass*grip);} // on the grid / wrecked: hold the car still (it used to reverse here)
+                else if(brake>.05f){if(speed>.8f)body.AddForce(-forward*BrakeDecel*brake*body.mass*grip);else if(speed>-ReverseSpeed)body.AddForce(-forward*Accel*.55f*brake*body.mass*grip);}
                 if(throttle<.05f&&brake<.05f)body.AddForce(-forward*speed*.35f*body.mass*grip);
                 body.AddForce(-side*Vector3.Dot(v,side)*7.5f*body.mass*grip);
                 body.AddForce(-normal*Mathf.Abs(speed)*body.mass*.06f*grip);

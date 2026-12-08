@@ -24,8 +24,8 @@ namespace MayhemVR {
   void CreateTabbedMenu(){
    game.Session.EnsureCourses(game.CourseCount);game.NormalizeSessionRules();
    menu=new GameObject("Arcade lobby - tabbed board",typeof(RectTransform),typeof(Canvas),typeof(Image));menu.transform.SetParent(transform,false);menu.GetComponent<Canvas>().renderMode=RenderMode.WorldSpace;menu.GetComponent<RectTransform>().sizeDelta=new Vector2(1280,800);menu.GetComponent<Image>().color=Paper;menu.transform.localScale=Vector3.one*.0028f;
-   Caption("Title","MAYHEM",0,352,1180,66,44);
-   navLabels=new Text[5];string[] tabs={"GAMES","LOBBY","JOIN","SOUND","ARSENAL"};
+   Caption("Title","POLY MAYHEM",0,352,1180,66,44);
+   navLabels=new Text[5];string[] tabs={"GAMES","MY LOBBY","ONLINE","SOUND","PRACTICE"};
    for(int i=0;i<tabs.Length;i++){int index=i;navLabels[i]=Control(tabs[i],-492+i*246,263,232,76,()=>{if(index==JoinTab)joinFilter=null;SelectMenuTab(index);},28);tabPages.Add(Page(tabs[i]+" page",menu.transform).gameObject);}
    // The old map-rotation setup is kept (hidden) because the round logic still reads the session it edits; the
    // GAMES tab now shows the arcade board, which fills that session for the picked game.
@@ -50,13 +50,16 @@ namespace MayhemVR {
    partyHeading=Caption("Party","",0,180,1160,56,30);
    CreateArcadeLobby(onlinePanel.transform);pageParent=onlinePanel.transform;
    readyButtonText=Control("CHANGE GAME",-400,-263,350,76,()=>{if(IsHost&&game.AtMainMenu){arcadeDetail=PickedGame!=null;SelectMenuTab(SetupTab);}},30);onlineStart=Control("START MATCH",0,-263,390,76,()=>{if(game.AtMainMenu)StartRoom();else CloseForMatch();},32);Control("LEAVE",420,-263,310,76,()=>Leave(true));
-   pageParent=tabPages[JoinTab].transform;Control("FIND OPEN GAMES",-310,166,560,76,SearchRooms);Control("JOIN BY CODE",310,166,560,76,()=>OpenCode(false));
-   for(int i=0;i<3;i++){int row=i;roomRows.Add(Control("",-320,52-i*101,540,88,()=>{SelectOpenRoom(roomPage*3+row);detailPage=0;},27));}
-   Control("<",-517,-263,100,64,()=>roomPage=Mathf.Max(0,roomPage-1),34);Control(">",-125,-263,100,64,()=>roomPage=Mathf.Min(Mathf.Max(0,(foundRooms.Count-1)/3),roomPage+1),34);
-   string[] info={"MAPS","PLAYERS","GAMES"};for(int i=0;i<3;i++){int n=i;Control(info[i],115+i*190,74,177,58,()=>{detailTab=n;detailPage=0;},24);}
-   detailsText=Caption("Game details","Select an open game",310,-90,550,245,27);detailsText.alignment=TextAnchor.UpperLeft;
-   Control("<",100,-263,90,64,()=>detailPage=Mathf.Max(0,detailPage-1),32);Control("JOIN GAME",310,-263,290,64,JoinSelectedRoom,29);Control(">",520,-263,90,64,()=>detailPage++,32);
-   browserStatus=Caption("Search status","",0,-344,1160,52,25);
+   pageParent=tabPages[JoinTab].transform;joinHeading=Caption("Online heading","",0,196,1160,50,30);
+   Caption("Open lobbies heading","OPEN LOBBIES",-300,140,560,40,24);
+   for(int i=0;i<3;i++){int row=i;roomRows.Add(Control("",-300,70-i*100,560,88,()=>{SelectOpenRoom(roomPage*3+row);detailPage=0;},26));}
+   Control("<",-490,-236,100,56,()=>roomPage=Mathf.Max(0,roomPage-1),30);Control(">",-110,-236,100,56,()=>roomPage=Mathf.Min(Mathf.Max(0,(foundRooms.Count-1)/3),roomPage+1),30);
+   detailsText=Caption("Selected lobby","",-300,-236,260,56,20);
+   joinHost=Control("HOST A NEW LOBBY",330,120,520,96,OpenArcadeLobby,32);
+   Control("JOIN SELECTED LOBBY",330,10,520,84,JoinSelectedRoom,28);
+   Control("JOIN BY CODE",330,-90,520,76,()=>OpenCode(false),26);
+   Control("REFRESH",200,-185,260,64,SearchRooms,24);Control("BACK",460,-185,260,64,()=>{arcadeDetail=PickedGame!=null;SelectMenuTab(SetupTab);},24);
+   browserStatus=Caption("Search status","",0,-300,1160,46,24);
    pageParent=tabPages[SoundTab].transform;Caption("Sound heading","Make yourself comfortable",0,166,1100,60,34);
    Caption("Effects title","GAME SOUND",-330,50,480,72,32);Control("-",40,50,110,82,()=>game.AdjustEffectsVolume(-.25f),38);volumeEffects=Caption("Effects value","",270,50,240,82,36);Control("+",490,50,110,82,()=>game.AdjustEffectsVolume(.25f),38);
    Caption("Voice title","VOICE VOLUME",-330,-65,480,72,32);Control("-",40,-65,110,82,()=>game.AdjustVoiceVolume(-.25f),38);volumeVoice=Caption("Voice value","",270,-65,240,82,36);Control("+",490,-65,110,82,()=>game.AdjustVoiceVolume(.25f),38);
@@ -68,6 +71,16 @@ namespace MayhemVR {
    keyPage=Page("Room code keyboard",menu.transform).gameObject;pageParent=keyPage.transform;codeEntry=Caption("Enter code","",0,165,1160,65,36);
    const string keys="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";for(int i=0;i<keys.Length;i++){char key=keys[i];Control(key.ToString(),-480+i%9*120,70-i/9*83,104,70,()=>{if(editingName){if(enteredName.Length<16)enteredName+=key;}else if(enteredCode.Length<12)enteredCode+=key;},34);}
    Control("DELETE",-440,-293,240,72,()=>{if(editingName){if(enteredName.Length>0)enteredName=enteredName.Substring(0,enteredName.Length-1);}else if(enteredCode.Length>0)enteredCode=enteredCode.Substring(0,enteredCode.Length-1);});Control("SPACE",-160,-293,260,72,()=>{if(editingName&&enteredName.Length>0&&enteredName.Length<16&&!enteredName.EndsWith(" "))enteredName+=" ";});Control("BACK",140,-293,240,72,()=>keyPage.SetActive(false));Control("DONE",440,-293,240,72,()=>{keyPage.SetActive(false);if(editingName){SaveName();return;}if(!editingHostCode)Join();});pageParent=null;keyPage.SetActive(false);CreateThemePopup();RefreshTabbedLabels(true);menu.SetActive(false);
+  }
+  /// <summary>Shows only the tabs that make sense now, centred: GAMES, MY LOBBY (when in one), ONLINE (not in a
+  /// lobby), SOUND, PRACTICE (lobby room only). During a round: MY LOBBY and SOUND.</summary>
+  void LayoutNav(bool keyboard)
+  {
+   bool menuTime=game.AtMainMenu;var show=new bool[navLabels.Length];
+   show[SetupTab]=menuTime;show[PlayTab]=Connected||!menuTime;show[JoinTab]=menuTime&&!Connected;show[SoundTab]=true;show[ArsenalTab]=menuTime&&game.InLobbyScene;
+   if(!show[activeMenuTab]){activeMenuTab=menuTime?SetupTab:PlayTab;for(int i=0;i<navLabels.Length;i++)tabPages[i].SetActive(!keyboard&&activeMenuTab==i);}
+   int count=0;foreach(bool b in show)if(b)count++;int slot=0;
+   for(int i=0;i<navLabels.Length;i++){var button=navLabels[i].transform.parent;button.gameObject.SetActive(show[i]&&!keyboard);if(!show[i])continue;button.GetComponent<RectTransform>().anchoredPosition=new Vector2((slot-(count-1)*.5f)*246,263);slot++;Tint(navLabels[i],activeMenuTab==i);}
   }
   static string ThemeTitle(MayhemMission theme){string[] titles={"Alien Invasion","Capture the Flag","Generators","Convoy","Paddleball","Zombie Breach","Deathmatch","Race","Fastest Lap","Elimination","Battle Race","Team Race 2v2","Checkpoint Rush"};return theme==MayhemMission.Random?"Random theme":titles[Mathf.Clamp((int)theme,0,titles.Length-1)];}
   List<int> AvailableCourses(){var result=new List<int>();for(int course=1;course<=game.CourseCount;course++)if(!game.Session.AllowsCourse(course))result.Add(course);return result;}
@@ -90,14 +103,14 @@ namespace MayhemVR {
   void RefreshTabbedLabels(bool force=false){
    if(menu==null||navLabels==null||!force&&Time.unscaledTime<nextTabRefresh)return;nextTabRefresh=Time.unscaledTime+.1f;bool keyboard=keyPage!=null&&keyPage.activeSelf;
    for(int i=0;i<navLabels.Length;i++){tabPages[i].SetActive(!keyboard&&activeMenuTab==i);Tint(navLabels[i],activeMenuTab==i);}
-   footer.gameObject.SetActive(!keyboard&&(activeMenuTab==SetupTab?arcadeDetail&&PickedGame!=null:activeMenuTab!=JoinTab&&activeMenuTab!=SoundTab));footer.text=busy||joining||status.Contains("failed:")||status.StartsWith("Wait for ")||status.StartsWith("Disconnected")||status.StartsWith("Connection lost")||status.StartsWith("Join timed out")||!string.IsNullOrEmpty(game.MenuError)?(string.IsNullOrEmpty(game.MenuError)?status:game.MenuError):Connected?(IsHost?"Hosting - everyone takes a spot on the LOBBY board, then START ROUND.":"The host picks the game. Take a spot on the LOBBY board."):"Pick a game, then play solo or open an online lobby.";
+   footer.gameObject.SetActive(!keyboard&&activeMenuTab!=JoinTab);footer.text=busy||joining||status.Contains("failed:")||status.StartsWith("Wait for ")||status.StartsWith("Disconnected")||status.StartsWith("Connection lost")||status.StartsWith("Join timed out")||!string.IsNullOrEmpty(game.MenuError)?(string.IsNullOrEmpty(game.MenuError)?status:game.MenuError):"";footer.gameObject.SetActive(footer.gameObject.activeSelf&&footer.text.Length>0);LayoutNav(keyboard);
    RefreshCourseSetup();RefreshArcade(keyboard);
    soloButtonText.text=game.AtMainMenu?"PLAY SOLO":"RESUME";hostButtonText.text=game.AtMainMenu?"CREATE ROOM":"BACK TO LOBBY";offlinePanel.SetActive(!Connected);onlinePanel.SetActive(Connected);expectedText.text=room.Expected+" / 8";publicText.text=publicRoom?"PUBLIC ROOM":"PRIVATE ROOM";codeText.text="ROOM CODE: "+(enteredCode.Length>0?enteredCode:"AUTOMATIC");nameButton.text="YOUR NAME: "+LocalDisplayName;
    if(Connected)onlineStart.text=!game.AtMainMenu?"RESUME":IsHost?"START ROUND":"HOST STARTS";
-   for(int i=0;i<roomRows.Count;i++){int n=roomPage*3+i;roomRows[i].text=n<foundRooms.Count?foundRooms[n].host+"\n"+(string.IsNullOrEmpty(foundRooms[n].arcade)?"":MayhemArcade.Title(foundRooms[n].arcade)+"  /  ")+foundRooms[n].free+" free":"No game";Tint(roomRows[i],n==selectedRoom);}
+   for(int i=0;i<roomRows.Count;i++){int n=roomPage*3+i;roomRows[i].transform.parent.gameObject.SetActive(n<foundRooms.Count||i==0);roomRows[i].text=n<foundRooms.Count?foundRooms[n].host+"'s lobby\n"+(string.IsNullOrEmpty(foundRooms[n].arcade)||!string.IsNullOrEmpty(joinFilter)?"":MayhemArcade.Title(foundRooms[n].arcade)+"  /  ")+foundRooms[n].free+" spots free":searching?"Looking...":"No open lobbies yet";Tint(roomRows[i],n==selectedRoom);}
    browserStatus.text=searching?"Looking for games...":status;
-   if(selectedRoom>=0&&selectedRoom<foundRooms.Count){var selected=foundRooms[selectedRoom];string content=detailTab==0?selected.stages:detailTab==1?selected.players:selected.themes;var lines=(content??"").Split('\n');int pages=Mathf.Max(1,(lines.Length+4)/5);detailPage=Mathf.Min(detailPage,pages-1);detailsText.text=selected.host+" / "+selected.difficulty+"\n\n"+string.Join("\n",lines,detailPage*5,Mathf.Min(5,lines.Length-detailPage*5))+"\n"+(detailPage+1)+" / "+pages;}
-   else detailsText.text="Choose a game on the left\nto see its maps and players.";
+   detailsText.text=foundRooms.Count>3?"page "+(roomPage+1)+" / "+((foundRooms.Count+2)/3):"";
+   joinHeading.text=PickedGame!=null&&!string.IsNullOrEmpty(joinFilter)?"PLAY "+PickedGame.title+" ONLINE":"PLAY ONLINE";joinHost.text=PickedGame!=null?"HOST A NEW LOBBY":"PICK A GAME FIRST";
    voiceStatusLabel.text=Connected?voiceStatus:"Join a room to use voice chat.";volumeEffects.text=Mathf.RoundToInt(game.EffectsVolume*100)+"%";volumeVoice.text=Mathf.RoundToInt(game.VoiceVolume*100)+"%";voiceText.text=micMuted?"MIC MUTED":"MIC ON";if(keyboard)codeEntry.text=editingName?"YOUR NAME: "+enteredName+"_":(editingHostCode?"YOUR ROOM CODE: ":"JOIN CODE: ")+enteredCode;
   }
  }

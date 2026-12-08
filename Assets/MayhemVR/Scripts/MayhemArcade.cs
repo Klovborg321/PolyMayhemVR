@@ -82,6 +82,8 @@ namespace MayhemVR {
    if(game.StartSelectedSession(true))SetMenu(false);else status=game.MenuError;
   }
   void OpenArcadeLobby(){if(PickedGame==null)return;if(Connected){if(IsHost){ArcadeChanged();SelectMenuTab(PlayTab);}return;}if(!ApplyArcadeChoice(false)){status=game.MenuError;return;}room.Expected=1;Host();}
+  /// <summary>PLAY ONLINE: in a lobby already, put this game in it; otherwise show this game's open lobbies, with HOST A NEW LOBBY.</summary>
+  void PlayArcadeOnline(){if(PickedGame==null)return;if(Connected){OpenArcadeLobby();return;}FindArcadeLobbies();}
   void FindArcadeLobbies(){if(Connected||PickedGame==null)return;joinFilter=PickedGame.id;SelectMenuTab(JoinTab);SearchRooms();}
   // ---------------------------------------------------------------- spots (host owns them; everyone sees them in the lobby frame)
   public bool SpotTeams=>PickedVariant?.Teams??false;
@@ -123,7 +125,7 @@ namespace MayhemVR {
   }
   // ---------------------------------------------------------------- board UI
   GameObject boardPanel,detailPanel,lobbyNoRoom;readonly List<Text> tileLabels=new List<Text>();readonly List<RawImage> tilePictures=new List<RawImage>();int boardPage;GameObject boardPrevious,boardNext;
-  RawImage detailPicture;Text detailTitle,detailBlurb,detailMap,detailDifficulty,detailSolo,detailOnline,detailFind,boardName;readonly List<Text> variantButtons=new List<Text>();
+  RawImage detailPicture;Text joinHeading,joinHost,detailModeHeading,detailTitle,detailBlurb,detailMap,detailDifficulty,detailSolo,detailOnline,detailFind,boardName;readonly List<Text> variantButtons=new List<Text>();
   readonly List<Text> spotButtons=new List<Text>();Text lobbyBench,lobbyMode,lobbyMap,lobbyDifficulty;
   const int TilesPerPage=6;
   RawImage Picture(Text button,float inset,float bottom)
@@ -149,13 +151,13 @@ namespace MayhemVR {
    boardName=Control("",0,-312,700,48,OpenName,24);
    pageParent=page;detailPanel=NewPanel("Game details");pageParent=detailPanel.transform;
    var holder=new GameObject("Big picture",typeof(RectTransform),typeof(RawImage));holder.transform.SetParent(detailPanel.transform,false);var hr=holder.GetComponent<RectTransform>();hr.sizeDelta=new Vector2(572,322);hr.anchoredPosition=new Vector2(-300,52);detailPicture=holder.GetComponent<RawImage>();detailPicture.raycastTarget=false;
-   detailTitle=Caption("Game title","",330,190,580,60,42);detailTitle.fontStyle=FontStyle.Bold;
-   detailBlurb=Caption("Game blurb","",330,112,580,96,24);
-   Caption("Ways heading","HOW TO PLAY",330,44,580,36,22);
+   detailTitle=Caption("Game title","",330,196,580,60,44);detailTitle.fontStyle=FontStyle.Bold;
+   detailBlurb=Caption("Game blurb","",330,124,580,84,24);
+   detailModeHeading=Caption("Ways heading","MODE",330,56,580,34,22);
    for(int i=0;i<6;i++){int option=i;variantButtons.Add(Control("",190+i%2*285,-4-i/2*58,275,50,()=>{if(!CanConfigure||PickedGame==null||option>=PickedGame.variants.Length)return;arcadeVariant=option;arcadeMap=0;ArcadeChanged();},22));}
-   detailMap=Control("",-300,-160,580,56,CycleMap,24);detailDifficulty=Control("",330,-180,580,50,CycleDifficulty,22);
-   detailSolo=Control("PLAY SOLO",-440,-262,320,76,PlayArcadeSolo,28);detailOnline=Control("OPEN ONLINE LOBBY",-95,-262,350,76,OpenArcadeLobby,26);detailFind=Control("FIND LOBBIES",255,-262,330,76,FindArcadeLobbies,28);
-   Control("BACK",520,-262,190,76,()=>{arcadeDetail=false;},28);
+   detailMap=Control("",-300,-146,572,52,CycleMap,24);detailDifficulty=Control("",330,-176,572,50,CycleDifficulty,22);
+   detailSolo=Control("PLAY SOLO",-200,-270,420,96,PlayArcadeSolo,36);detailOnline=Control("PLAY ONLINE",260,-270,420,96,PlayArcadeOnline,36);detailFind=detailOnline;
+   Control("< BACK",-530,-270,150,96,()=>{arcadeDetail=false;},26);
    pageParent=null;
   }
   void CreateArcadeLobby(Transform panel)
@@ -179,11 +181,12 @@ namespace MayhemVR {
    if(g!=null)
    {
     detailPicture.texture=MayhemArcade.Picture(g);detailTitle.text=g.title;detailBlurb.text=g.blurb;
-    for(int i=0;i<variantButtons.Count;i++){bool exists=i<g.variants.Length;variantButtons[i].transform.parent.gameObject.SetActive(exists);if(exists){var option=g.variants[i];variantButtons[i].text=option.label+(option.Pvp?"":" (co-op)");Tint(variantButtons[i],i==arcadeVariant);}}
-    detailMap.text="MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   >":"");
+    detailModeHeading.gameObject.SetActive(g.variants.Length>1);
+    for(int i=0;i<variantButtons.Count;i++){bool exists=i<g.variants.Length&&g.variants.Length>1;variantButtons[i].transform.parent.gameObject.SetActive(exists);if(exists){var option=g.variants[i];variantButtons[i].text=option.label;Tint(variantButtons[i],i==arcadeVariant);}}
+    detailMap.text="MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   (tap to change)":"");detailMap.transform.parent.GetComponent<BoxCollider>().enabled=ArcadeMaps(v).Count>1;
     detailDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);detailDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
-    detailSolo.transform.parent.gameObject.SetActive(!Connected);detailSolo.text=v!=null&&v.Solo?"PLAY SOLO":"SOLO: N/A";
-    detailOnline.text=Connected?(IsHost?"USE IN MY LOBBY":"IN A LOBBY"):"OPEN ONLINE LOBBY";detailFind.transform.parent.gameObject.SetActive(!Connected);
+    bool solo=!Connected&&v!=null&&v.Solo;detailSolo.transform.parent.gameObject.SetActive(solo);
+    detailOnline.text=Connected?(IsHost?"PLAY IN MY LOBBY":"YOU ARE IN A LOBBY"):"PLAY ONLINE";detailOnline.transform.parent.GetComponent<RectTransform>().anchoredPosition=new Vector2(solo?260:30,-270);
    }
    // Lobby tab
    lobbyNoRoom.SetActive(!Connected&&game.AtMainMenu);soloButtonText.transform.parent.gameObject.SetActive(!game.AtMainMenu);hostButtonText.transform.parent.gameObject.SetActive(!game.AtMainMenu);
@@ -192,7 +195,7 @@ namespace MayhemVR {
    if(IsHost)foreach(var id in ids)names[id]=id==LocalId?LocalDisplayName:playerNames.TryGetValue(id,out var n)&&!string.IsNullOrEmpty(n)?n:"Player "+(id+1);
    else if(state?.names!=null)for(int i=0;i<ids.Length&&i<state.names.Length;i++)names[ids[i]]=state.names[i];
    var board=LobbySeats(state);int count=SpotCount;
-   partyHeading.text=(g!=null?g.title+"  /  "+(v?.label??""):"GAME LOBBY")+"     ROOM "+roomCode;
+   partyHeading.text=(g!=null?g.title+"  -  "+(v?.label??""):"GAME LOBBY")+"     code "+roomCode;
    for(int i=0;i<spotButtons.Count;i++)
    {
     bool exists=i<count;spotButtons[i].transform.parent.gameObject.SetActive(exists);if(!exists)continue;
@@ -202,7 +205,7 @@ namespace MayhemVR {
     var rect=spotButtons[i].transform.parent.GetComponent<RectTransform>();rect.anchoredPosition=team>=0?new Vector2(team==0?-310:310,112-(team==0?i:i-count/2)*66):new Vector2(-310+i/4*620,112-i%4*66);
    }
    var bench=new List<string>();foreach(var id in ids)if(Array.IndexOf(board,id)<0||Array.IndexOf(board,id)>=count)bench.Add(names.TryGetValue(id,out var name)?name:"Player");
-   lobbyBench.text=bench.Count>0?"Without a spot: "+string.Join(", ",bench):SpotTeams?"Tap a spot to switch team. The round starts when the board is full or the teams are even.":"Tap an open spot to move. The round starts when the board is full.";
+   lobbyBench.text=bench.Count>0?"Without a spot: "+string.Join(", ",bench):SpotTeams?"Tap a spot to switch team":"Tap an open spot to move";
    lobbyMode.text="MODE: "+(v?.label??"-");lobbyMap.text="MAP: "+MapLabel();lobbyDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
    foreach(var t in new[]{lobbyMode,lobbyMap,lobbyDifficulty})t.transform.parent.GetComponent<BoxCollider>().enabled=IsHost&&game.AtMainMenu;
    lobbyDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);
