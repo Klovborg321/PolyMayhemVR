@@ -1,0 +1,20 @@
+{
+    "success": true,
+    "assertions": 216,
+    "metrics": [
+        "Broadleaf_Tree_Cover: 524 triangles, (9.71, 12.00, 10.10) m visual bounds",
+        "Pine_Tree_Cover: 264 triangles, (5.54, 12.00, 6.39) m visual bounds",
+        "Large_Bush_Cover: 30 triangles, (4.50, 3.10, 3.20) m visual bounds",
+        "Round_Bush_Cover: 54 triangles, (4.50, 3.10, 3.20) m visual bounds",
+        "1: 32 trees and 52 bushes",
+        "2: 32 trees and 52 bushes",
+        "3: 32 trees and 52 bushes",
+        "4: 32 trees and 52 bushes",
+        "5: 32 trees and 52 bushes",
+        "6: 40 trees and 52 bushes",
+        "7: 32 trees and 52 bushes",
+        "8: 32 trees and 52 bushes",
+        "9: 18 trees and 32 bushes",
+        "10: 58 trees and 62 bushes"
+    ]
+}

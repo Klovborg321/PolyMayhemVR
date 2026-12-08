@@ -1,0 +1,11 @@
+{
+    "success": true,
+    "assertions": 837,
+    "stages": [
+        "6 Farmland Village: 76 hidden spots, 43 outskirts spots, 13 road points, max lane rise 0.13 m/m",
+        "7 Ravine Farmsteads: 76 hidden spots, 41 outskirts spots, 13 road points, max lane rise 0.10 m/m",
+        "8 Highland Hamlet: 76 hidden spots, 30 outskirts spots, 13 road points, max lane rise 0.14 m/m",
+        "9 Construction Site: 76 hidden spots, 24 outskirts spots, 13 road points, max lane rise 0.02 m/m",
+        "10 Forest Settlement: 76 hidden spots, 30 outskirts spots, 13 road points, max lane rise 0.15 m/m"
+    ]
+}

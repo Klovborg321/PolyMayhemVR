@@ -1,0 +1,1 @@
+PASS: 107 waypoints; 660.2 metre closed forward loop; truck volume checked every tenth of a segment; no reversal; three shared road materials.

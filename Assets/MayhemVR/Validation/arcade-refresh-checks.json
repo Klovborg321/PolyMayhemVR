@@ -1,0 +1,20 @@
+{
+    "success": true,
+    "assertions": 921,
+    "metrics": [
+        "Brick_Pallets_Stack: 192 triangles, 3 material batches",
+        "Cable_Reel_Large: 144 triangles, 2 material batches",
+        "Concrete_Panel_Cover: 96 triangles, 2 material batches",
+        "Concrete_Pipe_Enterable: 160 triangles, 1 material batches",
+        "Container_Long_Through: 744 triangles, 3 material batches",
+        "Container_Short_Through: 480 triangles, 3 material batches",
+        "Container_Stack_2_Climbable: 1656 triangles, 6 material batches",
+        "Excavator: 648 triangles, 6 material batches",
+        "Jersey_Barrier: 96 triangles, 2 material batches",
+        "Scaffold_Tower_Ladder: 384 triangles, 5 material batches",
+        "Site_Hoarding: 72 triangles, 4 material batches",
+        "Site_Office_Enterable: 672 triangles, 4 material batches",
+        "Skip_Dumpster_Open: 48 triangles, 2 material batches",
+        "Tower_Crane: 1404 triangles, 5 material batches"
+    ]
+}

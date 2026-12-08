@@ -1,0 +1,7 @@
+PASS Stage_02: 76 concealed pickups; 53 outskirts spots; ground flag; eight players / eight low aliens.
+PASS Stage_03: 60 concealed pickups; 14 outskirts spots; ground flag; eight players / eight low aliens.
+PASS Stage_06: 76 concealed pickups; 36 outskirts spots; ground flag; eight players / eight low aliens.
+PASS Stage_07: 76 concealed pickups; 42 outskirts spots; ground flag; eight players / eight low aliens.
+PASS Stage_08: 76 concealed pickups; 28 outskirts spots; ground flag; eight players / eight low aliens.
+PASS Stage_09: 76 concealed pickups; 35 outskirts spots; ground flag; eight players / eight low aliens.
+PASS Stage_10: 76 concealed pickups; 41 outskirts spots; ground flag; eight players / eight low aliens.

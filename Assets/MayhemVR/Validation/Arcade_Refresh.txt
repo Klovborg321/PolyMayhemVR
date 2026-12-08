@@ -1,0 +1,7 @@
+Validated 7 December 2026 in an isolated Unity 6000.5.5f1 editor.
+Runtime, separate editor assembly and Android multiplayer C# compilation passed.
+See adjacent JSON reports for physics, UI, cover, inventory, goals and route checks.
+Native previews are in Assets/MayhemVR/Previews/ArcadeRefresh.
+The primary editor was not driven, and no APK was built, installed or launched.
+No live internet room, multi-headset voice session or sustained headset FPS test was run.
+Pre-update scenes and terrain data are backed up in .utmp/backups/lobby-map-refresh.

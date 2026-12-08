@@ -1,0 +1,35 @@
+MAYHEM RENAME
+
+The game display name is Mayhem. Authored scripts, classes, namespace, resources,
+Unity menus, hierarchy labels and the original game asset folder were renamed.
+Game assets now live in Assets/MayhemVR; the namespace is MayhemVR.
+Script and asset .meta GUIDs were preserved. MovedFrom attributes retain the old
+Unity type identities for serialized scene/prefab references.
+
+The installed Quest application identifier, save keys and external Vivox service
+identifiers are intentionally retained for update/data/service compatibility.
+The existing on-disk workspace directory and already-exported builds are unchanged.
+Future builds use the new Mayhem product name.
+
+MAP BOARD
+All ten numbered maps are visible together under MAPS. Pagination appears only
+when more than ten courses have been registered. All ten remain checked by default.
+
+MAP RULES
+City Centre: flying; Alien Invasion, Escort the Convoy, Find generators.
+Paddle Stadium: jumping; Paddleball only.
+Scrapyard: jumping; Zombie Breach only.
+All remaining maps: jumping and ladders; Capture the Flag and Deathmatch.
+Deathmatch uses PvP and ten kills; Alien Invasion uses co-op.
+Co-op flag ships remain at walking height and use ground routes around cover.
+Alien movement is capped below ordinary player movement on every difficulty.
+
+CONVOY
+City Centre now has an authored 660-metre closed perimeter road with rounded
+corners for the long truck. It drives continuously forward for one complete lap,
+including during ambushes and while contested in PvP. There is no reverse-route
+fallback. Completing the lap still completes the convoy objective.
+
+MULTIPLAYER
+This revision uses protocol Mayhem.v9. Rebuild every participating headset; older
+builds have incompatible theme counts and ground-flight snapshots.

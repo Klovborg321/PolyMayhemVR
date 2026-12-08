@@ -1,0 +1,13 @@
+{
+  "success": true,
+  "newUnresolvedReferences": {},
+  "preExistingUnresolvedReferences": {
+    "918bb12c4f794804dac6d6f86a090749": [
+      "Assets\\Scenes\\Stage_01.unity"
+    ],
+    "0f1401d983cde1c49a7f687a57e62c5a": [
+      "Assets\\Scenes\\Stage_03.unity"
+    ]
+  },
+  "serializedTestConnections": []
+}

@@ -1,0 +1,1 @@
+PASS: 6601 assertions. Ten map rules, board visibility and locks, complete continuous forward convoy lap, PvP convoy, ten-kill deathmatch, all difficulty movement caps, network low flight, low-ground wall detour.
