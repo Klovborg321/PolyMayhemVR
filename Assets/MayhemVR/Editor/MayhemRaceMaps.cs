@@ -34,7 +34,10 @@ namespace MayhemVR.Editor
   {
    Directory.CreateDirectory(MapArt);Directory.CreateDirectory(Folder+"Art");AssetDatabase.Refresh();
    var open=SceneManager.GetSceneByPath(m.Path);if(open.IsValid()&&open.isLoaded&&SceneManager.sceneCount>1)EditorSceneManager.CloseScene(open,true);
-   var previous=SceneManager.GetActiveScene();var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);string log;
+   var previous=SceneManager.GetActiveScene();Scene scene;string log;
+   // Unity refuses a new additive scene while an untitled scene is open: rebuild inside the saved map scene instead.
+   if(File.Exists(m.Path)&&SceneManager.GetActiveScene().path==""){scene=EditorSceneManager.OpenScene(m.Path,OpenSceneMode.Additive);foreach(var r in scene.GetRootGameObjects())UnityEngine.Object.DestroyImmediate(r);}
+   else scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Additive);
    try
    {
     SceneManager.SetActiveScene(scene);
