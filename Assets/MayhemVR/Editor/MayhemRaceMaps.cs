@@ -14,7 +14,7 @@ namespace MayhemVR.Editor
   public static readonly RaceMap[] RaceMaps=
   {
    new RaceMap{key="beach",stage=12,title="Palm Beach"},new RaceMap{key="mountain",stage=13,title="Alpine Pass"},new RaceMap{key="snow",stage=14,title="Frost Forest"},
-   new RaceMap{key="neon",stage=15,title="Neon Skyway"},new RaceMap{key="city",stage=16,title="Downtown"},
+   new RaceMap{key="neon",stage=15,title="Neon Skyway"},new RaceMap{key="city",stage=16,title="Downtown"},new RaceMap{key="summit",stage=17,title="Summit Switchbacks"},
   };
   const string MapArt="Assets/MayhemVR/Race/Maps/";
   const string PalmovP="Assets/Palmov Island/Low Poly Atmospheric Locations Pack/Prefabs/",SimpleP="Assets/SimplePoly City - Low Poly Assets/Prefab/",HappyP="Assets/ithappy/Cartoon_City_Free/Prefabs/",SkydenP="Assets/Skyden_Games/Low Poly Environment/Prefabs/",CountryP="Assets/Countryside/",KitP="Assets/ConstructionKit/";
@@ -44,6 +44,7 @@ namespace MayhemVR.Editor
      case "mountain":log=BuildMountain(scene,m);break;
      case "snow":log=BuildSnow(scene,m);break;
      case "neon":log=BuildNeon(scene,m);break;
+     case "summit":log=BuildSummit(scene,m);break;
      default:log=BuildCity(scene,m);break;
     }
     EditorSceneManager.SaveScene(scene,m.Path);
@@ -440,7 +441,8 @@ namespace MayhemVR.Editor
   {
    var t=new TerrainMap{scene=scene,map=m,flat=flat};t.df=new DistanceField(flat,new Vector2(-size/2,-size/2),size,8);t.area=new Rect(-size/2+10,-size/2+10,size-20,size-20);
    t.terrain=NewTerrain(scene,m.key,size,height,baseY,shape(t.df));
-   var segments=new Segments(flat,40);var prof=Profile(t.terrain,flat,maxGrade);Grade(t.terrain,segments,prof);EditorUtility.SetDirty(t.terrain.terrainData);AssetDatabase.SaveAssetIfDirty(t.terrain.terrainData); // saved now: importing textures later must not bring back the ungraded heightst.terrain.GetComponent<TerrainCollider>().terrainData=t.terrain.terrainData;Physics.SyncTransforms();
+   var segments=new Segments(flat,40);var prof=Profile(t.terrain,flat,maxGrade);Grade(t.terrain,segments,prof);EditorUtility.SetDirty(t.terrain.terrainData);AssetDatabase.SaveAssetIfDirty(t.terrain.terrainData); // saved now: importing textures later must not bring back the ungraded heights
+   t.terrain.GetComponent<TerrainCollider>().terrainData=t.terrain.terrainData;Physics.SyncTransforms();
    var terrain=t.terrain;var points=To3(flat,q=>terrain.SampleHeight(new Vector3(q.x,0,q.y))+terrain.transform.position.y);
    t.root=new GameObject(m.title+" - generated");SceneManager.MoveGameObjectToScene(t.root,scene);t.track=MakeTrack(t.root,points,RoadWidth);t.half=RoadWidth*.5f;
    RoadRibbon(t.root.transform,t.track,RoadWidth+3,road,MapArt+m.key+" road.asset",(c,r,x)=>OnGround(terrain,c+r*x,.05f));

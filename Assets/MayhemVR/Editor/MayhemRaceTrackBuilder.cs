@@ -106,10 +106,12 @@ namespace MayhemVR.Editor
    public float Far(Vector2 q){float d=Near(q,out int s,out _);if(s>=0&&d<cell)return d;float best=float.MaxValue;for(int i=0;i<p.Length;i++)best=Mathf.Min(best,To(q,i,out _));return best;}
   }
   // ------------------------------------------------------------------ terrain
+  /// <summary>How far past the road edge the ground is eased back to its own shape (narrow on stacked switchbacks).</summary>
+  static float GradeShoulder=11;
   static void Grade(Terrain terrain,Segments segments,float[] profile)
   {
    var data=terrain.terrainData;var origin=terrain.transform.position;var size=data.size;int res=data.heightmapResolution,n=profile.Length;
-   var h=data.GetHeights(0,0,res,res);float inner=RoadWidth*.5f+2.5f,outer=inner+11;
+   var h=data.GetHeights(0,0,res,res);float inner=RoadWidth*.5f+2.5f,outer=inner+GradeShoulder;
    for(int z=0;z<res;z++)for(int x=0;x<res;x++)
    {
     var q=new Vector2(origin.x+x/(float)(res-1)*size.x,origin.z+z/(float)(res-1)*size.z);
