@@ -2,11 +2,13 @@ using System.Collections.Generic;using System.Linq;using UnityEditor;using Unity
 namespace MayhemVR.Editor
 {
  /// <summary>
- /// Settles scenery props so no part of their bottom floats: the ground is sampled under every corner, edge and
- /// the middle of each prop's real footprint (the lowest slice of its mesh, turned with the prop), and the prop is
- /// lowered until its base is at or just below the LOWEST ground under it. Sinking in is preferred to floating.
- /// On Unity Terrain, wide props on sloping ground (buildings, walls, fences, hedges, hay stacks) first get a flat
- /// pad cut and filled under their whole footprint, so they sink as little as possible. Stages without a Terrain
+ /// Settles scenery props so no part of their bottom floats. The ground is sampled under every corner, edge and
+ /// the middle of each prop's real footprint (the lowest slice of its mesh, turned with the prop). Buildings (by
+ /// name) on sloping Unity Terrain get a flat pad cut and filled under their whole footprint and stay level.
+ /// Everything else that is wider than it is tall (containers, pipes, walls, fences, hedges, hay stacks) tilts, up
+ /// to 25 degrees, to follow the slope so both ends touch; upright things (trees, posts, lamps) stay upright.
+ /// Then each prop is lowered until every sampled point of its bottom is at or just below the ground there:
+ /// sinking in is preferred to floating. Stages without a Terrain
  /// use the large ground colliders under the prop instead. Props are only ever lowered, never raised; props
  /// standing on other objects or raised well above the ground on purpose are left alone. Every settled prop is
  /// checked again at the end and the report says how many still have any corner above the ground (should be 0).
@@ -44,11 +46,37 @@ namespace MayhemVR.Editor
   sealed class Surface{public Terrain Terrain;public float[,] Heights;public bool[,] Locked;public bool Recorded;}
   sealed class Prop
   {
-   public Transform T;public Quaternion Yaw;public Vector3 Origin;public Vector2 Min,Max;public float Base,Height;public Vector2[] Samples;
+   public Transform T;public Quaternion Yaw;public Vector3 Origin;public Vector2 Min,Max;public float Base,Height;public Vector2[] Samples,UV;
+   // Tilt: the bottom rises by SlopeU per metre along the prop's own x and SlopeV along its z, around the footprint centre.
+   public float SlopeU,SlopeV;public bool House;
+   public Vector2 Centre=>(Min+Max)*.5f;
+   public float Bottom(int i)=>Base+SlopeU*(UV[i].x-Centre.x)+SlopeV*(UV[i].y-Centre.y);
    public float Side=>Mathf.Max(Max.x-Min.x,Max.y-Min.y);
    public Vector2 World(float u,float v){var p=Origin+Yaw*new Vector3(u,0,v);return new Vector2(p.x,p.z);}
   }
-  struct Under{public float Low,High,Mean;public int Missing,OnOther,Count;}
+  struct Under{public float Low,High,Mean;public int Missing,OnOther,Count;public float[] At;}
+  // Buildings stay level on flat ground; everything else (containers, pipes, walls, fences, hedges, hay) tilts to follow it.
+  static readonly System.Text.RegularExpressions.Regex HouseNames=new System.Text.RegularExpressions.Regex("house|building|office|shed|barn|warehouse|cabin|hut|church|garage|shop|store|station|tower|fort|crane|scaffold|kiosk|home|cottage|farm|silo|hall|school|hotel|apartment|factory|garage|bunker",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+  const float MaxTilt=25;
+  static bool IsHouse(Transform t){var source=PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject);return HouseNames.IsMatch(t.name)||source!=null&&HouseNames.IsMatch(source.name);}
+  // Tilts the prop so its bottom follows the best-fit slope of the ground under it (both ends touch), turning
+  // around the middle of its base. Upright things (trees, posts, lamps, people) and tiny props are not tilted.
+  static bool Tilt(Prop p,Under u)
+  {
+   if(p.House||p.Side<1.5f||p.Height>p.Side*1.5f||u.Missing>0)return false;
+   int n=p.UV.Length;double su=0,sv=0,suu=0,svv=0,suv=0,sh=0,suh=0,svh=0;
+   for(int i=0;i<n;i++){double x=p.UV[i].x-p.Centre.x,z=p.UV[i].y-p.Centre.y,h=u.At[i];su+=x;sv+=z;suu+=x*x;svv+=z*z;suv+=x*z;sh+=h;suh+=x*h;svh+=z*h;}
+   // Least squares h = a + b*x + c*z (x and z are centred, so the cross terms with a are near zero).
+   double cuu=suu-su*su/n,cvv=svv-sv*sv/n,cuv=suv-su*sv/n,cuh=suh-su*sh/n,cvh=svh-sv*sh/n,det=cuu*cvv-cuv*cuv;
+   float b,c;if(det>1e-6){b=(float)((cuh*cvv-cvh*cuv)/det);c=(float)((cvh*cuu-cuh*cuv)/det);}else if(cuu>1e-6){b=(float)(cuh/cuu);c=0;}else if(cvv>1e-6){b=0;c=(float)(cvh/cvv);}else return false;
+   float limit=Mathf.Tan(MaxTilt*Mathf.Deg2Rad);b=Mathf.Clamp(b,-limit,limit);c=Mathf.Clamp(c,-limit,limit);
+   if(Mathf.Abs(b)<.01f&&Mathf.Abs(c)<.01f)return false;
+   var tilt=p.Yaw*Quaternion.AngleAxis(Mathf.Atan(b)*Mathf.Rad2Deg,Vector3.forward)*Quaternion.AngleAxis(-Mathf.Atan(c)*Mathf.Rad2Deg,Vector3.right)*Quaternion.Inverse(p.Yaw);
+   var c2=p.World(p.Centre.x,p.Centre.y);var pivot=new Vector3(c2.x,p.Base,c2.y);
+   if(undo)Undo.RecordObject(p.T,"Settle props on ground");
+   p.T.SetPositionAndRotation(pivot+tilt*(p.T.position-pivot),tilt*p.T.rotation);PrefabUtility.RecordPrefabInstancePropertyModifications(p.T);Physics.SyncTransforms();
+   p.SlopeU=b;p.SlopeV=c;return true;
+  }
   static bool undo=true;static Terrain[] terrains;static Scene current;
   public static string Settle(Scene scene,bool recordUndo){bool old=undo;undo=recordUndo;try{return Settle(scene);}finally{undo=old;}}
   public static string Settle(Scene scene)
@@ -68,27 +96,30 @@ namespace MayhemVR.Editor
     if(terrains.Length==0&&p.Height<.3f&&p.Side>4){flat++;continue;} // floor plates and road pieces on mesh stages
     props.Add(p);
    }
-   // Pads for wide props on sloping terrain: flat ground under the whole footprint at the average height.
-   int padded=0;
+   // Buildings on sloping terrain get flat ground under the whole footprint at the average height.
+   int padded=0,tilted=0;
    foreach(var p in props.OrderByDescending(p=>p.Side))
    {
-    if(p.Side<PadSide)continue;var u=Ground(p);if(u.Missing>0||u.High-u.Low<=PadSlope)continue;
+    if(!p.House||p.Side<PadSide)continue;var u=Ground(p);if(u.Missing>0||u.High-u.Low<=PadSlope)continue;
     var terrain=TerrainAt(p.World(0,0));if(terrain==null||p.Samples.Any(s=>TerrainAt(s)!=terrain))continue;
     Flatten(surfaces[terrain],p,u.Mean);padded++;
    }
-   // Every prop goes down until its base is at or just below the lowest ground under its footprint.
+   // Everything else tilts to follow the ground (on the final terrain, after the pads).
+   foreach(var p in props)if(!p.House&&Tilt(p,Ground(p)))tilted++;
+   // Every prop goes down until every sampled point of its bottom is at or just below the ground there.
    int lowered=0,already=0;
    foreach(var p in props)
    {
     var u=Ground(p);if(u.Missing*4>u.Count)continue;
-    float target=u.Low-Sink;if(p.Base<=target+.01f){already++;continue;}
-    Move(p,target-p.Base);lowered++;
+    float dy=float.MaxValue;for(int i=0;i<u.At.Length;i++)if(!float.IsNaN(u.At[i]))dy=Mathf.Min(dy,u.At[i]-Sink-p.Bottom(i));
+    if(dy>=-.01f){already++;continue;}
+    Move(p,dy);lowered++;
    }
    // Check: no settled prop may have any sampled corner or edge above the ground.
    var floating=new List<string>();
-   foreach(var p in props){var u=Ground(p);if(u.Count-u.Missing>0&&p.Base>u.Low+.02f)floating.Add(p.T.name);}
+   foreach(var p in props){var u=Ground(p);for(int i=0;i<u.At.Length;i++)if(!float.IsNaN(u.At[i])&&p.Bottom(i)>u.At[i]+.02f){floating.Add(p.T.name);break;}}
    foreach(var surface in surfaces.Values)if(surface.Recorded)EditorUtility.SetDirty(surface.Terrain.terrainData);
-   return props.Count+" props checked"+(terrains.Length>0?" on terrain":" on mesh ground")+": "+lowered+" lowered, "+already+" already on or below the ground, "+padded+" flat pads made; left alone: "+resting+" standing on other objects, "+raised+" raised on purpose, "+offGround+" off the ground, "+flat+" flat floor pieces. "
+   return props.Count+" props checked"+(terrains.Length>0?" on terrain":" on mesh ground")+": "+lowered+" lowered, "+already+" already on or below the ground, "+tilted+" tilted to follow the ground, "+padded+" flat pads under buildings; left alone: "+resting+" standing on other objects, "+raised+" raised on purpose, "+offGround+" off the ground, "+flat+" flat floor pieces. "
     +(floating.Count==0?"Verified: every checked prop's bottom is on or below the ground.":"STILL FLOATING ("+floating.Count+"): "+string.Join(", ",floating.Take(12)));
   }
   static void Move(Prop p,float dy)
@@ -121,18 +152,18 @@ namespace MayhemVR.Editor
    if(verts.Count==0)return null;
    float min=float.MaxValue,max=float.MinValue;foreach(var v in verts){min=Mathf.Min(min,v.y);max=Mathf.Max(max,v.y);}
    float height=max-min,slice=min+Mathf.Clamp(height*.15f,.15f,.6f);
-   var p=new Prop{T=t,Yaw=Quaternion.Euler(0,t.eulerAngles.y,0),Origin=new Vector3(t.position.x,0,t.position.z),Base=min,Height=height,Min=new Vector2(float.MaxValue,float.MaxValue),Max=new Vector2(float.MinValue,float.MinValue)};
+   var p=new Prop{House=IsHouse(t),T=t,Yaw=Quaternion.Euler(0,t.eulerAngles.y,0),Origin=new Vector3(t.position.x,0,t.position.z),Base=min,Height=height,Min=new Vector2(float.MaxValue,float.MaxValue),Max=new Vector2(float.MinValue,float.MinValue)};
    var inverse=Quaternion.Inverse(p.Yaw);
    foreach(var v in verts)if(v.y<=slice){var l=inverse*(v-p.Origin);p.Min=Vector2.Min(p.Min,new Vector2(l.x,l.z));p.Max=Vector2.Max(p.Max,new Vector2(l.x,l.z));}
    // Corners, edges and inside of the footprint: about one sample per metre, at least 5 along each side.
    int nu=Mathf.Clamp(Mathf.CeilToInt(p.Max.x-p.Min.x)+1,5,24),nv=Mathf.Clamp(Mathf.CeilToInt(p.Max.y-p.Min.y)+1,5,24);
-   var samples=new List<Vector2>();float inset=.04f;
+   var samples=new List<Vector2>();var uv=new List<Vector2>();float inset=.04f;
    for(int i=0;i<nu;i++)for(int j=0;j<nv;j++)
    {
     float u=Mathf.Lerp(p.Min.x+inset,p.Max.x-inset,i/(nu-1f)),w=Mathf.Lerp(p.Min.y+inset,p.Max.y-inset,j/(nv-1f));
-    samples.Add(p.World(u,w));
+    samples.Add(p.World(u,w));uv.Add(new Vector2(u,w));
    }
-   p.Samples=samples.ToArray();return p;
+   p.Samples=samples.ToArray();p.UV=uv.ToArray();return p;
   }
   static Terrain TerrainAt(Vector2 point)
   {
@@ -143,16 +174,17 @@ namespace MayhemVR.Editor
   // Ground under every sample, and whether something other than the ground holds the prop up there.
   static Under Ground(Prop p)
   {
-   var u=new Under{Low=float.MaxValue,High=float.MinValue,Count=p.Samples.Length};float sum=0;
-   foreach(var s in p.Samples)
+   var u=new Under{Low=float.MaxValue,High=float.MinValue,Count=p.Samples.Length,At=new float[p.Samples.Length]};float sum=0;
+   for(int k=0;k<p.Samples.Length;k++)
    {
+    var s=p.Samples[k];u.At[k]=float.NaN;
     float ground=float.NaN;var terrain=TerrainAt(s);
     var hits=Physics.RaycastAll(new Vector3(s.x,p.Base+30,s.y),Vector3.down,90,~0,QueryTriggerInteraction.Ignore);
     if(terrain!=null)ground=terrain.SampleHeight(new Vector3(s.x,0,s.y))+terrain.transform.position.y;
     else{float best=float.MinValue;foreach(var h in hits)if(h.collider.gameObject.scene==current&&!h.collider.transform.IsChildOf(p.T)&&IsGround(h.collider)&&h.point.y<=p.Base+1&&h.point.y>best)best=h.point.y;if(best>float.MinValue)ground=best;}
     if(float.IsNaN(ground)){u.Missing++;continue;}
     foreach(var h in hits)if(h.collider.gameObject.scene==current&&!h.collider.transform.IsChildOf(p.T)&&(terrain!=null?!(h.collider is TerrainCollider):!IsGround(h.collider))&&h.point.y>ground+.3f&&h.point.y<=p.Base+.3f){u.OnOther++;break;}
-    u.Low=Mathf.Min(u.Low,ground);u.High=Mathf.Max(u.High,ground);sum+=ground;
+    u.At[k]=ground;u.Low=Mathf.Min(u.Low,ground);u.High=Mathf.Max(u.High,ground);sum+=ground;
    }
    int n=u.Count-u.Missing;u.Mean=n>0?sum/n:0;if(n==0){u.Low=u.High=0;}
    return u;
