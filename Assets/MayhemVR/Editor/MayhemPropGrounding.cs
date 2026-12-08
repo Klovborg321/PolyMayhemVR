@@ -56,7 +56,7 @@ namespace MayhemVR.Editor
   }
   struct Under{public float Low,High,Mean;public int Missing,OnOther,Count;public float[] At;}
   // Buildings stay level on flat ground; everything else (containers, pipes, walls, fences, hedges, hay) tilts to follow it.
-  static readonly System.Text.RegularExpressions.Regex HouseNames=new System.Text.RegularExpressions.Regex("house|building|office|shed|barn|warehouse|cabin|hut|church|garage|shop|store|station|tower|fort|crane|scaffold|kiosk|home|cottage|farm|silo|hall|school|hotel|apartment|factory|garage|bunker",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+  static readonly System.Text.RegularExpressions.Regex HouseNames=new System.Text.RegularExpressions.Regex("house|building|office|shed|barn|warehouse|cabin|hut|church|garage|shop|store|station|tower|fort|crane|scaffold|kiosk|home|cottage|farm|silo|hall|school|hotel|apartment|factory|garage|bunker|workshop|granary|windmill|mill|loft",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
   const float MaxTilt=25;
   static bool IsHouse(Transform t){var source=PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject);return HouseNames.IsMatch(t.name)||source!=null&&HouseNames.IsMatch(source.name);}
   // Tilts the prop so its bottom follows the best-fit slope of the ground under it (both ends touch), turning

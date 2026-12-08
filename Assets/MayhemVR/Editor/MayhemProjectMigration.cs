@@ -10,7 +10,7 @@ namespace MayhemVR.Editor
  [InitializeOnLoad]
  static class MayhemProjectMigration
  {
-  const int Version=5;const string Marker="ProjectSettings/MayhemMigrations.txt";
+  const int Version=6;const string Marker="ProjectSettings/MayhemMigrations.txt";
   public const string ApkName="PolyMayhemVR.apk";
   static MayhemProjectMigration(){RenameApk();if(Application.isBatchMode||Done()>=Version)return;EditorApplication.delayCall+=Run;}
   // Build And Run reuses the last APK path Unity remembers, which was still Snakes.apk: point it at PolyMayhemVR.apk.
@@ -39,6 +39,8 @@ namespace MayhemVR.Editor
     // construction site is upgraded again and every stage is settled once with the final rules: buildings level on
     // flat pads, containers, pipes, walls and the like tilted to follow the slope, nothing floating.
     if(done<5){AssetDatabase.Refresh();log+="\nCONSTRUCTION SITE UPGRADE\n"+string.Join("\n",MayhemConstructionSiteUpgrade.UpgradeClosedSites(false));log+="\nPROP GROUNDING\n"+string.Join("\n",MayhemPropGrounding.SettleClosedStages());}
+    // Version 6: stages 06-10 crowded with houses and cover so no standing spot is more than 10 m from cover.
+    if(done<6)log+="\nCOVER FILL (10 m rule)\n"+string.Join("\n",MayhemCoverFill.FillClosedStages());
     Debug.Log(log);
    }
    catch(System.Exception e){Debug.LogError("Mayhem project fixes failed: "+e);}
