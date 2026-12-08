@@ -57,7 +57,7 @@ namespace MayhemVR.Editor
     var segments=new Segments(flat,40);
     Grade(terrain,segments,profile);
     var layers=Layers();Paint(terrain,segments,layers);
-    terrain.materialTemplate=TerrainMaterial();terrain.drawInstanced=true;terrain.heightmapPixelError=6;terrain.basemapDistance=250;terrain.drawTreesAndFoliage=false;terrain.shadowCastingMode=ShadowCastingMode.On;terrain.gameObject.isStatic=true;
+    terrain.materialTemplate=TerrainMaterial();terrain.drawInstanced=true;terrain.heightmapPixelError=6;terrain.basemapDistance=250;terrain.drawTreesAndFoliage=true;terrain.treeDistance=600;terrain.treeBillboardDistance=2000;/* your painted trees stay; their materials have no billboard shader, so always draw them as meshes */terrain.shadowCastingMode=ShadowCastingMode.On;terrain.gameObject.isStatic=true;
     var collider=terrain.GetComponent<TerrainCollider>();if(collider!=null)collider.terrainData=data;
     EditorUtility.SetDirty(data);EditorUtility.SetDirty(terrain);Physics.SyncTransforms();
     var points=new Vector3[n];for(int i=0;i<n;i++)points[i]=new Vector3(flat[i].x,terrain.SampleHeight(new Vector3(flat[i].x,0,flat[i].y))+origin.y,flat[i].y);
