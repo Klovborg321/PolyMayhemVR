@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.Rendering;
 namespace MayhemVR
 {
-    public enum MayhemPropKind {Weapon,Medicine,Flag,Generator,Truck,Base,Ball,Goal,Zombie,DefenceBuilding,DefenceRing}
+    public enum MayhemPropKind {Weapon,Medicine,Flag,Generator,Truck,Base,Ball,Goal,Zombie,DefenceBuilding,DefenceRing,RaceItem,RaceShield,RaceLife,RaceMine}
     [Serializable]public sealed class MayhemPropFrame
     {
         public int id,kind,weapon,team=-1,health=20,alienCarrier=-1;public bool active=true;public ulong carrier=ulong.MaxValue;
@@ -183,7 +183,7 @@ namespace MayhemVR
                 if(prop.kind==(int)MayhemPropKind.Truck&&travel<3)foreach(Transform child in visual)if(child.name=="Wheel")child.Rotate(Vector3.up,travel*90,Space.Self);
                 var label=visual.GetComponentInChildren<TextMesh>(true);if(label!=null&&game!=null&&game.Player!=null){label.gameObject.SetActive(Vector3.Distance(game.Player.BodyPosition,prop.position)<7);label.transform.rotation=Quaternion.LookRotation(label.transform.position-game.Player.View.position);}
                 if(prop.kind==(int)MayhemPropKind.Flag){var cloth=visual.Find("Rippling flag");if(cloth!=null)cloth.localRotation=Quaternion.Euler(0,Mathf.Sin(Time.time*3)*8,0);var beam=visual.Find(CarriedFlagBeam);if(beam!=null){bool carried=prop.carrier!=ulong.MaxValue||prop.alienCarrier>=0;if(beam.gameObject.activeSelf!=carried)beam.gameObject.SetActive(carried);if(carried){beam.rotation=Quaternion.identity;beam.localPosition=Quaternion.Inverse(visual.rotation)*Vector3.up*BeamHeight*.5f;}}}
-                AnimateThemeProp(visual,prop);
+                AnimateThemeProp(visual,prop);AnimateRaceProp(visual,prop);
                 bool near=(MayhemPropKind)prop.kind!=MayhemPropKind.Weapon||(game!=null&&game.Player!=null&&Vector3.Distance(game.Player.BodyPosition,prop.position)<24);
                 visual.gameObject.SetActive(prop.active&&near);
                 var target=visual.GetComponent<MayhemHitTarget>();if(target!=null){target.index=prop.id;target.team=prop.team;}
@@ -214,7 +214,7 @@ namespace MayhemVR
                 }
                 else visual.position=Vector3.Lerp(visual.position,target.Position,blend);
                 visual.rotation=Quaternion.Slerp(visual.rotation,target.Rotation,blend);
-                if(visual.gameObject.activeSelf)AnimateThemeProp(visual,target.Prop);
+                if(visual.gameObject.activeSelf){AnimateThemeProp(visual,target.Prop);AnimateRaceProp(visual,target.Prop);}
             }
         }
         const string CarriedFlagBeam="Carried flag beam";const float BeamHeight=80;
@@ -232,6 +232,7 @@ namespace MayhemVR
         {
             var root=new GameObject(((MayhemPropKind)prop.kind)+" "+prop.id).transform;root.SetParent(transform,false);
             var kind=(MayhemPropKind)prop.kind;Color team=prop.team>=0?MayhemTeamVisuals.ColorFor(prop.team):new Color(1,.8f,.12f);
+            if(BuildRaceProp(root,prop))return root;
             if(BuildThemeProp(root,prop))return root;
             if(kind==MayhemPropKind.Weapon)
             {

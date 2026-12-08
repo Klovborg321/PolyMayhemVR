@@ -28,12 +28,14 @@ namespace MayhemVR
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true,sourceNamespace:"WormsVR",sourceAssembly:"Assembly-CSharp",sourceClassName:"WormMultiplayer")]
     public sealed partial class MayhemMultiplayer : MonoBehaviour
     {
-        const string Channel="Mayhem.v10";
-        const string Protocol="Mayhem.v10";
+        const string Channel="Mayhem.v11";
+        const string Protocol="Mayhem.v11";
         [Serializable] public sealed class PoseFrame
         {
             public ulong id; public Vector3 head,left,right; public Quaternion headQ,leftQ,rightQ;
             public int weapon,spawnVersion; public bool leftVisible,controlsActive;
+            // Racing: where this player's car is. carModel is -1 when the player is not driving.
+            public Vector3 car; public Quaternion carQ=Quaternion.identity; public int carModel=-1; public float carSpeed,carSteer;
         }
         [Serializable] sealed class Message
         {
@@ -171,6 +173,7 @@ namespace MayhemVR
                 joining=false;playerNames[id]=LocalDisplayName;voiceWanted=true;voiceRetryAt=0;
                 if(!manager.IsServer)Send(0,new Message{kind="hello",displayName=LocalDisplayName});
                 if(!manager.IsServer) { status="Connected / room "+roomCode+". Press READY when everyone has joined.";SetMenu(true); }
+                if(string.IsNullOrEmpty(SavedName))OpenName();
             }
         }
         void DisconnectedClient(ulong id)
@@ -356,7 +359,7 @@ namespace MayhemVR
         static bool Finite(Vector3 v)=>!float.IsNaN(v.x)&&!float.IsNaN(v.y)&&!float.IsNaN(v.z)&&!float.IsInfinity(v.x)&&!float.IsInfinity(v.y)&&!float.IsInfinity(v.z);
         PoseFrame LocalPose()
         {
-            var p=game.Player;return new PoseFrame { id=manager.LocalClientId,head=p.View.position,headQ=p.View.rotation,left=p.LeftAim.parent.parent.position,leftQ=p.LeftAim.parent.parent.rotation,right=p.RightAim.parent.parent.position,rightQ=p.RightAim.parent.parent.rotation,weapon=(int)p.EquippedWeapon,spawnVersion=game.LocalFighter!=null?game.LocalFighter.spawnVersion:0,leftVisible=p.IsVR,controlsActive=p.MovementEnabled&&!p.InputBlocked&&!p.SelectorMode };
+            var p=game.Player;var pose=new PoseFrame { id=manager.LocalClientId,head=p.View.position,headQ=p.View.rotation,left=p.LeftAim.parent.parent.position,leftQ=p.LeftAim.parent.parent.rotation,right=p.RightAim.parent.parent.position,rightQ=p.RightAim.parent.parent.rotation,weapon=(int)p.EquippedWeapon,spawnVersion=game.LocalFighter!=null?game.LocalFighter.spawnVersion:0,leftVisible=p.IsVR,controlsActive=p.MovementEnabled&&!p.InputBlocked&&!p.SelectorMode };game.FillRacePose(pose);return pose;
         }
         public IReadOnlyList<Vector3> CombatTargets()
         {
@@ -388,6 +391,7 @@ namespace MayhemVR
                         Broadcast(new Message{kind="pose",pose=pose},from);
                     }
                     else if(packet.kind=="paddle"&&game.IsFootball&&game.IsFighting&&Finite(packet.start)&&Finite(packet.direction)&&packet.direction.sqrMagnitude>.8f&&packet.direction.sqrMagnitude<1.2f&&players.TryGetValue(from,out var paddlePose)&&paddlePose.controlsActive&&Vector3.Distance(paddlePose.head,packet.start)<2.5f)game.Match?.Paddle(from,1,packet.start,packet.direction,Time.unscaledTime,true);
+                    else if(packet.kind=="racefire")game.RaceFire(from);
                     else if(packet.kind=="shot") ProcessShot(from,packet);
                     else if(packet.kind=="equip")game.EquipActor(from,packet.weapon);
                 }
@@ -413,7 +417,7 @@ namespace MayhemVR
             }
             catch(Exception error) { Debug.LogWarning("Co-op packet ignored: "+error.Message); }
         }
-        void ShowPose(PoseFrame pose) { game.Player.UpdatePeer(pose.id,pose.head,pose.headQ,pose.left,pose.leftQ,pose.right,pose.rightQ,(WeaponKind)pose.weapon,pose.leftVisible); }
+        void ShowPose(PoseFrame pose) { game.Player.UpdatePeer(pose.id,pose.head,pose.headQ,pose.left,pose.leftQ,pose.right,pose.rightQ,(WeaponKind)pose.weapon,pose.leftVisible);game.ShowRacePose(pose); }
         const int MaxPacketBytes=60000;float nextOversizeLog;
         // Serialise and compress a message once, then send the same bytes to every recipient.
         byte[] Pack(Message packet)

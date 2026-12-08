@@ -120,10 +120,10 @@ namespace MayhemVR.Editor
    return null;
   }
   // Places a prefab and keeps it only if it leaves the lanes, spawns, hiding spots and a walkable gap clear.
-  static GameObject TryPlace(Ctx c,Transform parent,string name,Vector2 p,float yaw,bool house)
+  static GameObject TryPlace(Ctx c,Transform parent,string name,Vector2 p,float yaw,bool house,float edge=6)
   {
    var prefab=Prefab(name);if(prefab==null)return null;
-   if(Mathf.Abs(p.x)>Half-6||Mathf.Abs(p.y)>Half-6)return null;
+   if(Mathf.Abs(p.x)>Half-edge||Mathf.Abs(p.y)>Half-edge)return null;
    var go=(GameObject)PrefabUtility.InstantiatePrefab(prefab,c.Scene);go.transform.SetParent(parent,true);go.transform.SetPositionAndRotation(new Vector3(p.x,Ground(c,p.x,p.y)+.02f,p.y),Quaternion.Euler(0,yaw,0));
    Physics.SyncTransforms();
    var own=go.GetComponentsInChildren<Collider>(false).Where(col=>!col.isTrigger).ToArray();
@@ -157,10 +157,13 @@ namespace MayhemVR.Editor
    string before=Check(c,out var uncovered);
    var holder=scene.GetRootGameObjects().FirstOrDefault(r=>r.name==Group);
    if(holder==null){holder=new GameObject(Group);SceneManager.MoveGameObjectToScene(holder,scene);}
+   // A second run (the folder already has pieces) adds no houses, but tries harder: closer to the map edge, more
+   // and wider candidate spots and more rounds, to close the gaps the first run left.
+   bool again=holder.transform.childCount>0;float edge=again?2.5f:6;int tries=again?60:24,maxRounds=again?150:60;float reach=again?9:5.5f;
    var random=new System.Random(4242+c.Kind*97+holder.transform.childCount);
    // More houses first: spread out (25 m apart from other houses placed here), on ground that is not too steep.
    int houses=0;var houseSpots=new List<Vector2>();var names=Houses(c.Kind);
-   for(int attempt=0;attempt<1500&&houses<14;attempt++)
+   for(int attempt=0;!again&&attempt<1500&&houses<14;attempt++)
    {
     var p=new Vector2((float)random.NextDouble()*(Half*2-30)-(Half-15),(float)random.NextDouble()*(Half*2-30)-(Half-15));
     if(houseSpots.Any(s=>Vector2.Distance(s,p)<25))continue;
@@ -168,25 +171,25 @@ namespace MayhemVR.Editor
    }
    // Then cover near the worst uncovered spot until every standing spot has cover within 10 m.
    int added=0,rounds=0;var spots=Spots(c);var given=new HashSet<Vector2>();
-   while(rounds++<60)
+   while(rounds++<maxRounds)
    {
     var open=spots.Where(p=>!given.Contains(p)).Select(p=>(p,d:Nearest(c,p))).Where(x=>x.d>MaxGap).OrderByDescending(x=>x.d).ToList();
     if(open.Count==0)break;int placedThisRound=0;
     foreach(var (p,_) in open)
     {
      if(Nearest(c,p)<=MaxGap)continue;bool done=false;
-     for(int t=0;t<24&&!done;t++)
+     for(int t=0;t<tries&&!done;t++)
      {
-      float angle=(float)random.NextDouble()*Mathf.PI*2,radius=t<4?(float)random.NextDouble()*2:2+(float)random.NextDouble()*5.5f;
+      float angle=(float)random.NextDouble()*Mathf.PI*2,radius=t<4?(float)random.NextDouble()*2:2+(float)random.NextDouble()*reach;
       var q=p+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*radius;
-      if(TryPlace(c,holder.transform,Cover(c.Kind,random),q,(float)random.NextDouble()*360,false)!=null){added++;placedThisRound++;done=true;}
+      if(TryPlace(c,holder.transform,Cover(c.Kind,random),q,(float)random.NextDouble()*360,false,edge)!=null){added++;placedThisRound++;done=true;}
      }
      if(!done)given.Add(p); // nothing fits near it (a lane crossing, a spawn yard): reported below
     }
     if(placedThisRound==0)break;
    }
    // Forest stage: a few trees among the new cover for looks (trees are not counted as cover).
-   if(c.Kind==4)for(int i=0;i<60;i++){var p=new Vector2((float)random.NextDouble()*(Half*2-20)-(Half-10),(float)random.NextDouble()*(Half*2-20)-(Half-10));TryPlace(c,holder.transform,random.Next(2)==0?"Oak_Tree":"Pine_Tree",p,random.Next(360),false);}
+   if(c.Kind==4&&!again)for(int i=0;i<60;i++){var p=new Vector2((float)random.NextDouble()*(Half*2-20)-(Half-10),(float)random.NextDouble()*(Half*2-20)-(Half-10));TryPlace(c,holder.transform,random.Next(2)==0?"Oak_Tree":"Pine_Tree",p,random.Next(360),false);}
    string settle=MayhemPropGrounding.Settle(scene,false);
    string after=Check(c,out var still);
    return "before: "+before+"; added "+houses+" houses and "+added+" cover pieces; "+settle+" AFTER: "+after

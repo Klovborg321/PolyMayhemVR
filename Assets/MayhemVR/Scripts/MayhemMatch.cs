@@ -7,7 +7,7 @@ namespace MayhemVR
     {
         public int mission,mode,round=1,spawned,destroyed,winner=-1,difficulty,wave,waveSpawned,waveResolved,waveSize,goalCount;public int[] goals;public Vector3 ballVelocity;public bool teamDeathmatch,complete,failed,swapPending;
         public float clock,elapsed,truckProgress;public string result;
-        public MayhemFeedbackEvent[] feedback;public MayhemFighter[] fighters;public MayhemPropFrame[] props;public Vector3[] route;public MayhemFlagEvent[] flagEvents;
+        public MayhemRaceShot[] raceShots;public int raceLaps;public float raceLimit;public MayhemFeedbackEvent[] feedback;public MayhemFighter[] fighters;public MayhemPropFrame[] props;public Vector3[] route;public MayhemFlagEvent[] flagEvents;
     }
     public sealed partial class MayhemMatch
     {
@@ -24,10 +24,10 @@ namespace MayhemVR
         public float Elapsed {get;private set;}public float TruckProgress {get;private set;}
         public bool ShieldFree=>Mission==MayhemMission.Deathmatch||Mission==MayhemMission.HiddenFlag;
         public int StartingLife=>ShieldFree?(Difficulty==MayhemDifficulty.Easy?3:Difficulty==MayhemDifficulty.Hard?1:2):5;
-        void ConfigureVitals(MayhemFighter fighter){fighter.maxShield=ShieldFree?0:10;fighter.maxLife=StartingLife;fighter.shield=fighter.maxShield;fighter.life=fighter.maxLife;}
+        void ConfigureVitals(MayhemFighter fighter){if(Race){ConfigureRaceVitals(fighter);return;}fighter.maxShield=ShieldFree?0:10;fighter.maxLife=StartingLife;fighter.shield=fighter.maxShield;fighter.life=fighter.maxLife;}
         public bool Pvp=>Mode==MayhemRoomMode.PlayerVersusPlayer;
-        public bool TeamMode=>Pvp&&(!MayhemRules.Arena(Mission)||TeamDeathmatch);
-        public bool CanSimulate=>!Complete&&!Failed&&!SwapPending&&(Pvp?Fighters.Count>=2:AnyAlive());
+        public bool TeamMode=>MayhemRules.TeamPlay(Mission,Pvp,TeamDeathmatch);
+        public bool CanSimulate=>!Complete&&!Failed&&!SwapPending&&(Pvp?!NeedsMorePlayers:AnyAlive());
         public int Goal=>Mission==MayhemMission.Zombies?WaveSize:Mission==MayhemMission.Football?3:MayhemRules.Arena(Mission)?(Pvp?10:20):Mission==MayhemMission.Sabotage?3:1;
         public int Remaining=>Complete?0:Mission==MayhemMission.Zombies?Mathf.Max(0,WaveSize-WaveResolved):Mission==MayhemMission.Football?Mathf.Max(0,3-Mathf.Max(Goals[0],Goals[1])):MayhemRules.Arena(Mission)?(Pvp?Mathf.Max(0,10-LeadingScore()):20-Destroyed):Mission==MayhemMission.Sabotage?LiveGenerators():Mission==MayhemMission.HiddenFlag?1:Mathf.CeilToInt((1-TruckProgress)*100);
         public int DefendingTeam=>(Round-1)%2;
@@ -39,18 +39,18 @@ namespace MayhemVR
         readonly Dictionary<(bool,ulong,int),float> burns=new Dictionary<(bool,ulong,int),float>();
         readonly Dictionary<(bool,ulong,int),ulong> burnOwners=new Dictionary<(bool,ulong,int),ulong>();float nextBurn;
         public MayhemMatch(MayhemGame owner,MayhemMissionWorld stageWorld,MayhemRaiders enemies,MayhemMission mission,MayhemRoomMode mode,bool teamDeathmatch,int seed)
-        {game=owner;world=stageWorld;aliens=enemies;Mission=mission;Mode=mission==MayhemMission.Deathmatch?MayhemRoomMode.PlayerVersusPlayer:mode;TeamDeathmatch=teamDeathmatch;random=new System.Random(seed);}
+        {game=owner;world=stageWorld;aliens=enemies;Mission=mission;Mode=mission==MayhemMission.Deathmatch||MayhemRules.IsRace(mission)?MayhemRoomMode.PlayerVersusPlayer:mode;TeamDeathmatch=teamDeathmatch;random=new System.Random(seed);}
         public MayhemFighter AddPlayer(ulong id)
         {
             if(Fighters.TryGetValue(id,out var fighter))return fighter;
-            if(Fighters.Count>=MayhemSessionSettings.MaxPlayers)throw new InvalidOperationException("Room is full (eight players).");
+            if(Fighters.Count>=Capacity)throw new InvalidOperationException(Race?"The race grid is full (four cars).":"Room is full (eight players).");
             int a=0,b=0;foreach(var p in Fighters.Values)if(p.team==0)a++;else b++;
             int free=0;while(Pvp&&!TeamMode&&new List<MayhemFighter>(Fighters.Values).Exists(p=>p.team==free))free++;
             int team=TeamMode?(a<=b?0:1):Pvp?free:0;
             fighter=new MayhemFighter{id=id,team=team,spawn=SpawnFor(team,id),spawnYaw=SpawnYawFor(team),spawnVersion=1,nextShield=Time.unscaledTime+20,invulnerableUntil=Time.unscaledTime+2};fighter.position=fighter.spawn+Vector3.up*1.2f;ConfigureVitals(fighter);Fighters[id]=fighter;
             var go=new GameObject("Player hit volume "+id);go.transform.SetParent(game.transform,false);var target=go.AddComponent<MayhemHitTarget>();target.game=game;target.isPlayer=true;target.actor=id;target.team=team;
-            var capsule=go.AddComponent<CapsuleCollider>();capsule.height=1.5f;capsule.radius=.30f;capsule.center=Vector3.down*.12f;hitboxes[id]=target;
-            if(begun)
+            var capsule=go.AddComponent<CapsuleCollider>();capsule.height=1.5f;capsule.radius=.30f;capsule.center=Vector3.down*.12f;if(Race)capsule.enabled=false;hitboxes[id]=target;
+            if(begun&&!Race)
             {
                 int desired=MayhemRules.PickupCopies(world.CourseArea,Fighters.Count);
                 if(Mission!=MayhemMission.Football)for(int copy=pickupCopies;copy<desired;copy++)for(int weapon=1;weapon<MayhemRules.WeaponCount;weapon++)AddPickup((WeaponKind)weapon);
@@ -63,8 +63,8 @@ namespace MayhemVR
             if(Fighters.TryGetValue(id,out var player)){ReleaseFlags(player);for(int w=1;w<MayhemRules.WeaponCount;w++)if(player.Owns(w))AddPickup((WeaponKind)w);}Fighters.Remove(id);
             if(hitboxes.TryGetValue(id,out var box)){MayhemSwarm.DestroyOwned(box.gameObject);hitboxes.Remove(id);}
         }
-        public void MovePlayer(ulong id,Vector3 position,int version){if(!Fighters.ContainsKey(id)&&Fighters.Count>=MayhemSessionSettings.MaxPlayers)return;var p=AddPlayer(id);if(p.Alive&&version==p.spawnVersion)p.position=position;}
-        Vector3 SpawnFor(int team,ulong id=ulong.MaxValue)=>Pvp&&world.HasPvpSpawns&&Mission!=MayhemMission.Football?world.PvpPosition(SpawnSide(team),SpawnSlot(team,id)):Mission==MayhemMission.Zombies&&world.HasDefenceFence?(Pvp?new Vector3(team==0?-28:28,.65f,20)+world.FenceCenter:world.BaseA):Mission==MayhemMission.Zombies?world.DefenceCenter+Vector3.back*18+Vector3.up*.65f+(Pvp?Vector3.right*(team==0?-26:26):Vector3.zero):Mission==MayhemMission.Football?FootballSpawn(team,id):Mission==MayhemMission.Convoy&&(!Pvp||team==DefendingTeam)&&world.Route.Count>0?world.Route[0]+Vector3.up*6:TeamMode?(Mission==MayhemMission.Convoy?(team==DefendingTeam?world.BaseA:world.BaseB):(team==0?world.BaseA:world.BaseB)):Pvp?(world.SpawnPoints.Count>0?world.SpawnPoints[team%world.SpawnPoints.Count]:(team%2==0?world.BaseA:world.BaseB)):world.BaseA;
+        public void MovePlayer(ulong id,Vector3 position,int version){if(!Fighters.ContainsKey(id)&&Fighters.Count>=Capacity)return;var p=AddPlayer(id);if(p.Alive&&version==p.spawnVersion)p.position=position;}
+        Vector3 SpawnFor(int team,ulong id=ulong.MaxValue)=>Race?RaceSpawn(id):Pvp&&world.HasPvpSpawns&&Mission!=MayhemMission.Football?world.PvpPosition(SpawnSide(team),SpawnSlot(team,id)):Mission==MayhemMission.Zombies&&world.HasDefenceFence?(Pvp?new Vector3(team==0?-28:28,.65f,20)+world.FenceCenter:world.BaseA):Mission==MayhemMission.Zombies?world.DefenceCenter+Vector3.back*18+Vector3.up*.65f+(Pvp?Vector3.right*(team==0?-26:26):Vector3.zero):Mission==MayhemMission.Football?FootballSpawn(team,id):Mission==MayhemMission.Convoy&&(!Pvp||team==DefendingTeam)&&world.Route.Count>0?world.Route[0]+Vector3.up*6:TeamMode?(Mission==MayhemMission.Convoy?(team==DefendingTeam?world.BaseA:world.BaseB):(team==0?world.BaseA:world.BaseB)):Pvp?(world.SpawnPoints.Count>0?world.SpawnPoints[team%world.SpawnPoints.Count]:(team%2==0?world.BaseA:world.BaseB)):world.BaseA;
         public bool AnyAlive(){foreach(var f in Fighters.Values)if(f.Alive)return true;return false;}
         public bool Friendly(ulong a,ulong b)=>!Pvp||TeamMode&&Fighters.TryGetValue(a,out var x)&&Fighters.TryGetValue(b,out var y)&&x.team==y.team;
         public bool AuthorizeShot(ulong id,WeaponKind gun,float now)=>Fighters.TryGetValue(id,out var p)&&CanSimulate&&p.Consume(gun,now);
@@ -72,6 +72,7 @@ namespace MayhemVR
         {
             ClearFeedback();begun=false;aliens.Clear();aliens.ConfigureGroundMode(world.CourseBounds,world.CourseFloor,Mission==MayhemMission.HiddenFlag&&!Pvp);Props.Clear();flagEvents.Clear();flagSerial=0;guardReturns.Clear();burns.Clear();burnOwners.Clear();nextId=1;Spawned=Destroyed=0;Elapsed=TruckProgress=truckDistance=0;truckSegment=ambush=spawnSector=0;nextSpawn=0;
             foreach(var p in Fighters.Values){ConfigureVitals(p);p.spawn=SpawnFor(p.team,p.id);p.spawnYaw=SpawnYawFor(p.team);p.position=p.spawn+Vector3.up*1.2f;p.spawnVersion++;p.nextShield=Time.unscaledTime+20;p.invulnerableUntil=Time.unscaledTime+3;}
+            if(Race){BeginRace();begun=true;return;}
             pickupCopies=MayhemRules.PickupCopies(world.CourseArea,Fighters.Count);
             if(Mission!=MayhemMission.Football)foreach(var kind in new[]{WeaponKind.Scatter,WeaponKind.Rail,WeaponKind.Sniper,WeaponKind.Paint,WeaponKind.Rocket,WeaponKind.Grenade,WeaponKind.Mine})for(int count=0;count<pickupCopies;count++)AddPickup(kind);
             if(Mission!=MayhemMission.Football)for(int i=0;i<3;i++)AddProp(MayhemPropKind.Medicine,HiddenSpot(false));
@@ -131,6 +132,7 @@ namespace MayhemVR
         public void Tick(float dt,float now)
         {
             TickFighters(now);
+            if(Race){if(CanSimulate){Elapsed+=dt;TickRace(dt,now);}return;}
             if(!Pvp&&Fighters.Count>1&&!AnyAlive()){Fail("Everyone was knocked out. Replay the mission to try again.");return;}
             if(!CanSimulate)return;Elapsed+=dt;
             TickPickups();TickFlags();TickBurns(now);
@@ -314,7 +316,7 @@ namespace MayhemVR
         int LiveGenerators()=>Pvp?Mathf.Min(CountGenerators(0),CountGenerators(1)):CountGenerators(-1);
         void Win(int winner,string result){if(Complete||Failed)return;Winner=winner;Result=(Pvp&&winner>=0?(TeamMode?"TEAM "+(winner+1):"PLAYER "+(winner+1))+" WINS!\n":"")+result;Complete=true;Cue(MayhemFeedbackKind.Finish,Vector3.zero,amount:winner);}
         void Fail(string result){if(Complete||Failed)return;Failed=true;Result=result;Cue(MayhemFeedbackKind.Finish,Vector3.zero,amount:int.MinValue);}
-        public MayhemMatchFrame Capture(float now)=>new MayhemMatchFrame{mission=(int)Mission,mode=(int)Mode,teamDeathmatch=TeamDeathmatch,round=Round,spawned=Spawned,destroyed=Destroyed,winner=Winner,difficulty=(int)Difficulty,wave=Wave,waveSize=WaveSize,goalCount=Goal,waveSpawned=WaveSpawned,waveResolved=WaveResolved,goals=(int[])Goals.Clone(),ballVelocity=BallVelocity,complete=Complete,failed=Failed,swapPending=SwapPending,clock=now,elapsed=Elapsed,truckProgress=TruckProgress,result=Result,feedback=Feedback,fighters=new List<MayhemFighter>(Fighters.Values).ToArray(),props=Props.ToArray(),flagEvents=flagEvents.ToArray(),route=Mission==MayhemMission.Convoy?world.Route.ToArray():null};
+        public MayhemMatchFrame Capture(float now)=>new MayhemMatchFrame{mission=(int)Mission,mode=(int)Mode,teamDeathmatch=TeamDeathmatch,round=Round,spawned=Spawned,destroyed=Destroyed,winner=Winner,difficulty=(int)Difficulty,wave=Wave,waveSize=WaveSize,goalCount=Goal,waveSpawned=WaveSpawned,waveResolved=WaveResolved,goals=(int[])Goals.Clone(),ballVelocity=BallVelocity,complete=Complete,failed=Failed,swapPending=SwapPending,clock=now,elapsed=Elapsed,truckProgress=TruckProgress,result=Result,feedback=Feedback,fighters=new List<MayhemFighter>(Fighters.Values).ToArray(),props=Props.ToArray(),flagEvents=flagEvents.ToArray(),raceShots=RaceShotFrame(),raceLaps=RaceLaps,raceLimit=RaceTimeLimit,route=Mission==MayhemMission.Convoy?world.Route.ToArray():null};
         /// <summary>Snapshot for clients: only feedback/flag events newer than the last broadcast (snapshots are reliable,
         /// so every client already has the older ones), and the static convoy route only when asked for.</summary>
         public MayhemMatchFrame CaptureNetwork(float now,int feedbackAfter,int flagAfter,bool includeRoute)

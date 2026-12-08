@@ -15,11 +15,11 @@ namespace MayhemVR
     }
     [Serializable]public sealed class MayhemSessionSettings
     {
-        public const int ThemeCount=7,MaxPlayers=8,ZombieWaves=5,ZombiesPerWave=20,FootballGoals=3;
+        public const int ThemeCount=13,MaxPlayers=8,ZombieWaves=5,ZombiesPerWave=20,FootballGoals=3;
         public const float ReplaySeconds=5;
         public MayhemDifficulty difficulty=MayhemDifficulty.Normal;
         public bool sound=true;
-        public bool[] enabled={true,true,true,true,true,true,true};
+        public bool[] enabled={true,true,true,true,true,true,true,true,true,true,true,true,true};
         public bool[] courses=System.Array.Empty<bool>();
         public int[] courseThemes=Array.Empty<int>(),courseModes=Array.Empty<int>(),courseOrder=Array.Empty<int>();
         public void EnsureCourses(int count){if(courses.Length!=count){var next=new bool[count];for(int i=0;i<count;i++)next[i]=i<courses.Length?courses[i]:true;courses=next;}if(courseThemes.Length!=count){var next=new int[count];for(int i=0;i<count;i++)next[i]=i<courseThemes.Length?courseThemes[i]:-1;courseThemes=next;}if(courseModes.Length!=count)Array.Resize(ref courseModes,count);NormalizeOrder();}
@@ -29,7 +29,7 @@ namespace MayhemVR
         public MayhemRoomMode CourseMode(int course)=>course>0&&course<=courseModes.Length?(MayhemRoomMode)courseModes[course-1]:MayhemRoomMode.Cooperative;
 
         public bool AllowsCourse(int course)=>course>0&&(course>courses.Length||courses[course-1]);
-        public MayhemRoomMode[] modes=new[]{MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.PlayerVersusPlayer};
+        public MayhemRoomMode[] modes=new[]{MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.Cooperative,MayhemRoomMode.PlayerVersusPlayer,MayhemRoomMode.PlayerVersusPlayer,MayhemRoomMode.PlayerVersusPlayer,MayhemRoomMode.PlayerVersusPlayer,MayhemRoomMode.PlayerVersusPlayer,MayhemRoomMode.PlayerVersusPlayer,MayhemRoomMode.PlayerVersusPlayer};
         public float EnemySpeed=>difficulty==MayhemDifficulty.Easy?.75f:difficulty==MayhemDifficulty.Hard?1.25f:1;
         public float FireInterval=>difficulty==MayhemDifficulty.Easy?1.45f:difficulty==MayhemDifficulty.Hard?.75f:1;
         public bool AnyEnabled {get{foreach(bool value in enabled)if(value)return true;return false;}}
@@ -37,7 +37,7 @@ namespace MayhemVR
         public static MayhemMission NamedTheme(string path)
         {
             var name=Path.GetFileNameWithoutExtension(path??"").ToLowerInvariant();
-            string[] suffixes={"invasion","flag","sabotage","convoy","football","zombies","deathmatch"};
+            string[] suffixes={"invasion","flag","sabotage","convoy","football","zombies","deathmatch","race","fastestlap","elimination","battlerace","teamrace","checkpoints"};
             for(int i=0;i<suffixes.Length;i++)if(name.EndsWith("_"+suffixes[i],StringComparison.Ordinal))return (MayhemMission)i;
             return MayhemMission.Random;
         }

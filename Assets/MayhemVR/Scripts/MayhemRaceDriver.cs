@@ -1,0 +1,393 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.XR;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+using XRUsages=UnityEngine.XR.CommonUsages;
+namespace MayhemVR
+{
+    /// <summary>
+    /// The local player's race car: arcade physics, a steering wheel you grab with both grip buttons, gas on the right
+    /// trigger, brake / reverse on the left trigger, A or X to fire, B or Y to get back on the track. The VR rig rides
+    /// in the seat (yaw only, so slopes do not tilt your view). Also draws the other players' cars, the boost pads,
+    /// rocket and mine effects, and the dashboard (place, lap, lap times, weapon, countdown and the controls hint).
+    /// </summary>
+    public sealed class MayhemRaceDriver:MonoBehaviour
+    {
+        const float MaxSpeed=44,BoostSpeed=60,Accel=15,BrakeDecel=24,ReverseSpeed=10,WheelLock=135,Wheelbase=3f,Rest=.6f,Spring=13000,Damper=2400;
+        const int Mask=~(1<<2);const float RideHeight=.42f;
+        static readonly Vector3 BodySize=new Vector3(2.1f,.8f,4.7f);
+        static readonly Vector2[] Corners={new Vector2(-.9f,-1.5f),new Vector2(.9f,-1.5f),new Vector2(-.9f,1.45f),new Vector2(.9f,1.45f)};
+        MayhemGame game;MayhemRaceTrack track;
+        Rigidbody body;Transform car,wheelSpin,wheelFrame;readonly List<Transform> carWheels=new List<Transform>();readonly List<Quaternion> wheelRest=new List<Quaternion>();readonly List<bool> wheelFront=new List<bool>();
+        int modelIndex=-1;float steer,wheelAngle,throttle,brake,boostUntil,padCooldown,wheelSpinAngle,speed,upsideSince,lastHands=-99;
+        readonly bool[] holding=new bool[2];float previousHandAngle;int previousHeld;
+        Vector3 headCalibration;float yawCalibration;bool calibrate=true,firePressed,resetPressed,greenShown;
+        Canvas dash,hint;Text dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
+        sealed class Remote{public Transform root;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
+        readonly Dictionary<ulong,Remote> remotes=new Dictionary<ulong,Remote>();readonly List<ulong> stale=new List<ulong>();
+        readonly List<Transform> pads=new List<Transform>();Material padMaterial;bool ownPadMaterial;
+        sealed class Effect{public Transform t;public MayhemRaceShot shot;public float start;public LineRenderer trail;}
+        readonly List<Effect> effects=new List<Effect>();int shotCursor;
+        readonly Dictionary<Color,Material> materials=new Dictionary<Color,Material>();
+        public void Initialize(MayhemGame owner){game=owner;}
+        public bool Driving=>car!=null;
+        Material Mat(Color color){if(!materials.TryGetValue(color,out var m)){m=new Material(Shader.Find("Universal Render Pipeline/Unlit")??Shader.Find("Unlit/Color")){color=color,enableInstancing=true};materials[color]=m;}return m;}
+        GameObject Shape(Transform parent,string name,PrimitiveType type,Vector3 position,Vector3 scale,Color color)
+        {
+            var go=GameObject.CreatePrimitive(type);go.name=name;go.layer=2;go.transform.SetParent(parent,false);go.transform.localPosition=position;go.transform.localScale=scale;
+            var collider=go.GetComponent<Collider>();collider.enabled=false;Destroy(collider);var r=go.GetComponent<Renderer>();r.sharedMaterial=Mat(color);r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;return go;
+        }
+        static void SetLayer(Transform t){t.gameObject.layer=2;foreach(Transform child in t)SetLayer(child);}
+        MayhemFighter Fighter(ulong id){foreach(var f in game.RaceFighters)if(f.id==id)return f;return null;}
+        int CarIndex(ulong id){int slot=0;foreach(var f in game.RaceFighters)if(f.id<id)slot++;return slot;}
+        Color CarColour(ulong id){var f=Fighter(id);if(f==null)return Color.white;return game.RaceTeams?MayhemTeamVisuals.ColorFor(f.team):MayhemTeamVisuals.ColorFor(CarIndex(id)%4);}
+        // ------------------------------------------------------------ Life cycle
+        void Update()
+        {
+            if(game==null)return;
+            if(!game.RaceActive){if(car!=null||remotes.Count>0||pads.Count>0)Teardown();return;}
+            if(track!=game.RaceTrack){Teardown();track=game.RaceTrack;}
+            if(pads.Count==0)BuildPads();
+            if(car==null){var f=game.LocalFighter;if(f!=null)Place(f.spawn,f.spawnYaw);else return;}
+            game.Player.SetDrivingHands(true);
+            ReadControls();UpdateRemotes();UpdatePads();UpdateEffects();UpdateDash();AnimateCar();CheckStuck();
+        }
+        void Teardown()
+        {
+            if(car!=null)Destroy(car.gameObject);car=null;body=null;carWheels.Clear();wheelRest.Clear();wheelFront.Clear();modelIndex=-1;
+            foreach(var r in remotes.Values)if(r.root!=null)Destroy(r.root.gameObject);remotes.Clear();
+            foreach(var p in pads)if(p!=null)Destroy(p.gameObject);pads.Clear();
+            foreach(var e in effects)if(e.t!=null)Destroy(e.t.gameObject);effects.Clear();
+            if(game!=null&&game.Player!=null)game.Player.SetDrivingHands(false);track=null;shownLap=-1;shownOut=shownFinish=greenShown=false;
+        }
+        void OnDestroy(){Teardown();foreach(var m in materials.Values)Destroy(m);if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);}
+        /// <summary>Puts the car on the grid or back on the track (the host moved this player's spawn).</summary>
+        public void Place(Vector3 ground,float yaw)
+        {
+            if(game==null||!game.RaceActive)return;track=game.RaceTrack;EnsureCar();
+            var rotation=Quaternion.Euler(0,yaw,0);var position=ground+Vector3.up*(RideHeight+.05f);
+            body.position=position;body.rotation=rotation;car.SetPositionAndRotation(position,rotation);body.linearVelocity=Vector3.zero;body.angularVelocity=Vector3.zero;
+            Physics.SyncTransforms();wheelAngle=steer=0;calibrate=true;upsideSince=0;
+        }
+        void EnsureCar()
+        {
+            int wanted=CarIndex(game.LocalId);
+            if(car!=null&&modelIndex==wanted)return;
+            if(car==null)
+            {
+                var go=new GameObject("Your race car");go.layer=2;car=go.transform;
+                body=go.AddComponent<Rigidbody>();body.mass=1000;body.linearDamping=0;body.angularDamping=1.5f;body.interpolation=RigidbodyInterpolation.Interpolate;body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
+                var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);box.sharedMaterial=new PhysicsMaterial("Car body"){dynamicFriction=.05f,staticFriction=.05f,bounciness=.15f,frictionCombine=PhysicsMaterialCombine.Minimum};
+                body.centerOfMass=new Vector3(0,-.35f,0);
+                BuildWheel();BuildDash();
+            }
+            var old=car.Find("Car model");if(old!=null)Destroy(old.gameObject);
+            modelIndex=wanted;BuildModel(car,modelIndex,CarColour(game.LocalId),carWheels,wheelRest,wheelFront);
+        }
+        void BuildModel(Transform parent,int index,Color colour,List<Transform> wheels,List<Quaternion> rest,List<bool> front)
+        {
+            wheels.Clear();rest.Clear();front.Clear();
+            var holder=new GameObject("Car model").transform;holder.SetParent(parent,false);holder.gameObject.layer=2;
+            var prefabs=track.carPrefabs;GameObject model=null;
+            if(prefabs!=null&&prefabs.Length>0&&prefabs[index%prefabs.Length]!=null)model=Instantiate(prefabs[index%prefabs.Length],holder);
+            if(model!=null)
+            {
+                foreach(var c in model.GetComponentsInChildren<Collider>(true))Destroy(c);
+                SetLayer(model.transform);model.transform.localPosition=Vector3.zero;model.transform.localRotation=Quaternion.Euler(0,track.modelFacesBack?180:0,0);
+                bool any=false;var bounds=new Bounds();
+                foreach(var r in model.GetComponentsInChildren<Renderer>()){var b=r.bounds;var a=holder.InverseTransformPoint(b.min);var z=holder.InverseTransformPoint(b.max);var local=new Bounds((a+z)*.5f,new Vector3(Mathf.Abs(z.x-a.x),Mathf.Abs(z.y-a.y),Mathf.Abs(z.z-a.z)));if(!any){bounds=local;any=true;}else bounds.Encapsulate(local);}
+                if(any){var scale=Mathf.Clamp(4.9f/Mathf.Max(.5f,bounds.size.z),.2f,5f);if(Mathf.Abs(scale-1)<.25f)scale=1;model.transform.localScale*=scale;bounds=new Bounds(bounds.center*scale,bounds.size*scale);model.transform.localPosition=new Vector3(-bounds.center.x,-RideHeight-bounds.min.y,-bounds.center.z);}
+                foreach(var t in model.GetComponentsInChildren<Transform>())if(t.name.ToLowerInvariant().StartsWith("wheel")){wheels.Add(t);rest.Add(t.localRotation);front.Add(holder.InverseTransformPoint(t.position).z>0);}
+            }
+            else
+            {
+                Shape(holder,"Body",PrimitiveType.Cube,new Vector3(0,-.1f,0),new Vector3(1.9f,.5f,4.4f),colour);Shape(holder,"Cockpit",PrimitiveType.Sphere,new Vector3(0,.25f,-.3f),new Vector3(1,.5f,1.4f),new Color(.1f,.12f,.15f));
+                for(int i=0;i<4;i++){var w=Shape(holder,"Wheel",PrimitiveType.Cylinder,new Vector3(Corners[i].x*1.05f,-.25f,Corners[i].y),new Vector3(.7f,.15f,.7f),new Color(.05f,.05f,.06f));w.transform.localRotation=Quaternion.Euler(0,0,90);wheels.Add(w.transform);rest.Add(w.transform.localRotation);front.Add(Corners[i].y>0);}
+            }
+            // Coloured light bar so you can tell the cars (and teams) apart at a glance.
+            Shape(holder,"Player light bar",PrimitiveType.Cube,new Vector3(0,.95f,-.75f),new Vector3(.9f,.1f,.18f),colour);
+            Shape(holder,"Player antenna",PrimitiveType.Cylinder,new Vector3(.5f,1.25f,-1.6f),new Vector3(.03f,.55f,.03f),new Color(.1f,.1f,.1f));
+            Shape(holder,"Player pennant",PrimitiveType.Cube,new Vector3(.5f,1.72f,-1.75f),new Vector3(.02f,.22f,.3f),colour);
+        }
+        void BuildWheel()
+        {
+            wheelFrame=new GameObject("Steering wheel").transform;wheelFrame.SetParent(car,false);wheelFrame.localPosition=track.seat+new Vector3(0,-.32f,.42f);wheelFrame.localRotation=Quaternion.Euler(22,0,0);
+            wheelSpin=new GameObject("Turning part").transform;wheelSpin.SetParent(wheelFrame,false);
+            for(int i=0;i<20;i++){float a=i*Mathf.PI*2/20;var seg=Shape(wheelSpin,"Rim",PrimitiveType.Cylinder,new Vector3(Mathf.Cos(a)*.18f,Mathf.Sin(a)*.18f,0),new Vector3(.032f,.03f,.032f),new Color(.08f,.08f,.09f));seg.transform.localRotation=Quaternion.Euler(0,0,a*Mathf.Rad2Deg);}
+            Shape(wheelSpin,"Top marker",PrimitiveType.Cube,new Vector3(0,.18f,-.005f),new Vector3(.05f,.04f,.045f),new Color(1,.25f,.15f));
+            for(int i=0;i<3;i++){float a=(i*120-90)*Mathf.Deg2Rad;var spoke=Shape(wheelSpin,"Spoke",PrimitiveType.Cube,new Vector3(Mathf.Cos(a)*.09f,Mathf.Sin(a)*.09f,0),new Vector3(.17f,.025f,.02f),new Color(.25f,.27f,.3f));spoke.transform.localRotation=Quaternion.Euler(0,0,i*120-90);}
+            Shape(wheelSpin,"Hub",PrimitiveType.Cylinder,Vector3.zero,new Vector3(.08f,.02f,.08f),new Color(.9f,.7f,.1f)).transform.localRotation=Quaternion.Euler(90,0,0);
+            Shape(wheelFrame,"Column",PrimitiveType.Cylinder,new Vector3(0,0,.2f),new Vector3(.05f,.2f,.05f),new Color(.15f,.15f,.17f)).transform.localRotation=Quaternion.Euler(90,0,0);
+        }
+        // ------------------------------------------------------------ Controls
+        static float XrAxis(XRNode node,InputFeatureUsage<float> usage){var d=InputDevices.GetDeviceAtXRNode(node);return d.isValid&&d.TryGetFeatureValue(usage,out float v)?v:0;}
+        static bool XrButton(XRNode node,InputFeatureUsage<bool> usage){var d=InputDevices.GetDeviceAtXRNode(node);return d.isValid&&d.TryGetFeatureValue(usage,out bool v)&&v;}
+        static Vector2 XrStick(XRNode node){var d=InputDevices.GetDeviceAtXRNode(node);return d.isValid&&d.TryGetFeatureValue(XRUsages.primary2DAxis,out Vector2 v)?v:Vector2.zero;}
+#if ENABLE_INPUT_SYSTEM
+        static float IsAxis(bool left,string name){var c=left?UnityEngine.InputSystem.XR.XRController.leftHand:UnityEngine.InputSystem.XR.XRController.rightHand;var a=c?.TryGetChildControl<UnityEngine.InputSystem.Controls.AxisControl>(name);return a!=null?a.ReadValue():0;}
+        static bool IsButton(bool left,string name){var c=left?UnityEngine.InputSystem.XR.XRController.leftHand:UnityEngine.InputSystem.XR.XRController.rightHand;var b=c?.TryGetChildControl<UnityEngine.InputSystem.Controls.ButtonControl>(name);return b!=null&&b.isPressed;}
+#endif
+        float Trigger(bool left){float v=XrAxis(left?XRNode.LeftHand:XRNode.RightHand,XRUsages.trigger);
+#if ENABLE_INPUT_SYSTEM
+            v=Mathf.Max(v,IsAxis(left,"trigger"));
+#endif
+            return v;}
+        bool Grip(bool left){bool g=XrAxis(left?XRNode.LeftHand:XRNode.RightHand,XRUsages.grip)>.5f||XrButton(left?XRNode.LeftHand:XRNode.RightHand,XRUsages.gripButton);
+#if ENABLE_INPUT_SYSTEM
+            g|=IsAxis(left,"grip")>.5f||IsButton(left,"gripPressed");
+#endif
+            return g;}
+        bool Primary(bool left){bool p=XrButton(left?XRNode.LeftHand:XRNode.RightHand,XRUsages.primaryButton);
+#if ENABLE_INPUT_SYSTEM
+            p|=IsButton(left,"primaryButton");
+#endif
+            return p;}
+        bool Secondary(bool left){bool p=XrButton(left?XRNode.LeftHand:XRNode.RightHand,XRUsages.secondaryButton);
+#if ENABLE_INPUT_SYSTEM
+            p|=IsButton(left,"secondaryButton");
+#endif
+            return p;}
+        float HandAngle(Vector3 world){var v=wheelFrame.InverseTransformPoint(world);return Mathf.Atan2(v.y,v.x)*Mathf.Rad2Deg;}
+        void ReadControls()
+        {
+            var f=game.LocalFighter;bool canDrive=game.RaceGreen&&f!=null&&f.Alive&&!f.raceOut;
+            float gas=0,stop=0,stickSteer=0;bool fire=false,reset=false;var player=game.Player;
+            if(player.IsVR)
+            {
+                gas=Trigger(false);stop=Trigger(true);fire=Primary(false)||Primary(true);reset=Secondary(false)||Secondary(true);
+                var hands=new[]{player.LeftSelector,player.RightSelector};bool[] grips={Grip(true),Grip(false)};
+                for(int h=0;h<2;h++){bool near=hands[h].gameObject.activeInHierarchy&&Vector3.Distance(hands[h].position,wheelFrame.position)<.4f;if(!grips[h])holding[h]=false;else if(!holding[h]&&near)holding[h]=true;}
+                int held=(holding[0]?1:0)+(holding[1]?2:0);
+                if(held!=0)
+                {
+                    lastHands=Time.time;
+                    float angle=held==3?Mathf.Atan2(wheelFrame.InverseTransformPoint(hands[1].position).y-wheelFrame.InverseTransformPoint(hands[0].position).y,wheelFrame.InverseTransformPoint(hands[1].position).x-wheelFrame.InverseTransformPoint(hands[0].position).x)*Mathf.Rad2Deg:HandAngle(hands[held==1?0:1].position);
+                    if(held==previousHeld)wheelAngle=Mathf.Clamp(wheelAngle-Mathf.DeltaAngle(previousHandAngle,angle),-WheelLock,WheelLock);
+                    previousHandAngle=angle;
+                }
+                previousHeld=held;
+                var stick=XrStick(XRNode.LeftHand);var right=XrStick(XRNode.RightHand);stickSteer=Mathf.Abs(stick.x)>Mathf.Abs(right.x)?stick.x:right.x;
+                if(held==0)wheelAngle=Mathf.Abs(stickSteer)>.15f?Mathf.MoveTowards(wheelAngle,stickSteer*WheelLock,400*Time.deltaTime):Mathf.MoveTowards(wheelAngle,0,220*Time.deltaTime);
+            }
+            else
+            {
+#if ENABLE_INPUT_SYSTEM
+                var k=Keyboard.current;
+                if(k!=null)
+                {
+                    gas=k.wKey.isPressed||k.upArrowKey.isPressed?1:0;stop=k.sKey.isPressed||k.downArrowKey.isPressed?1:0;stickSteer=(k.dKey.isPressed||k.rightArrowKey.isPressed?1:0)-(k.aKey.isPressed||k.leftArrowKey.isPressed?1:0);
+                    fire=k.spaceKey.isPressed||k.fKey.isPressed;reset=k.rKey.isPressed||k.backspaceKey.isPressed;
+                }
+#endif
+                wheelAngle=Mathf.MoveTowards(wheelAngle,stickSteer*WheelLock,(Mathf.Abs(stickSteer)>.1f?300:260)*Time.deltaTime);
+            }
+            float s=wheelAngle/120f;steer=Mathf.Abs(wheelAngle)<3?0:Mathf.Clamp(s,-1,1);
+            throttle=canDrive?gas:0;brake=canDrive?stop:1;
+            if(fire&&!firePressed&&canDrive&&f.raceItem>=0){game.RequestRaceFire();player.PulseHand(-1,.4f,.1f);}
+            firePressed=fire;
+            if(reset&&!resetPressed&&canDrive)BackOnTrack();
+            resetPressed=reset;
+            wheelSpin.localRotation=Quaternion.Euler(0,0,-wheelAngle);
+        }
+        void BackOnTrack(){int i=track.Nearest(car.position,out _);Place(track.Point(i),track.Yaw(i));game.RaceNotice("Back on the track",Color.cyan);}
+        void CheckStuck()
+        {
+            if(!game.RaceGreen)return;bool upside=Vector3.Dot(car.up,Vector3.up)<.35f&&body.linearVelocity.magnitude<4;
+            if(upside){if(upsideSince<=0)upsideSince=Time.time;else if(Time.time-upsideSince>2.5f)BackOnTrack();}else upsideSince=0;
+            var terrain=Terrain.activeTerrain;if(terrain!=null&&car.position.y<terrain.SampleHeight(car.position)+terrain.transform.position.y-6)BackOnTrack();
+        }
+        // ------------------------------------------------------------ Physics
+        void FixedUpdate()
+        {
+            if(body==null||car==null)return;
+            var physics=car.gameObject.scene.GetPhysicsScene();int grounded=0;var normal=Vector3.zero;var up=car.up;
+            for(int i=0;i<4;i++)
+            {
+                var origin=car.TransformPoint(new Vector3(Corners[i].x,0,Corners[i].y));
+                if(!physics.Raycast(origin,-up,out var hit,Rest+.35f,Mask,QueryTriggerInteraction.Ignore))continue;
+                float compression=Rest-hit.distance;float along=Vector3.Dot(body.GetPointVelocity(origin),up);
+                body.AddForceAtPosition(up*Mathf.Max(0,compression*Spring-along*Damper),origin);grounded++;normal+=hit.normal;
+            }
+            var v=body.linearVelocity;
+            if(grounded>0)
+            {
+                normal.Normalize();var forward=Vector3.ProjectOnPlane(car.forward,normal).normalized;var side=Vector3.Cross(normal,forward);float grip=grounded/4f;
+                speed=Vector3.Dot(v,forward);bool boosting=Time.time<boostUntil;float top=boosting?BoostSpeed:MaxSpeed;
+                if(throttle>.05f&&speed<top){float push=Accel*throttle*(1-Mathf.Clamp01(speed/top)*Mathf.Clamp01(speed/top))+(boosting?14:0);body.AddForce(forward*push*body.mass*grip);}
+                if(brake>.05f){if(speed>.8f)body.AddForce(-forward*BrakeDecel*brake*body.mass*grip);else if(speed>-ReverseSpeed)body.AddForce(-forward*Accel*.55f*brake*body.mass*grip);}
+                if(throttle<.05f&&brake<.05f)body.AddForce(-forward*speed*.35f*body.mass*grip);
+                body.AddForce(-side*Vector3.Dot(v,side)*7.5f*body.mass*grip);
+                body.AddForce(-normal*Mathf.Abs(speed)*body.mass*.06f*grip);
+                float angle=steer*Mathf.Lerp(30,8,Mathf.Clamp01(Mathf.Abs(speed)/MaxSpeed));float yawRate=speed*Mathf.Tan(angle*Mathf.Deg2Rad)/Wheelbase;
+                var spin=body.angularVelocity;var around=Vector3.Dot(spin,normal);body.angularVelocity=spin+normal*((yawRate-around)*Mathf.Min(1,10*Time.fixedDeltaTime)*grip);
+            }
+            else speed=Vector3.Dot(v,car.forward);
+            // Keeps the car upright, firmly in the air and gently on the ground.
+            var level=Vector3.Cross(car.up,Vector3.up);body.AddTorque(level*body.mass*(grounded>0?4:12),ForceMode.Force);
+            body.AddForce(-v*v.magnitude*.25f);
+        }
+        void LateUpdate()
+        {
+            if(car==null||game==null||!game.RaceActive)return;var player=game.Player;var view=player.View;
+            if(calibrate&&(!player.IsVR||view.localPosition.sqrMagnitude>.01f)){headCalibration=view.localPosition;yawCalibration=view.localEulerAngles.y;calibrate=false;}
+            var eye=car.TransformPoint(track.seat);var rotation=Quaternion.Euler(0,car.eulerAngles.y-yawCalibration,0);
+            player.transform.SetPositionAndRotation(eye-rotation*headCalibration,rotation);
+        }
+        void AnimateCar()
+        {
+            wheelSpinAngle+=speed*Time.deltaTime/.36f*Mathf.Rad2Deg;
+            Spin(car.Find("Car model"),carWheels,wheelRest,wheelFront,wheelSpinAngle,steer);
+        }
+        static void Spin(Transform holder,List<Transform> wheels,List<Quaternion> rest,List<bool> front,float spin,float steer)
+        {
+            if(holder==null)return;
+            for(int i=0;i<wheels.Count;i++){var w=wheels[i];if(w==null)continue;var parent=w.parent;var upAxis=parent.InverseTransformDirection(holder.up);var sideAxis=parent.InverseTransformDirection(holder.right);w.localRotation=Quaternion.AngleAxis(front[i]?steer*25:0,upAxis)*Quaternion.AngleAxis(spin,sideAxis)*rest[i];}
+        }
+        // ------------------------------------------------------------ Other players
+        public void Fill(MayhemMultiplayer.PoseFrame pose){if(car==null||game==null||!game.RaceActive)return;pose.car=car.position;pose.carQ=car.rotation;pose.carModel=modelIndex;pose.carSpeed=speed;pose.carSteer=steer;}
+        public void ShowRemote(MayhemMultiplayer.PoseFrame pose)
+        {
+            if(game==null||!game.RaceActive||pose.id==game.LocalId)return;
+            if(pose.carModel<0){if(remotes.TryGetValue(pose.id,out var gone)){if(gone.root!=null)Destroy(gone.root.gameObject);remotes.Remove(pose.id);}return;}
+            if(!remotes.TryGetValue(pose.id,out var r))
+            {
+                r=new Remote();var go=new GameObject("Race car "+pose.id);go.layer=2;r.root=go.transform;r.root.SetPositionAndRotation(pose.car,pose.carQ);
+                r.body=go.AddComponent<Rigidbody>();r.body.isKinematic=true;r.body.interpolation=RigidbodyInterpolation.Interpolate;
+                var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);remotes[pose.id]=r;
+            }
+            if(r.model!=pose.carModel){var old=r.root.Find("Car model");if(old!=null)Destroy(old.gameObject);r.model=pose.carModel;BuildModel(r.root,pose.carModel,CarColour(pose.id),r.wheels,r.rest,r.front);}
+            r.target=pose.car;r.targetQ=pose.carQ;r.speed=pose.carSpeed;r.steer=pose.carSteer;r.seen=Time.unscaledTime;
+        }
+        void UpdateRemotes()
+        {
+            stale.Clear();
+            foreach(var pair in remotes)
+            {
+                var r=pair.Value;if(r.root==null||Time.unscaledTime-r.seen>3){stale.Add(pair.Key);continue;}
+                float lead=Mathf.Min(.12f,Time.unscaledTime-r.seen);var predicted=r.target+r.targetQ*Vector3.forward*r.speed*lead;
+                float blend=1-Mathf.Exp(-12*Time.deltaTime);var p=Vector3.Distance(r.root.position,predicted)>15?predicted:Vector3.Lerp(r.root.position,predicted,blend);
+                r.body.MovePosition(p);r.body.MoveRotation(Quaternion.Slerp(r.root.rotation,r.targetQ,blend));
+                r.spin+=r.speed*Time.deltaTime/.36f*Mathf.Rad2Deg;Spin(r.root.Find("Car model"),r.wheels,r.rest,r.front,r.spin,r.steer);
+            }
+            foreach(var id in stale){if(remotes[id].root!=null)Destroy(remotes[id].root.gameObject);remotes.Remove(id);}
+        }
+        // ------------------------------------------------------------ Boost pads
+        void BuildPads()
+        {
+            padMaterial=track.boostMaterial;
+            if(padMaterial==null){padMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit")){color=new Color(.2f,.9f,1,.45f)};ownPadMaterial=true;}
+            var physics=gameObject.scene.GetPhysicsScene();
+            foreach(var spot in track.BoostPads)
+            {
+                var centre=track.Lateral(spot.index,spot.offset);var normal=Vector3.up;
+                if(Physics.Raycast(centre+Vector3.up*8,Vector3.down,out var hit,30,Mask,QueryTriggerInteraction.Ignore)){centre=hit.point;normal=hit.normal;}
+                var forward=Vector3.ProjectOnPlane(track.Forward(spot.index),normal).normalized;
+                var pad=GameObject.CreatePrimitive(PrimitiveType.Quad);pad.name="Boost pad";pad.layer=2;Destroy(pad.GetComponent<Collider>());
+                pad.transform.SetPositionAndRotation(centre+normal*.07f,Quaternion.LookRotation(-normal,forward));pad.transform.localScale=new Vector3(4.2f,8.5f,1);
+                var renderer=pad.GetComponent<Renderer>();renderer.sharedMaterial=padMaterial;renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;pads.Add(pad.transform);
+            }
+        }
+        void UpdatePads()
+        {
+            if(padMaterial!=null){var offset=new Vector2(0,-Mathf.Repeat(Time.time*1.6f,1));if(padMaterial.HasProperty("_BaseMap"))padMaterial.SetTextureOffset("_BaseMap",offset);else padMaterial.mainTextureOffset=offset;}
+            padCooldown-=Time.deltaTime;if(padCooldown>0||!game.RaceGreen)return;
+            foreach(var pad in pads)
+            {
+                var local=pad.InverseTransformPoint(car.position);
+                if(Mathf.Abs(local.x)<.62f&&Mathf.Abs(local.y)<.6f&&Mathf.Abs(local.z)<2.5f/pad.localScale.z+.5f)
+                {
+                    boostUntil=Time.time+1.6f;padCooldown=.6f;var forward=car.forward;if(Vector3.Dot(body.linearVelocity,forward)<BoostSpeed-8)body.AddForce(forward*7,ForceMode.VelocityChange);
+                    game.RaceSound(true);game.Player.PulseHand(-1,.5f,.25f);Notice("BOOST!",new Color(.3f,1,1),.8f);break;
+                }
+            }
+        }
+        // ------------------------------------------------------------ Rockets and explosions
+        Transform CarOf(ulong id){if(id==game.LocalId)return car;return remotes.TryGetValue(id,out var r)?r.root:null;}
+        void UpdateEffects()
+        {
+            var shots=game.RaceShots;
+            if(shots!=null)
+            {
+                int newest=0;foreach(var s in shots)newest=Mathf.Max(newest,s.serial);if(newest<shotCursor)shotCursor=0;
+                foreach(var s in shots)
+                {
+                    if(s.serial<=shotCursor)continue;
+                    if(s.kind==1){Blast(s.end);if(s.target==game.LocalId)game.Player.PulseHand(-1,.9f,.3f);}
+                    else
+                    {
+                        var rocket=Shape(null,"Rocket",PrimitiveType.Capsule,s.start,new Vector3(.25f,.5f,.25f),new Color(1,.5f,.1f)).transform;
+                        var trail=rocket.gameObject.AddComponent<LineRenderer>();trail.positionCount=2;trail.widthMultiplier=.25f;trail.sharedMaterial=Mat(new Color(1,.85f,.4f));trail.numCapVertices=2;
+                        effects.Add(new Effect{t=rocket,shot=s,start=Time.time,trail=trail});game.Player.PulseHand(-1,.2f,.05f);
+                    }
+                }
+                shotCursor=Mathf.Max(shotCursor,newest);
+            }
+            for(int i=effects.Count-1;i>=0;i--)
+            {
+                var e=effects[i];if(e.t==null){effects.RemoveAt(i);continue;}
+                if(e.shot==null){float age=(Time.time-e.start)/.5f;e.t.localScale=Vector3.one*Mathf.Lerp(1,9,age);if(age>=1){Destroy(e.t.gameObject);effects.RemoveAt(i);}continue;}
+                float t=Mathf.Clamp01((Time.time-e.start)/Mathf.Max(.1f,e.shot.duration));var target=CarOf(e.shot.target);var end=target!=null?target.position+Vector3.up*.5f:e.shot.end;
+                var p=Vector3.Lerp(e.shot.start,end,t)+Vector3.up*Mathf.Sin(t*Mathf.PI)*2;var tail=e.t.position;e.t.position=p;if((p-tail).sqrMagnitude>.0001f)e.t.rotation=Quaternion.LookRotation(p-tail)*Quaternion.Euler(90,0,0);
+                e.trail.SetPosition(0,p);e.trail.SetPosition(1,Vector3.Lerp(tail,p,-3));
+                if(t>=1){Destroy(e.t.gameObject);effects.RemoveAt(i);}
+            }
+        }
+        void Blast(Vector3 point)
+        {
+            game.RaceBlast(point);var ball=Shape(null,"Explosion",PrimitiveType.Sphere,point,Vector3.one,new Color(1,.55f,.1f)).transform;effects.Add(new Effect{t=ball,start=Time.time});
+        }
+        // ------------------------------------------------------------ Dashboard
+        Text DashText(Transform parent,string name,Vector2 position,Vector2 size,int font,Color color,TextAnchor anchor=TextAnchor.MiddleCenter)
+        {
+            var go=new GameObject(name,typeof(RectTransform),typeof(Text));go.layer=2;go.transform.SetParent(parent,false);var rect=go.GetComponent<RectTransform>();rect.anchoredPosition=position;rect.sizeDelta=size;
+            var t=go.GetComponent<Text>();t.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");t.fontSize=font;t.color=color;t.alignment=anchor;t.raycastTarget=false;t.fontStyle=FontStyle.Bold;return t;
+        }
+        Canvas Panel(string name,Vector3 local,Vector2 size,float alpha)
+        {
+            var go=new GameObject(name,typeof(RectTransform),typeof(Canvas),typeof(Image));go.layer=2;go.transform.SetParent(car,false);go.transform.localPosition=local;go.transform.localRotation=Quaternion.Euler(18,0,0);go.transform.localScale=Vector3.one*.0012f;
+            go.GetComponent<RectTransform>().sizeDelta=size;var image=go.GetComponent<Image>();image.color=new Color(.02f,.03f,.05f,alpha);image.raycastTarget=false;var canvas=go.GetComponent<Canvas>();canvas.renderMode=RenderMode.WorldSpace;canvas.sortingOrder=5;return canvas;
+        }
+        void BuildDash()
+        {
+            dash=Panel("Race dashboard",track.seat+new Vector3(0,-.2f,.85f),new Vector2(760,230),.82f);
+            dashPlace=DashText(dash.transform,"Place and lap",new Vector2(-150,62),new Vector2(440,90),64,Color.white,TextAnchor.MiddleLeft);
+            dashSpeed=DashText(dash.transform,"Speed",new Vector2(230,62),new Vector2(280,90),52,new Color(1,.8f,.25f),TextAnchor.MiddleRight);
+            dashTimes=DashText(dash.transform,"Lap times",new Vector2(0,-8),new Vector2(720,50),32,new Color(.8f,.95f,1));
+            dashItem=DashText(dash.transform,"Weapon",new Vector2(0,-70),new Vector2(720,56),34,new Color(1,.45f,.9f));
+            dashNotice=DashText(dash.transform,"Notice",new Vector2(0,215),new Vector2(900,150),96,Color.white);dashNotice.gameObject.AddComponent<Outline>().effectColor=Color.black;
+            hint=Panel("Controls hint",track.seat+new Vector3(0,.32f,1.55f),new Vector2(1100,330),.88f);hint.transform.localScale=Vector3.one*.0011f;
+            hintText=DashText(hint.transform,"Controls",Vector2.zero,new Vector2(1060,310),40,Color.white);
+            hintText.text="HOW TO DRIVE\nGrab the wheel: hold both GRIP buttons on it\nRIGHT TRIGGER = gas     LEFT TRIGGER = brake / reverse\nA or X = fire weapon     B or Y = back on the track\nDrive through ? boxes for weapons, blue pads boost";
+        }
+        void Notice(string text,Color color,float seconds=2){dashNotice.text=text;dashNotice.color=color;noticeUntil=Time.time+seconds;}
+        void UpdateDash()
+        {
+            if(dash==null)return;var f=game.LocalFighter;int laps=game.RaceLapsTarget;float countdown=game.RaceCountdown;
+            int cars=0;foreach(var _ in game.RaceFighters)cars++;
+            dashSpeed.text=Mathf.RoundToInt(Mathf.Abs(speed)*3.6f)+" km/h";
+            if(f!=null)
+            {
+                dashPlace.text="P"+f.place+"/"+cars+"   "+(laps>0?"LAP "+Mathf.Clamp(f.lap+1,1,laps)+"/"+laps:"LAP "+(f.lap+1));
+                float current=game.RaceGreen&&f.finishTime<0?game.RaceClock-f.lapStart:0;
+                dashTimes.text=game.CurrentMission==MayhemMission.CheckpointRush?"TIME LEFT "+f.raceTimer.ToString("0.0")+" s   LAP "+MayhemRace.Time(current):"LAP "+MayhemRace.Time(current)+"   LAST "+MayhemRace.Time(f.lastLap)+"   BEST "+MayhemRace.Time(f.bestLap)+(game.RaceTimeLimit>0?"   "+MayhemRace.Time(Mathf.Max(0,game.RaceTimeLimit-game.RaceClock))+" LEFT":"");
+                dashItem.text=f.raceItem>=0?MayhemRace.ItemName(f.raceItem)+"  -  A or X to fire":f.raceOut?"YOU ARE OUT":!f.Alive?"WRECKED":"No weapon  -  drive through ? boxes";
+                dashItem.color=f.raceItem>=0?new Color(1,.45f,.9f):new Color(.6f,.65f,.7f);
+                if(shownLap<0)shownLap=f.lap;
+                if(f.lap>shownLap){shownLap=f.lap;if(f.finishTime<0&&f.lap>0)Notice((laps>0&&f.lap==laps-1?"FINAL LAP\n":"LAP "+(f.lap+1)+"\n")+MayhemRace.Time(f.lastLap),new Color(1,.85f,.2f),2.5f);game.RaceSound(false);}
+                if(f.finishTime>=0&&!shownFinish){shownFinish=true;Notice("FINISHED!\nP"+f.place,new Color(.3f,1,.4f),4);}
+                if(f.raceOut&&!shownOut){shownOut=true;Notice("YOU ARE OUT",new Color(1,.3f,.2f),4);}
+                if(game.CurrentMission==MayhemMission.CheckpointRush&&f.raceTimer>lastTimer+1&&game.RaceGreen)Notice("+"+Mathf.RoundToInt(f.raceTimer-lastTimer)+" s",new Color(.4f,1,.5f),1.2f);
+                lastTimer=f.raceTimer;
+            }
+            if(countdown>=0){dashNotice.text=countdown>50?"WAITING FOR PLAYERS":countdown>3?"GET READY":Mathf.CeilToInt(Mathf.Max(.01f,countdown)).ToString();dashNotice.color=countdown>3?Color.white:new Color(1,.3f,.2f);noticeUntil=Time.time+.2f;greenShown=false;}
+            else if(game.RaceGreen&&!greenShown){greenShown=true;Notice("GO!",new Color(.3f,1,.35f),1.5f);}
+            dashNotice.gameObject.SetActive(Time.time<noticeUntil);
+            // The hint stays up on the grid and for the first 12 seconds, and comes back if nobody has touched the wheel for a while.
+            bool showHint=countdown>=0||game.RaceGreen&&game.RaceClock<12||game.Player.IsVR&&game.RaceGreen&&Time.time-lastHands>20&&Mathf.Abs(speed)<3;
+            if(hint.gameObject.activeSelf!=showHint)hint.gameObject.SetActive(showHint);
+        }
+    }
+}

@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 namespace MayhemVR
 {
-    public enum MayhemMission {Random=-1,Invasion,HiddenFlag,Sabotage,Convoy,Football,Zombies,Deathmatch}
+    public enum MayhemMission {Random=-1,Invasion,HiddenFlag,Sabotage,Convoy,Football,Zombies,Deathmatch,Race,FastestLap,Elimination,BattleRace,TeamRace,CheckpointRush}
     public enum MayhemRoomMode {Cooperative,PlayerVersusPlayer}
     public enum MayhemFlagAction {Taken,Dropped,Returned,Captured}
     [Serializable]public sealed class MayhemFlagEvent
@@ -31,7 +31,11 @@ namespace MayhemVR
         public static int ZombiesForPlayers(int players)=>players<=1?8:Mathf.Clamp(Mathf.RoundToInt(10+(players-2)*40f/6),10,50);
         public static int PickupCopies(float courseArea,int players)=>Mathf.Clamp(Mathf.Max(6,Mathf.CeilToInt(courseArea/15000f),players*3),6,12);
         public static bool Arena(MayhemMission mission)=>mission==MayhemMission.Invasion||mission==MayhemMission.Deathmatch;
-        public static string MissionName(MayhemMission mission,bool pvp)=>mission==MayhemMission.Deathmatch?"Deathmatch":mission==MayhemMission.Invasion?(pvp?"Deathmatch":"Alien invasion"):mission==MayhemMission.HiddenFlag?"Capture the hidden flag":mission==MayhemMission.Sabotage?"Find generators":mission==MayhemMission.Football?"Paddle football":mission==MayhemMission.Zombies?"Zombie defence":"Convoy defence";
+        public static bool IsRace(MayhemMission mission)=>mission>=MayhemMission.Race&&mission<=MayhemMission.CheckpointRush;
+        /// <summary>Whether players are split into two teams. Only the 2 v 2 team race does that among the race modes.</summary>
+        public static bool TeamPlay(MayhemMission mission,bool pvp,bool teamDeathmatch)=>pvp&&(IsRace(mission)?mission==MayhemMission.TeamRace:!Arena(mission)||teamDeathmatch);
+        public static string RaceName(MayhemMission mission)=>mission==MayhemMission.FastestLap?"Fastest lap":mission==MayhemMission.Elimination?"Elimination":mission==MayhemMission.BattleRace?"Battle race":mission==MayhemMission.TeamRace?"Team race 2 v 2":mission==MayhemMission.CheckpointRush?"Checkpoint rush":"Race";
+        public static string MissionName(MayhemMission mission,bool pvp)=>IsRace(mission)?RaceName(mission):mission==MayhemMission.Deathmatch?"Deathmatch":mission==MayhemMission.Invasion?(pvp?"Deathmatch":"Alien invasion"):mission==MayhemMission.HiddenFlag?"Capture the hidden flag":mission==MayhemMission.Sabotage?"Find generators":mission==MayhemMission.Football?"Paddle football":mission==MayhemMission.Zombies?"Zombie defence":"Convoy defence";
         public static bool Throwable(WeaponKind kind)=>kind==WeaponKind.Grenade||kind==WeaponKind.Mine;
         public static string WeaponName(WeaponKind kind)=>kind==WeaponKind.Grenade?"Hand grenades":kind==WeaponKind.Mine?"Proximity mines":kind==WeaponKind.Pulse?"Standard blaster":kind==WeaponKind.Scatter?"Scatter blaster":kind==WeaponKind.Rail?"Laser":kind==WeaponKind.Sniper?"Sniper rifle":kind==WeaponKind.Paint?"Paint cannon":"Rocket launcher";
         public static float Interval(WeaponKind kind)=>Throwable(kind)?.7f:kind==WeaponKind.Pulse?.17f:kind==WeaponKind.Scatter?.32f:kind==WeaponKind.Rail?.1f:kind==WeaponKind.Sniper?1.3f:kind==WeaponKind.Paint?.12f:1.0f;
@@ -39,8 +43,8 @@ namespace MayhemVR
         public static int Damage(WeaponKind kind,bool alien)=>Throwable(kind)?(alien?10:kind==WeaponKind.Mine?12:8):kind==WeaponKind.Sniper?(alien?10:ShieldPoints+LifePoints):kind==WeaponKind.Rocket?(alien?10:5):kind==WeaponKind.Scatter?3:1;
         public static MayhemMission ChooseMission(int seed,MayhemMission previous,MayhemMission[] available)
         {
-            var choices=Array.FindAll(available,m=>m>=MayhemMission.Invasion&&m<=MayhemMission.Deathmatch&&m!=previous);
-            if(choices.Length==0)choices=Array.FindAll(available,m=>m>=MayhemMission.Invasion&&m<=MayhemMission.Deathmatch);
+            var choices=Array.FindAll(available,m=>m>=MayhemMission.Invasion&&m<=MayhemMission.CheckpointRush&&m!=previous);
+            if(choices.Length==0)choices=Array.FindAll(available,m=>m>=MayhemMission.Invasion&&m<=MayhemMission.CheckpointRush);
             return choices.Length==0?MayhemMission.Invasion:choices[new System.Random(seed).Next(choices.Length)];
         }
     }
@@ -48,6 +52,8 @@ namespace MayhemVR
     {
         public ulong id;public int team,shield=10,life=5,kills,deaths,owned=1,equipped,spawnVersion;
         public int maxShield=10,maxLife=5;
+        // Racing: the host fills these in; clients read them from snapshots for the dashboard.
+        public string name="";public int lap,racePoint,raceTotal,place,raceItem=-1,checkpoint;public float lapStart,lastLap,bestLap,finishTime=-1,raceTimer;public bool raceOut;
         public int[] ammo={-1,0,0,0,0,0,0,0};
         public Vector3 position,spawn;public float spawnYaw,respawnAt,nextShield,paintRefillAt,invulnerableUntil;
         public bool Alive=>life>0;

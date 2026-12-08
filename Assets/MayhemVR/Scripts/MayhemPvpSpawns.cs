@@ -26,6 +26,6 @@ namespace MayhemVR
  {
   int SpawnSide(int team)=>Mission==MayhemMission.Convoy&&TeamMode?(team==DefendingTeam?0:1):team%2;
   int SpawnSlot(int team,ulong id){if(!TeamMode)return team/2;int index=0;foreach(var fighter in Fighters.Values)if(fighter.team==team&&fighter.id<id)index++;return index%4;}
-  float SpawnYawFor(int team)=>Pvp&&world.HasPvpSpawns?(SpawnSide(team)==0?world.SpawnYawA:world.SpawnYawB):Mission==MayhemMission.Football?world.FootballRotation.eulerAngles.y+(Pvp&&team==1?180:0):world.DefaultSpawnYaw;
+  float SpawnYawFor(int team)=>Race?RaceSpawnYaw():Pvp&&world.HasPvpSpawns?(SpawnSide(team)==0?world.SpawnYawA:world.SpawnYawB):Mission==MayhemMission.Football?world.FootballRotation.eulerAngles.y+(Pvp&&team==1?180:0):world.DefaultSpawnYaw;
  }
 }

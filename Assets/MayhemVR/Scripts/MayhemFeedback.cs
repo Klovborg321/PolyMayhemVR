@@ -44,7 +44,7 @@ namespace MayhemVR
                     case MayhemFeedbackKind.Start:Play(startClip,1);break;
                     case MayhemFeedbackKind.Hit:if(mine){dotUntil=Time.unscaledTime+.12f;feedbackDot.color=Color.green;if(entry.hand>=0)player.PulseHand(entry.hand,.18f,.035f);}break;
                     case MayhemFeedbackKind.Destroyed:if(networkClient)Burst(entry.position);if(!mine)PlayAt(hitClip,entry.position,.6f);if(mine){if(Time.unscaledTime>=nextImpactSound){Play(hitClip,.8f);nextImpactSound=Time.unscaledTime+.06f;}dotUntil=Time.unscaledTime+.22f;feedbackDot.color=gold;if(entry.hand>=0)player.PulseHand(entry.hand,.35f,.07f);}break;
-                    case MayhemFeedbackKind.Pickup:if(mine){Play(pickupClip,1);Notice(entry.amount<0?"Life restored":"Weapon collected",Color.cyan);player.PulseHand(1,.25f,.08f);}break;
+                    case MayhemFeedbackKind.Pickup:if(mine){Play(pickupClip,1);Notice(entry.amount==-2?"Shield +5":entry.amount<0?"Life restored":entry.amount>=100?RacePickupText(entry.amount-100):"Weapon collected",Color.cyan);player.PulseHand(1,.25f,.08f);}break;
                     case MayhemFeedbackKind.Hurt:if(victim){Play(damageClip,1);hurtUntil=Time.unscaledTime+.23f;player.PulseHand(-1,.5f,.12f);}break;
                     case MayhemFeedbackKind.Down:if(victim){Play(downClip,1);Notice("Knocked out",Color.red);}break;
                     case MayhemFeedbackKind.Respawn:if(victim){Play(startClip,1.2f);Notice("Back in action",Color.cyan);}break;
@@ -55,7 +55,7 @@ namespace MayhemVR
                     case MayhemFeedbackKind.Breach:Play(alarmClip,1);Notice("Fence breached!",Color.red);break;
                     case MayhemFeedbackKind.Ambush:Play(alarmClip,1);Notice("Convoy ambush!",gold);break;
                     case MayhemFeedbackKind.Finish:
-                        bool complete=Match?.Complete??remote?.match?.complete??false;bool team=(Match?.TeamMode??(!MayhemRules.Arena((MayhemMission)(remote?.match?.mission??0))||remote?.match?.teamDeathmatch==true));
+                        bool complete=Match?.Complete??remote?.match?.complete??false;bool team=(Match?.TeamMode??MayhemRules.TeamPlay((MayhemMission)(remote?.match?.mission??0),true,remote?.match?.teamDeathmatch==true));
                         bool won=complete&&(SelectedMode==MayhemRoomMode.Cooperative||entry.amount>=0&&LocalFighter!=null&&(team?LocalFighter.team==entry.amount:(int)LocalId==entry.amount));Play(won?rewardClip:downClip,1);if(won)player.PulseHand(-1,.35f,.16f);break;
                     case MayhemFeedbackKind.Objective:Play(rewardClip,1.1f);Notice("Objective destroyed",gold);break;
                 }

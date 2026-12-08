@@ -19,7 +19,7 @@ namespace MayhemVR
             get
             {
                 if(AtMainMenu)return -1;var f=LocalFighter;if(f==null)return -1;
-                bool teamMode=Match!=null?Match.TeamMode:remote?.match!=null&&remote.match.mode==(int)MayhemRoomMode.PlayerVersusPlayer&&(!MayhemRules.Arena((MayhemMission)remote.match.mission)||remote.match.teamDeathmatch);
+                bool teamMode=Match!=null?Match.TeamMode:remote?.match!=null&&remote.match.mode==(int)MayhemRoomMode.PlayerVersusPlayer&&MayhemRules.TeamPlay((MayhemMission)remote.match.mission,true,remote.match.teamDeathmatch);
                 return teamMode?f.team:-1;
             }
         }
@@ -35,7 +35,7 @@ namespace MayhemVR
         bool PlanRound(bool solo,bool advance)
         {
             NormalizeSessionRules();var candidates=new List<(MayhemMission,int)>();
-            foreach(int course in Session.courseOrder){var selected=Session.CourseTheme(course);foreach(var mission in CourseRule(course).missions){if(selected!=MayhemMission.Random&&selected!=mission)continue;if(selected==MayhemMission.Random&&MayhemCourseRules.FixedMode(mission,out var locked)&&locked!=Session.CourseMode(course))continue;if(solo&&CourseMissionMode(course,mission)!=MayhemRoomMode.Cooperative)continue;candidates.Add((mission,course));}}
+            foreach(int course in Session.courseOrder){var selected=Session.CourseTheme(course);foreach(var mission in CourseRule(course).missions){if(selected!=MayhemMission.Random&&selected!=mission)continue;if(selected==MayhemMission.Random&&MayhemCourseRules.FixedMode(mission,out var locked)&&locked!=Session.CourseMode(course))continue;if(solo&&CourseMissionMode(course,mission)!=MayhemRoomMode.Cooperative&&!MayhemRules.IsRace(mission))continue;candidates.Add((mission,course));}}
             if(candidates.Count==0){MenuError=solo?"Select a map with a co-op theme and play mode.":"Add a map to the rotation.";return false;}
             var availableCourses=new List<int>();foreach(var item in candidates)if(!availableCourses.Contains(item.Item2))availableCourses.Add(item.Item2);
             int courseChoice=MayhemCourseRotation.Next(availableCourses,advance?level:Mathf.Max(1,SelectedCourse),advance);
@@ -74,6 +74,7 @@ namespace MayhemVR
         }
         string LocalSpecialHud()
         {
+            if(MayhemRules.IsRace(Match.Mission))return RaceStatusLine();
             if(Match.Mission==MayhemMission.Football)return "BLUE "+Match.Goals[0]+" : "+Match.Goals[1]+" RED / FIRST TO 3";
             if(Match.Mission!=MayhemMission.Zombies)return "";
             int team=LocalFighter?.team??0,health=100;
@@ -83,6 +84,7 @@ namespace MayhemVR
         string SpecialHud(MayhemMatchFrame frame)
         {
             if(frame==null)return "";
+            if(MayhemRules.IsRace((MayhemMission)frame.mission))return RaceStatusLine();
             if((MayhemMission)frame.mission==MayhemMission.Football)return "BLUE "+(frame.goals?.Length==2?frame.goals[0]:0)+" : "+(frame.goals?.Length==2?frame.goals[1]:0)+" RED / FIRST TO 3";
             if((MayhemMission)frame.mission==MayhemMission.Zombies)
             {
