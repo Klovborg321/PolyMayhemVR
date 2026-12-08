@@ -21,8 +21,9 @@ namespace MayhemVR {
  public static class MayhemArcade {
   const MayhemRoomMode Coop=MayhemRoomMode.Cooperative,Pvp=MayhemRoomMode.PlayerVersusPlayer;
   public static readonly MayhemArcadeGame[] Games={
-   new MayhemArcadeGame{id="paintball",title="PAINTBALL",blurb="Hold the scrapyard together against wave after wave, or split into two teams and fight it out.",colour=new Color(.93f,.45f,.16f),pictureScene="Assets/Scenes/Stage_05_zombies.unity",
-    variants=new[]{new MayhemArcadeVariant("Co-op",MayhemMission.Zombies,Coop),new MayhemArcadeVariant("Team vs team",MayhemMission.Zombies,Pvp)}},
+   // Paintball: any walking map except the City and the Scrapyard (the maps whose rules allow Deathmatch).
+   new MayhemArcadeGame{id="paintball",title="PAINTBALL",blurb="Two teams, one map, no mercy. Pick any of the countryside and town maps and splat the other side.",colour=new Color(.93f,.45f,.16f),pictureScene="Assets/Scenes/Stage_07.unity",
+    variants=new[]{new MayhemArcadeVariant("Team vs team",MayhemMission.Deathmatch,Pvp,true),new MayhemArcadeVariant("Free for all",MayhemMission.Deathmatch,Pvp)}},
    new MayhemArcadeGame{id="aliens",title="ALIEN ATTACK",blurb="Fly over the city and shoot down every alien ship, or find and blow up their generators.",colour=new Color(.35f,.78f,.32f),pictureScene="Assets/Scenes/Stage_01.unity",
     variants=new[]{new MayhemArcadeVariant("Shoot all aliens",MayhemMission.Invasion,Coop),new MayhemArcadeVariant("Destroy generators",MayhemMission.Sabotage,Coop),new MayhemArcadeVariant("Generator battle",MayhemMission.Sabotage,Pvp)}},
    new MayhemArcadeGame{id="flag",title="CAPTURE THE FLAG",blurb="Sneak in, grab the flag and run it home. Play together against the aliens or team against team.",colour=new Color(.25f,.52f,.92f),pictureScene="Assets/Scenes/Stage_06.unity",
