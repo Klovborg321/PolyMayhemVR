@@ -43,6 +43,7 @@ namespace MayhemVR.Editor
   }
   sealed class Surface{public Terrain Terrain;public float[,] Heights;public bool[,] Locked;public bool Recorded;}
   static bool undo=true;
+  public static string Settle(Scene scene,bool recordUndo){bool old=undo;undo=recordUndo;try{return Settle(scene);}finally{undo=old;}}
   public static string Settle(Scene scene)
   {
    var terrains=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Terrain>(false)).Where(t=>t.terrainData!=null).ToArray();

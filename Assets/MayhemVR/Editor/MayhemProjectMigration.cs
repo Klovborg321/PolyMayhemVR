@@ -10,7 +10,7 @@ namespace MayhemVR.Editor
  [InitializeOnLoad]
  static class MayhemProjectMigration
  {
-  const int Version=1;const string Marker="ProjectSettings/MayhemMigrations.txt";
+  const int Version=2;const string Marker="ProjectSettings/MayhemMigrations.txt";
   public const string ApkName="PolyMayhemVR.apk";
   static MayhemProjectMigration(){RenameApk();if(Application.isBatchMode||Done()>=Version)return;EditorApplication.delayCall+=Run;}
   // Build And Run reuses the last APK path Unity remembers, which was still Snakes.apk: point it at PolyMayhemVR.apk.
@@ -24,15 +24,18 @@ namespace MayhemVR.Editor
   static int Done()=>File.Exists(Marker)&&int.TryParse(File.ReadAllText(Marker).Trim(),out int value)?value:0;
   static void Run()
   {
-   if(Done()>=Version)return;
+   int done=Done();if(done>=Version)return;
    if(EditorApplication.isPlayingOrWillChangePlaymode||EditorApplication.isCompiling||EditorApplication.isUpdating){EditorApplication.delayCall+=Run;return;}
    File.WriteAllText(Marker,Version.ToString());
    try
    {
-    MayhemConstructionKitBuilder.Build();
-    Debug.Log("MAYHEM PROJECT FIX 1: construction kit rebuilt (ladders moved against their objects).\nPROP GROUNDING\n"+string.Join("\n",MayhemPropGrounding.SettleClosedStages()));
+    MayhemConstructionKitBuilder.Build();var log="MAYHEM PROJECT FIXES "+(done+1)+"-"+Version+": construction kit rebuilt.";
+    if(done<1)log+="\nPROP GROUNDING\n"+string.Join("\n",MayhemPropGrounding.SettleClosedStages());
+    // Version 2: coloured, windowed and graffiti containers, container forts, crane ladders, pipe floors.
+    if(done<2)log+="\nCONSTRUCTION SITE UPGRADE\n"+string.Join("\n",MayhemConstructionSiteUpgrade.UpgradeClosedSites());
+    Debug.Log(log);
    }
-   catch(System.Exception e){Debug.LogError("Mayhem project fix 1 failed: "+e);}
+   catch(System.Exception e){Debug.LogError("Mayhem project fixes failed: "+e);}
   }
  }
 }
