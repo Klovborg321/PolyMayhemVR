@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;using System.Linq;using UnityEditor;using UnityEditor.SceneManagement;using UnityEngine;using UnityEngine.SceneManagement;
+using System.Collections.Generic;using System.Linq;using UnityEditor;using UnityEditor.SceneManagement;using UnityEngine;using UnityEngine.SceneManagement;
 namespace MayhemVR.Editor
 {
  /// <summary>
@@ -48,7 +48,7 @@ namespace MayhemVR.Editor
   {
    public Transform T;public Quaternion Yaw;public Vector3 Origin;public Vector2 Min,Max;public float Base,Height;public Vector2[] Samples,UV;
    // Tilt: the bottom rises by SlopeU per metre along the prop's own x and SlopeV along its z, around the footprint centre.
-   public float SlopeU,SlopeV;public bool House;
+   public float SlopeU,SlopeV;public bool House,Skipped;
    public Vector2 Centre=>(Min+Max)*.5f;
    public float Bottom(int i)=>Base+SlopeU*(UV[i].x-Centre.x)+SlopeV*(UV[i].y-Centre.y);
    public float Side=>Mathf.Max(Max.x-Min.x,Max.y-Min.y);
@@ -94,6 +94,8 @@ namespace MayhemVR.Editor
     if(u.OnOther*4>=u.Count){resting++;continue;}
     if(p.Base-u.High>MaxLift){raised++;continue;}
     if(terrains.Length==0&&p.Height<.3f&&p.Side>4){flat++;continue;} // floor plates and road pieces on mesh stages
+    // On mesh stages only whole placed prefabs move: loose meshes are usually parts of a bigger model (a car's wheels).
+    if(terrains.Length==0&&!PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject)){offGround++;continue;}
     props.Add(p);
    }
    // Buildings on sloping terrain get flat ground under the whole footprint at the average height.
@@ -114,12 +116,12 @@ namespace MayhemVR.Editor
     float dy=float.MaxValue;for(int i=0;i<u.At.Length;i++)if(!float.IsNaN(u.At[i]))dy=Mathf.Min(dy,u.At[i]-Sink-p.Bottom(i));
     if(dy>=-.01f){already++;continue;}
     // Off the terrain the "ground" is a big collider; a prop more than MeshMaxDrop above it is on an upper floor, a roof or a post.
-    if(dy<-MeshMaxDrop&&TerrainAt(p.World(p.Centre.x,p.Centre.y))==null){raised++;continue;}
+    if(dy<-MeshMaxDrop&&TerrainAt(p.World(p.Centre.x,p.Centre.y))==null){raised++;p.Skipped=true;continue;}
     Move(p,dy);lowered++;
    }
    // Check: no settled prop may have any sampled corner or edge above the ground.
    var floating=new List<string>();
-   foreach(var p in props){var u=Ground(p);for(int i=0;i<u.At.Length;i++)if(!float.IsNaN(u.At[i])&&p.Bottom(i)>u.At[i]+.02f){floating.Add(p.T.name);break;}}
+   foreach(var p in props){if(p.Skipped)continue;var u=Ground(p);for(int i=0;i<u.At.Length;i++)if(!float.IsNaN(u.At[i])&&p.Bottom(i)>u.At[i]+.02f){floating.Add(p.T.name);break;}}
    foreach(var surface in surfaces.Values)if(surface.Recorded)EditorUtility.SetDirty(surface.Terrain.terrainData);
    return props.Count+" props checked"+(terrains.Length>0?" on terrain":" on mesh ground")+": "+lowered+" lowered, "+already+" already on or below the ground, "+tilted+" tilted to follow the ground, "+padded+" flat pads under buildings; left alone: "+resting+" standing on other objects, "+raised+" raised on purpose, "+offGround+" off the ground, "+flat+" flat floor pieces. "
     +(floating.Count==0?"Verified: every checked prop's bottom is on or below the ground.":"STILL FLOATING ("+floating.Count+"): "+string.Join(", ",floating.Take(12)));
