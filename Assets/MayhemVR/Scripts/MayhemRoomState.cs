@@ -3,7 +3,9 @@ using System.Collections.Generic;
 namespace MayhemVR
 {
     [Serializable]public sealed class MayhemLobbyFrame
-    {public int expected=2;public ulong[] joined,ready;public string[] names;public bool listed=true;public int difficulty,course;public bool[] themes,courses;public int[] modes,courseThemes,courseModes,courseOrder;}
+    {public int expected=2;public ulong[] joined,ready;public string[] names;public bool listed=true;public int difficulty,course;public bool[] themes,courses;public int[] modes,courseThemes,courseModes,courseOrder;
+    // Arcade lobby: the picked game, its way to play and map (0 = random), and who stands on each spot of the board.
+    public string arcade;public int variant,map;public ulong[] seats;}
     public sealed class MayhemRoomState
     {
         public int Expected=2;

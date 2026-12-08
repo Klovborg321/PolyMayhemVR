@@ -10,6 +10,7 @@ namespace MayhemVR
         public bool IsFootball=>Match!=null?Match.Mission==MayhemMission.Football:remote?.match!=null&&(MayhemMission)remote.match.mission==MayhemMission.Football;
         public string MenuError {get;private set;}="";
         public void ClearMenuError(){MenuError="";}
+        public void ReportMenuError(string message){MenuError=message??"";}
         bool returnMenuRequested;
         float replayUntil;
         public void SetSound(bool enabled){Session.sound=enabled;AudioListener.pause=false;AudioListener.volume=enabled?1:0;MayhemVoice.RefreshOutput();}

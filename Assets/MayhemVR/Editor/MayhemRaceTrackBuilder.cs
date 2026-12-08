@@ -197,7 +197,7 @@ namespace MayhemVR.Editor
    string path=Folder+"Art/"+name+".terrainlayer";var layer=AssetDatabase.LoadAssetAtPath<TerrainLayer>(path);if(layer==null){layer=new TerrainLayer();AssetDatabase.CreateAsset(layer,path);}
    layer.diffuseTexture=diffuse;layer.normalMapTexture=normal;layer.normalScale=1;layer.tileSize=new Vector2(tile,tile);layer.metallic=0;
    // Matte: a constant, near-zero smoothness. (The default reads smoothness from the texture alpha, which is 1 = plastic.)
-   layer.smoothnessSource=TerrainLayerSmoothnessSource.Constant;layer.smoothness=.04f;layer.specular=Color.black;EditorUtility.SetDirty(layer);return layer;
+   layer.smoothnessSource=TerrainLayerSmoothnessSource.ConstantMultipliedByDiffuseAlpha;layer.smoothness=.04f;layer.specular=Color.black;EditorUtility.SetDirty(layer);return layer;
   }
   static TerrainLayer[] Layers()
   {

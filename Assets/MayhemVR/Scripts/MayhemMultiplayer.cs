@@ -105,9 +105,9 @@ namespace MayhemVR
         void Approve(NetworkManager.ConnectionApprovalRequest request,NetworkManager.ConnectionApprovalResponse response)
         {
             bool scene=Encoding.UTF8.GetString(request.Payload??Array.Empty<byte>())==Protocol;
-            response.Approved=scene&&manager.ConnectedClientsIds.Count<MayhemSessionSettings.MaxPlayers;
+            response.Approved=scene&&manager.ConnectedClientsIds.Count<SpotCount;
             response.CreatePlayerObject=false;response.Pending=false;
-            response.Reason=scene?"Room full (eight players maximum).":"Install the same game version as the host.";
+            response.Reason=scene?"Lobby full ("+SpotCount+" spots).":"Install the same game version as the host.";
         }
         async void Host()
         {
@@ -129,7 +129,7 @@ namespace MayhemVR
                     lobbyId=reserved;code=chosenCode;nextHeartbeat=Time.unscaledTime+15;nextDirectoryUpdate=Time.unscaledTime+5;
                 }catch(Exception){if(!string.IsNullOrEmpty(enteredCode))throw;Debug.LogWarning("Public room listing unavailable; generated Relay code still works.");}
                 transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation,"dtls"));
-                manager.NetworkConfig.ConnectionData=Encoding.UTF8.GetBytes(Protocol);
+                manager.NetworkConfig.ConnectionData=Encoding.UTF8.GetBytes(Protocol);ClearSeats();
                 if(!manager.StartHost()) throw new InvalidOperationException("Could not start host.");
                 Register();roomCode=code;status="Hosting / code "+code;game.Player.LocalDamageEnabled=true;
                 room.Clear();game.EnterRoomLobby(false);SelectMenuTab(PlayTab);SetMenu(true);PublishLobby();voiceStatus="Connecting room voice...";
@@ -166,7 +166,7 @@ namespace MayhemVR
         }
         void ConnectedClient(ulong id)
         {
-            if(manager.IsServer){room.SetReady(id,false);game.AddActor(id);PublishLobby();}
+            if(manager.IsServer){room.SetReady(id,false);game.AddActor(id);NormalizeSeats();PublishLobby();}
             if(id==manager.LocalClientId)
             {
                 SelectMenuTab(PlayTab);
@@ -184,7 +184,7 @@ namespace MayhemVR
                 string reason=manager.DisconnectReason;
                 Leave(true);status=string.IsNullOrEmpty(reason)?"Disconnected. The host may have left.":reason;SetMenu(true);
             }
-            else { playerNames.Remove(id);room.Remove(id);PublishLobby();game.RemoveActor(id);players.Remove(id);headHistory.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
+            else { playerNames.Remove(id);room.Remove(id);int seat=SeatOf(id);if(seat>=0)seats[seat]=NoSeat;NormalizeSeats();PublishLobby();game.RemoveActor(id);players.Remove(id);headHistory.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
         }
         void TransportFailed() { if(!closing) { Leave(true);status="Connection lost. You are back in solo.";SetMenu(true); } }
         public void Leave(bool resume)
@@ -194,7 +194,7 @@ namespace MayhemVR
             {
                 MayhemVoice.SetMuted(true);MayhemVoice.Leave();micMuted=true;voiceWanted=false;voiceStatus="Voice off";
                 if(manager!=null) manager.Shutdown();
-                room.Clear();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();roomCode="";ReleaseDirectory();
+                room.Clear();ClearSeats();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();roomCode="";ReleaseDirectory();
                 if(game!=null&&game.Player!=null) { game.Player.ClearPeers();game.Player.LocalDamageEnabled=true;if(resume)game.SetNetworkClient(false); }
                 status="Solo / room closed";
             }
@@ -392,6 +392,7 @@ namespace MayhemVR
                     }
                     else if(packet.kind=="paddle"&&game.IsFootball&&game.IsFighting&&Finite(packet.start)&&Finite(packet.direction)&&packet.direction.sqrMagnitude>.8f&&packet.direction.sqrMagnitude<1.2f&&players.TryGetValue(from,out var paddlePose)&&paddlePose.controlsActive&&Vector3.Distance(paddlePose.head,packet.start)<2.5f)game.Match?.Paddle(from,1,packet.start,packet.direction,Time.unscaledTime,true);
                     else if(packet.kind=="racefire")game.RaceFire(from);
+                    else if(packet.kind=="seat")TakeSeat(from,packet.weapon);
                     else if(packet.kind=="shot") ProcessShot(from,packet);
                     else if(packet.kind=="equip")game.EquipActor(from,packet.weapon);
                 }
@@ -496,6 +497,7 @@ namespace MayhemVR
         {
             if(!open&&game.AtMainMenu&&!force)return;
             if(open)game.StopLobbyPractice();
+            if(open&&!game.AtMainMenu&&activeMenuTab==SetupTab)activeMenuTab=PlayTab; // RESUME / BACK TO LOBBY live there during a round
             menuOpen=open;menu.SetActive(open);game.Player.InputBlocked=open;game.Player.MenuLocomotion=game.AtMainMenu&&game.InLobbyScene;game.Player.SetSelectorMode(open||resultsPointer);game.RefreshLobbyControls();
             triggerHeld=Trigger(XRNode.RightHand);
             if(!open)pointer.enabled=false;

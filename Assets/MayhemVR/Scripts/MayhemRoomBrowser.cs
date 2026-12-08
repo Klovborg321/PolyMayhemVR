@@ -7,7 +7,7 @@ namespace MayhemVR
 {
     [Serializable]public sealed class MayhemRoomPreview
     {
-        public string id,code,host,stages,themes,players,current,difficulty;public int free;public bool playing;
+        public string id,code,host,stages,themes,players,current,difficulty,arcade;public int free;public bool playing;
         public string Details()=>host+"'s game  /  "+free+" free slots\n"+(playing?"Playing: "+current:"Waiting in lobby")+"  /  "+difficulty+"\n\nSTAGES\n"+stages+"\n\nTHEMES\n"+themes+"\n\nPLAYERS\n"+players;
     }
     public static partial class MayhemRoomDirectory
@@ -24,13 +24,13 @@ namespace MayhemVR
         public static Dictionary<string,DataObject> Metadata(MayhemRoomPreview room,bool listed)
         {
             var data=new Dictionary<string,DataObject>();data["browser"]=new DataObject(DataObject.VisibilityOptions.Public,BrowserProtocol,DataObject.IndexOptions.S1);data["free"]=new DataObject(DataObject.VisibilityOptions.Public,room.free.ToString(),DataObject.IndexOptions.N1);data["listed"]=new DataObject(DataObject.VisibilityOptions.Public,listed?"yes":"no",DataObject.IndexOptions.S2);
-            foreach(var pair in new[]{("host",room.host),("code",room.code),("stages",room.stages),("themes",room.themes),("players",room.players),("current",room.current),("difficulty",room.difficulty),("playing",room.playing?"yes":"no")})data[pair.Item1]=new DataObject(DataObject.VisibilityOptions.Public,Clean(pair.Item2));return data;
+            foreach(var pair in new[]{("host",room.host),("code",room.code),("stages",room.stages),("themes",room.themes),("players",room.players),("current",room.current),("difficulty",room.difficulty),("arcade",room.arcade),("playing",room.playing?"yes":"no")})data[pair.Item1]=new DataObject(DataObject.VisibilityOptions.Public,Clean(pair.Item2));return data;
         }
         static string Read(Lobby lobby,string key)=>lobby.Data!=null&&lobby.Data.TryGetValue(key,out var data)?Clean(data.Value):"";
         public static MayhemRoomPreview Preview(Lobby lobby)
         {
             if(Read(lobby,"browser")!=BrowserProtocol||Read(lobby,"listed")!="yes"||!int.TryParse(Read(lobby,"free"),out int free)||free<1||free>8)return null;
-            return new MayhemRoomPreview{id=lobby.Id,code=Read(lobby,"code"),host=Read(lobby,"host"),stages=Read(lobby,"stages"),themes=Read(lobby,"themes"),players=Read(lobby,"players"),current=Read(lobby,"current"),difficulty=Read(lobby,"difficulty"),free=free,playing=Read(lobby,"playing")=="yes"};
+            return new MayhemRoomPreview{id=lobby.Id,code=Read(lobby,"code"),host=Read(lobby,"host"),stages=Read(lobby,"stages"),themes=Read(lobby,"themes"),players=Read(lobby,"players"),current=Read(lobby,"current"),difficulty=Read(lobby,"difficulty"),arcade=Read(lobby,"arcade"),free=free,playing=Read(lobby,"playing")=="yes"};
         }
         public static async Task<List<MayhemRoomPreview>> Browse()
         {

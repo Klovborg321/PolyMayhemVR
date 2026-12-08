@@ -46,7 +46,8 @@ namespace MayhemVR
             if(Fighters.Count>=Capacity)throw new InvalidOperationException(Race?"The race grid is full (four cars).":"Room is full (eight players).");
             int a=0,b=0;foreach(var p in Fighters.Values)if(p.team==0)a++;else b++;
             int free=0;while(Pvp&&!TeamMode&&new List<MayhemFighter>(Fighters.Values).Exists(p=>p.team==free))free++;
-            int team=TeamMode?(a<=b?0:1):Pvp?free:0;
+            // A team picked on the arcade lobby board wins over automatic balancing.
+            int picked=game.Multiplayer!=null?game.Multiplayer.SeatTeam(id):-1;int team=TeamMode?(picked>=0?picked:(a<=b?0:1)):Pvp?free:0;
             fighter=new MayhemFighter{id=id,team=team,spawn=SpawnFor(team,id),spawnYaw=SpawnYawFor(team),spawnVersion=1,nextShield=Time.unscaledTime+20,invulnerableUntil=Time.unscaledTime+2};fighter.position=fighter.spawn+Vector3.up*1.2f;ConfigureVitals(fighter);Fighters[id]=fighter;
             var go=new GameObject("Player hit volume "+id);go.transform.SetParent(game.transform,false);var target=go.AddComponent<MayhemHitTarget>();target.game=game;target.isPlayer=true;target.actor=id;target.team=team;
             var capsule=go.AddComponent<CapsuleCollider>();capsule.height=1.5f;capsule.radius=.30f;capsule.center=Vector3.down*.12f;if(Race)capsule.enabled=false;hitboxes[id]=target;

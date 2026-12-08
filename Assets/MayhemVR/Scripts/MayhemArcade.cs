@@ -1,0 +1,210 @@
+using System;using System.Collections.Generic;using UnityEngine;using UnityEngine.UI;
+namespace MayhemVR {
+ /// <summary>One way to play a game on the arcade board, such as "Destroy generators" or "Team race 2v2".</summary>
+ public sealed class MayhemArcadeVariant {
+  public string label;public MayhemMission mission;public MayhemRoomMode mode;public bool teamDeathmatch;
+  public bool Pvp=>mode==MayhemRoomMode.PlayerVersusPlayer;
+  public bool Teams=>MayhemRules.TeamPlay(mission,Pvp,teamDeathmatch);
+  public bool Solo=>!Pvp||MayhemRules.IsRace(mission);
+  public int MinPlayers=>Pvp&&!MayhemRules.IsRace(mission)?2:1;
+  public MayhemArcadeVariant(string label,MayhemMission mission,MayhemRoomMode mode,bool teamDeathmatch=false){this.label=label;this.mission=mission;this.mode=mode;this.teamDeathmatch=teamDeathmatch;}
+ }
+ /// <summary>A tile on the arcade board: a picture, a name and the ways to play it.</summary>
+ public sealed class MayhemArcadeGame {
+  public string id,title,blurb;public Color colour;public int spots=8;public string pictureScene;public MayhemArcadeVariant[] variants;
+ }
+ /// <summary>
+ /// The games on the arcade board, in board order. To add a game, add one entry here; its picture is
+ /// Resources/ArcadeTiles/&lt;id&gt;.png (Mayhem VR > Arcade > Capture Tile Pictures makes one from pictureScene).
+ /// A game's maps are every registered map whose rules allow the variant's mission.
+ /// </summary>
+ public static class MayhemArcade {
+  const MayhemRoomMode Coop=MayhemRoomMode.Cooperative,Pvp=MayhemRoomMode.PlayerVersusPlayer;
+  public static readonly MayhemArcadeGame[] Games={
+   new MayhemArcadeGame{id="paintball",title="PAINTBALL",blurb="Hold the scrapyard together against wave after wave, or split into two teams and fight it out.",colour=new Color(.93f,.45f,.16f),pictureScene="Assets/Scenes/Stage_05_zombies.unity",
+    variants=new[]{new MayhemArcadeVariant("Co-op",MayhemMission.Zombies,Coop),new MayhemArcadeVariant("Team vs team",MayhemMission.Zombies,Pvp)}},
+   new MayhemArcadeGame{id="aliens",title="ALIEN ATTACK",blurb="Fly over the city and shoot down every alien ship, or find and blow up their generators.",colour=new Color(.35f,.78f,.32f),pictureScene="Assets/Scenes/Stage_01.unity",
+    variants=new[]{new MayhemArcadeVariant("Shoot all aliens",MayhemMission.Invasion,Coop),new MayhemArcadeVariant("Destroy generators",MayhemMission.Sabotage,Coop),new MayhemArcadeVariant("Generator battle",MayhemMission.Sabotage,Pvp)}},
+   new MayhemArcadeGame{id="flag",title="CAPTURE THE FLAG",blurb="Sneak in, grab the flag and run it home. Play together against the aliens or team against team.",colour=new Color(.25f,.52f,.92f),pictureScene="Assets/Scenes/Stage_06.unity",
+    variants=new[]{new MayhemArcadeVariant("Co-op vs aliens",MayhemMission.HiddenFlag,Coop),new MayhemArcadeVariant("Team vs team",MayhemMission.HiddenFlag,Pvp)}},
+   new MayhemArcadeGame{id="racing",title="RACING",blurb="Grab the wheel and race up to four cars through the canyon, with boost pads, rockets and mines.",colour=new Color(.92f,.22f,.2f),spots=MayhemRace.MaxCars,pictureScene="Assets/Scenes/Stage_11.unity",
+    variants=new[]{new MayhemArcadeVariant("Race",MayhemMission.Race,Pvp),new MayhemArcadeVariant("Fastest lap",MayhemMission.FastestLap,Pvp),new MayhemArcadeVariant("Elimination",MayhemMission.Elimination,Pvp),new MayhemArcadeVariant("Battle race",MayhemMission.BattleRace,Pvp),new MayhemArcadeVariant("Team race 2v2",MayhemMission.TeamRace,Pvp),new MayhemArcadeVariant("Checkpoint rush",MayhemMission.CheckpointRush,Pvp)}},
+   new MayhemArcadeGame{id="paddle",title="PADDLE BALL",blurb="Smash the giant ball into the other team's goal with your paddle. First to three wins.",colour=new Color(.98f,.78f,.18f),pictureScene="Assets/Scenes/Stage_04_football.unity",
+    variants=new[]{new MayhemArcadeVariant("Team vs team",MayhemMission.Football,Pvp),new MayhemArcadeVariant("Co-op",MayhemMission.Football,Coop)}},
+   new MayhemArcadeGame{id="deathmatch",title="DEATHMATCH",blurb="Every player for themselves, or two teams. First to ten kills wins.",colour=new Color(.62f,.3f,.85f),pictureScene="Assets/Scenes/Stage_08.unity",
+    variants=new[]{new MayhemArcadeVariant("Free for all",MayhemMission.Deathmatch,Pvp),new MayhemArcadeVariant("Team deathmatch",MayhemMission.Deathmatch,Pvp,true)}},
+  };
+  public static int IndexOf(string id){for(int i=0;i<Games.Length;i++)if(Games[i].id==id)return i;return -1;}
+  public static string Title(string id){int i=IndexOf(id);return i>=0?Games[i].title:"";}
+  static readonly Dictionary<string,Texture2D> pictures=new Dictionary<string,Texture2D>();
+  /// <summary>The tile picture, or a plain colour panel when the picture has not been captured yet.</summary>
+  public static Texture2D Picture(MayhemArcadeGame g)
+  {
+   if(pictures.TryGetValue(g.id,out var tex)&&tex!=null)return tex;
+   tex=Resources.Load<Texture2D>("ArcadeTiles/"+g.id);
+   if(tex==null){tex=new Texture2D(64,36,TextureFormat.RGBA32,false){name="Tile "+g.id,wrapMode=TextureWrapMode.Clamp};for(int y=0;y<36;y++)for(int x=0;x<64;x++){float t=y/35f,stripe=((x+y)/6)%2==0?1:.9f;tex.SetPixel(x,y,Color.Lerp(g.colour*.55f,g.colour,t)*stripe);}tex.Apply();}
+   pictures[g.id]=tex;return tex;
+  }
+ }
+ public sealed partial class MayhemMultiplayer {
+  // ---------------------------------------------------------------- arcade choice (what the next round plays)
+  int arcadePick=-1,arcadeVariant,arcadeMap;bool arcadeDetail,askedName;string joinFilter;
+  const ulong NoSeat=ulong.MaxValue;readonly ulong[] seats=new ulong[MayhemSessionSettings.MaxPlayers];
+  MayhemArcadeGame PickedGame=>arcadePick>=0&&arcadePick<MayhemArcade.Games.Length?MayhemArcade.Games[arcadePick]:null;
+  MayhemArcadeVariant PickedVariant{get{var g=PickedGame;return g==null?null:g.variants[Mathf.Clamp(arcadeVariant,0,g.variants.Length-1)];}}
+  int SpotCount=>PickedGame?.spots??MayhemSessionSettings.MaxPlayers;
+  List<int> ArcadeMaps(MayhemArcadeVariant v){var list=new List<int>();if(v==null)return list;for(int course=1;course<=game.CourseCount;course++)if(game.CourseRule(course).Allows(v.mission))list.Add(course);return list;}
+  string MapLabel(){var maps=ArcadeMaps(PickedVariant);if(maps.Count<=1)return maps.Count==1?game.CourseTitle(maps[0]):"No map";return arcadeMap<=0||arcadeMap>maps.Count?"Random map":game.CourseTitle(maps[arcadeMap-1]);}
+  /// <summary>Puts the picked game, way to play and map into the session, so the existing round logic plays it.
+  /// With a random map, <paramref name="final"/> picks one now (at the start of a round).</summary>
+  bool ApplyArcadeChoice(bool final)
+  {
+   var v=PickedVariant;if(v==null){game.ReportMenuError("Pick a game first.");return false;}
+   var maps=ArcadeMaps(v);if(maps.Count==0){game.ReportMenuError("No map is set up for "+PickedGame.title+" yet.");return false;}
+   int course=arcadeMap>0&&arcadeMap<=maps.Count?maps[arcadeMap-1]:final?maps[UnityEngine.Random.Range(0,maps.Count)]:maps[0];
+   var s=game.Session;s.EnsureCourses(game.CourseCount);Array.Fill(s.courses,false);s.courses[course-1]=true;s.courseThemes[course-1]=(int)v.mission;s.courseModes[course-1]=(int)v.mode;s.courseOrder=new[]{course};
+   game.SelectedCourse=course;game.TeamDeathmatch=v.teamDeathmatch;game.NormalizeSessionRules();return true;
+  }
+  void PickGame(int index){if(index<0||index>=MayhemArcade.Games.Length)return;if(Connected&&!IsHost)return;if(arcadePick!=index){arcadePick=index;arcadeVariant=0;arcadeMap=0;}arcadeDetail=true;ArcadeChanged();}
+  void CycleVariant(){if(!CanConfigure||PickedGame==null)return;arcadeVariant=(arcadeVariant+1)%PickedGame.variants.Length;arcadeMap=0;ArcadeChanged();}
+  void CycleMap(){if(!CanConfigure)return;int count=ArcadeMaps(PickedVariant).Count;if(count<2)return;arcadeMap=(arcadeMap+1)%(count+1);ArcadeChanged();}
+  void CycleDifficulty(){if(!CanConfigure)return;game.Session.difficulty=(MayhemDifficulty)(((int)game.Session.difficulty+1)%3);ArcadeChanged();}
+  void ArcadeChanged(){if(PickedGame!=null)ApplyArcadeChoice(false);game.ClearMenuError();if(IsHost){NormalizeSeats();PublishLobby();}nextTabRefresh=0;}
+  void PlayArcadeSolo()
+  {
+   if(Connected)return;var v=PickedVariant;if(v==null)return;
+   if(!game.AtMainMenu){game.ReportMenuError("Finish or leave the current round first (LOBBY tab).");return;}
+   if(!v.Solo){game.ReportMenuError(v.label+" needs other players: open an online lobby.");return;}
+   if(!ApplyArcadeChoice(true)){status=game.MenuError;return;}
+   if(game.StartSelectedSession(true))SetMenu(false);else status=game.MenuError;
+  }
+  void OpenArcadeLobby(){if(PickedGame==null)return;if(Connected){if(IsHost){ArcadeChanged();SelectMenuTab(PlayTab);}return;}if(!ApplyArcadeChoice(false)){status=game.MenuError;return;}room.Expected=1;Host();}
+  void FindArcadeLobbies(){if(Connected||PickedGame==null)return;joinFilter=PickedGame.id;SelectMenuTab(JoinTab);SearchRooms();}
+  // ---------------------------------------------------------------- spots (host owns them; everyone sees them in the lobby frame)
+  public bool SpotTeams=>PickedVariant?.Teams??false;
+  int SpotTeam(int spot)=>SpotTeams?(spot<SpotCount/2?0:1):-1;
+  int SeatOf(ulong id){for(int i=0;i<SpotCount;i++)if(seats[i]==id)return i;return -1;}
+  /// <summary>The team a player picked on the board for this round, or -1 (the match then balances teams itself).</summary>
+  public int SeatTeam(ulong id){if(!IsHost||PickedGame==null)return -1;int seat=SeatOf(id);return seat>=0?SpotTeam(seat):-1;}
+  void ClearSeats(){for(int i=0;i<seats.Length;i++)seats[i]=NoSeat;}
+  void AutoSeat(ulong id)
+  {
+   if(SeatOf(id)>=0)return;int count=SpotCount;
+   if(SpotTeams){int blue=0,red=0;for(int i=0;i<count;i++)if(seats[i]!=NoSeat){if(SpotTeam(i)==0)blue++;else red++;}int team=blue<=red?0:1;for(int pass=0;pass<2;pass++,team=1-team)for(int i=0;i<count;i++)if(seats[i]==NoSeat&&SpotTeam(i)==team){seats[i]=id;return;}return;}
+   for(int i=0;i<count;i++)if(seats[i]==NoSeat){seats[i]=id;return;}
+  }
+  /// <summary>Drops spots of players who left or past the game's spot count, then seats everyone without a spot.</summary>
+  void NormalizeSeats()
+  {
+   if(!IsHost)return;var present=new HashSet<ulong>(ConnectedIds);
+   for(int i=0;i<seats.Length;i++)if(seats[i]!=NoSeat&&(i>=SpotCount||!present.Contains(seats[i])))seats[i]=NoSeat;
+   foreach(var id in ConnectedIds)AutoSeat(id);
+  }
+  void TakeSeat(ulong id,int spot)
+  {
+   if(!IsHost||!game.AtMainMenu||spot<0||spot>=SpotCount||seats[spot]!=NoSeat)return;
+   int old=SeatOf(id);if(old>=0)seats[old]=NoSeat;seats[spot]=id;PublishLobby();
+  }
+  void RequestSeat(int spot){if(!Connected||!game.AtMainMenu)return;if(IsHost)TakeSeat(LocalId,spot);else Send(0,new Message{kind="seat",weapon=spot});}
+  ulong[] LobbySeats(MayhemLobbyFrame state)=>IsHost?seats:state?.seats??Array.Empty<ulong>();
+  /// <summary>A round can start when everyone has a spot, and the board is full or (for team games) the teams are even.</summary>
+  bool ArcadeCanStart(out string why)
+  {
+   why="";var v=PickedVariant;if(v==null){why="Pick a game first.";return false;}
+   int seated=0,blue=0,red=0;for(int i=0;i<SpotCount;i++)if(seats[i]!=NoSeat){seated++;if(SpotTeam(i)==0)blue++;else if(SpotTeam(i)==1)red++;}
+   foreach(var id in ConnectedIds)if(SeatOf(id)<0){why=ConnectedIds.Count>SpotCount?"Too many players: "+PickedGame.title+" has "+SpotCount+" spots.":"Everyone needs a spot on the board.";return false;}
+   if(seated==SpotCount)return true;
+   if(v.Teams){if(blue!=red||blue==0){why="Teams must be even to start early (blue "+blue+", red "+red+").";return false;}return true;}
+   if(seated<v.MinPlayers){why=v.label+" needs at least "+v.MinPlayers+" players.";return false;}
+   return true;
+  }
+  // ---------------------------------------------------------------- board UI
+  GameObject boardPanel,detailPanel,lobbyNoRoom;readonly List<Text> tileLabels=new List<Text>();readonly List<RawImage> tilePictures=new List<RawImage>();int boardPage;GameObject boardPrevious,boardNext;
+  RawImage detailPicture;Text detailTitle,detailBlurb,detailMap,detailDifficulty,detailSolo,detailOnline,detailFind,boardName;readonly List<Text> variantButtons=new List<Text>();
+  readonly List<Text> spotButtons=new List<Text>();Text lobbyBench,lobbyMode,lobbyMap,lobbyDifficulty;
+  const int TilesPerPage=6;
+  RawImage Picture(Text button,float inset,float bottom)
+  {
+   var go=new GameObject("Picture",typeof(RectTransform),typeof(RawImage));var parent=button.transform.parent;go.transform.SetParent(parent,false);go.transform.SetSiblingIndex(0);
+   var rect=go.GetComponent<RectTransform>();rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=new Vector2(inset,bottom);rect.offsetMax=new Vector2(-inset,-inset);
+   var image=go.GetComponent<RawImage>();image.raycastTarget=false;return image;
+  }
+  void CreateArcadeBoard(Transform page)
+  {
+   pageParent=page;boardPanel=NewPanel("Game board");pageParent=boardPanel.transform;
+   Caption("Board heading","PICK A GAME",0,196,1160,50,30);
+   for(int i=0;i<TilesPerPage;i++)
+   {
+    int slot=i;float x=-400+i%3*400,y=60-i/3*230;
+    var label=Control("",x,y,384,220,()=>PickGame(boardPage*TilesPerPage+slot),30);
+    var rect=label.GetComponent<RectTransform>();rect.anchorMin=rect.anchorMax=new Vector2(.5f,0);rect.pivot=new Vector2(.5f,0);rect.sizeDelta=new Vector2(368,44);rect.anchoredPosition=new Vector2(0,6);
+    tilePictures.Add(Picture(label,8,6));
+    var strip=new GameObject("Name strip",typeof(RectTransform),typeof(Image));strip.transform.SetParent(label.transform.parent,false);strip.transform.SetSiblingIndex(1);var sr=strip.GetComponent<RectTransform>();sr.anchorMin=new Vector2(0,0);sr.anchorMax=new Vector2(1,0);sr.pivot=new Vector2(.5f,0);sr.offsetMin=new Vector2(8,6);sr.offsetMax=new Vector2(-8,50);var si=strip.GetComponent<Image>();si.color=new Color(.07f,.14f,.22f,.82f);si.raycastTarget=false;
+    label.color=Color.white;label.fontStyle=FontStyle.Bold;label.transform.SetAsLastSibling();tileLabels.Add(label);
+   }
+   boardPrevious=Control("<",-560,-306,90,56,()=>boardPage=Mathf.Max(0,boardPage-1),30).transform.parent.gameObject;boardNext=Control(">",560,-306,90,56,()=>boardPage++,30).transform.parent.gameObject;
+   boardName=Control("",0,-312,700,48,OpenName,24);
+   pageParent=page;detailPanel=NewPanel("Game details");pageParent=detailPanel.transform;
+   var holder=new GameObject("Big picture",typeof(RectTransform),typeof(RawImage));holder.transform.SetParent(detailPanel.transform,false);var hr=holder.GetComponent<RectTransform>();hr.sizeDelta=new Vector2(572,322);hr.anchoredPosition=new Vector2(-300,52);detailPicture=holder.GetComponent<RawImage>();detailPicture.raycastTarget=false;
+   detailTitle=Caption("Game title","",330,190,580,60,42);detailTitle.fontStyle=FontStyle.Bold;
+   detailBlurb=Caption("Game blurb","",330,112,580,96,24);
+   Caption("Ways heading","HOW TO PLAY",330,44,580,36,22);
+   for(int i=0;i<6;i++){int option=i;variantButtons.Add(Control("",190+i%2*285,-4-i/2*58,275,50,()=>{if(!CanConfigure||PickedGame==null||option>=PickedGame.variants.Length)return;arcadeVariant=option;arcadeMap=0;ArcadeChanged();},22));}
+   detailMap=Control("",-300,-160,580,56,CycleMap,24);detailDifficulty=Control("",330,-180,580,50,CycleDifficulty,22);
+   detailSolo=Control("PLAY SOLO",-440,-262,320,76,PlayArcadeSolo,28);detailOnline=Control("OPEN ONLINE LOBBY",-95,-262,350,76,OpenArcadeLobby,26);detailFind=Control("FIND LOBBIES",255,-262,330,76,FindArcadeLobbies,28);
+   Control("BACK",520,-262,190,76,()=>{arcadeDetail=false;},28);
+   pageParent=null;
+  }
+  void CreateArcadeLobby(Transform panel)
+  {
+   pageParent=panel;
+   for(int i=0;i<MayhemSessionSettings.MaxPlayers;i++){int spot=i;spotButtons.Add(Control("",-310+i/4*620,112-i%4*66,560,58,()=>RequestSeat(spot),26));}
+   lobbyBench=Caption("Bench","",0,-150,1160,40,22);
+   lobbyMode=Control("",-395,-205,370,52,CycleVariant,22);lobbyMap=Control("",0,-205,370,52,CycleMap,22);lobbyDifficulty=Control("",395,-205,370,52,CycleDifficulty,22);
+   pageParent=null;
+  }
+  static readonly Color BlueSpot=new Color(.72f,.84f,1f),RedSpot=new Color(1f,.78f,.74f);
+  void SpotColour(Text text,Color colour){var image=text.transform.parent.GetComponent<Image>();var collider=image.GetComponent<Collider>();controlColours[collider]=colour;if(collider!=hover)image.color=colour;}
+  void RefreshArcade(bool keyboard)
+  {
+   if(!askedName&&string.IsNullOrEmpty(SavedName)&&keyPage!=null&&menu.activeSelf){askedName=true;OpenName();}
+   var g=PickedGame;var v=PickedVariant;bool show=!keyboard&&activeMenuTab==SetupTab;
+   boardPanel.SetActive(show&&(!arcadeDetail||g==null));detailPanel.SetActive(show&&arcadeDetail&&g!=null);
+   int pages=Mathf.Max(1,(MayhemArcade.Games.Length+TilesPerPage-1)/TilesPerPage);boardPage=Mathf.Clamp(boardPage,0,pages-1);boardPrevious.SetActive(pages>1);boardNext.SetActive(pages>1);
+   for(int i=0;i<TilesPerPage;i++){int index=boardPage*TilesPerPage+i;bool exists=index<MayhemArcade.Games.Length;tileLabels[i].transform.parent.gameObject.SetActive(exists);if(!exists)continue;var tile=MayhemArcade.Games[index];tileLabels[i].text=tile.title;tilePictures[i].texture=MayhemArcade.Picture(tile);Tint(tileLabels[i],Connected&&index==arcadePick);}
+   boardName.text="YOUR NAME: "+LocalDisplayName+"   (change)";
+   if(g!=null)
+   {
+    detailPicture.texture=MayhemArcade.Picture(g);detailTitle.text=g.title;detailBlurb.text=g.blurb;
+    for(int i=0;i<variantButtons.Count;i++){bool exists=i<g.variants.Length;variantButtons[i].transform.parent.gameObject.SetActive(exists);if(exists){var option=g.variants[i];variantButtons[i].text=option.label+(option.Pvp?"":" (co-op)");Tint(variantButtons[i],i==arcadeVariant);}}
+    detailMap.text="MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   >":"");
+    detailDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);detailDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
+    detailSolo.transform.parent.gameObject.SetActive(!Connected);detailSolo.text=v!=null&&v.Solo?"PLAY SOLO":"SOLO: N/A";
+    detailOnline.text=Connected?(IsHost?"USE IN MY LOBBY":"IN A LOBBY"):"OPEN ONLINE LOBBY";detailFind.transform.parent.gameObject.SetActive(!Connected);
+   }
+   // Lobby tab
+   lobbyNoRoom.SetActive(!Connected&&game.AtMainMenu);soloButtonText.transform.parent.gameObject.SetActive(!game.AtMainMenu);hostButtonText.transform.parent.gameObject.SetActive(!game.AtMainMenu);
+   if(!Connected)return;
+   var state=IsHost?null:remoteLobby;var ids=IsHost?new List<ulong>(ConnectedIds).ToArray():state?.joined??Array.Empty<ulong>();var names=new Dictionary<ulong,string>();
+   if(IsHost)foreach(var id in ids)names[id]=id==LocalId?LocalDisplayName:playerNames.TryGetValue(id,out var n)&&!string.IsNullOrEmpty(n)?n:"Player "+(id+1);
+   else if(state?.names!=null)for(int i=0;i<ids.Length&&i<state.names.Length;i++)names[ids[i]]=state.names[i];
+   var board=LobbySeats(state);int count=SpotCount;
+   partyHeading.text=(g!=null?g.title+"  /  "+(v?.label??""):"GAME LOBBY")+"     ROOM "+roomCode;
+   for(int i=0;i<spotButtons.Count;i++)
+   {
+    bool exists=i<count;spotButtons[i].transform.parent.gameObject.SetActive(exists);if(!exists)continue;
+    ulong who=i<board.Length?board[i]:NoSeat;int team=SpotTeam(i);string tag=team==0?"BLUE ":team==1?"RED ":"";int number=team==1?i-count/2+1:team==0?i+1:i+1;
+    spotButtons[i].text=tag+number+".  "+(who==NoSeat?"OPEN - take this spot":(names.TryGetValue(who,out var name)?name:"Player")+(who==LocalId?"  (you)":""));
+    var colour=team==0?BlueSpot:team==1?RedSpot:Color.white;if(who==LocalId)colour=Color.Lerp(colour,Selected,.6f);SpotColour(spotButtons[i],colour);
+    var rect=spotButtons[i].transform.parent.GetComponent<RectTransform>();rect.anchoredPosition=team>=0?new Vector2(team==0?-310:310,112-(team==0?i:i-count/2)*66):new Vector2(-310+i/4*620,112-i%4*66);
+   }
+   var bench=new List<string>();foreach(var id in ids)if(Array.IndexOf(board,id)<0||Array.IndexOf(board,id)>=count)bench.Add(names.TryGetValue(id,out var name)?name:"Player");
+   lobbyBench.text=bench.Count>0?"Without a spot: "+string.Join(", ",bench):SpotTeams?"Tap a spot to switch team. The round starts when the board is full or the teams are even.":"Tap an open spot to move. The round starts when the board is full.";
+   lobbyMode.text="MODE: "+(v?.label??"-");lobbyMap.text="MAP: "+MapLabel();lobbyDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
+   foreach(var t in new[]{lobbyMode,lobbyMap,lobbyDifficulty})t.transform.parent.GetComponent<BoxCollider>().enabled=IsHost&&game.AtMainMenu;
+   lobbyDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);
+   readyButtonText.text=IsHost?"CHANGE GAME":"HOST PICKS";Tint(readyButtonText,false);
+   if(IsHost&&game.AtMainMenu){onlineStart.text=ArcadeCanStart(out _)?"START ROUND":"START (WAITING)";}
+  }
+ }
+}

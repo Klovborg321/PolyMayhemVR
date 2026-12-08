@@ -32,7 +32,8 @@ namespace MayhemVR
         bool StartRoom()
         {
             if(!IsHost||!game.AtMainMenu)return false;
-            if(!room.CanStart(ConnectedIds)){status="Wait for "+room.Expected+" players. Everyone must press READY.";PublishLobby();return false;}
+            if(PickedGame!=null){NormalizeSeats();if(!ArcadeCanStart(out var why)){game.ReportMenuError(why);PublishLobby();return false;}if(!ApplyArcadeChoice(true)){status=game.MenuError;return false;}}
+            else if(!room.CanStart(ConnectedIds)){status="Wait for "+room.Expected+" players. Everyone must press READY.";PublishLobby();return false;}
             if(!game.StartSelectedSession()){status=game.MenuError;return false;}SetMenu(false);return true;
         }
         public static string LobbyRoster(MayhemLobbyFrame state,ulong local)
