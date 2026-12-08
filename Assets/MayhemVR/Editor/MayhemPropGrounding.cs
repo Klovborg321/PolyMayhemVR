@@ -1,4 +1,4 @@
-using System.Collections.Generic;using System.Linq;using UnityEditor;using UnityEditor.SceneManagement;using UnityEngine;using UnityEngine.SceneManagement;
+﻿using System.Collections.Generic;using System.Linq;using UnityEditor;using UnityEditor.SceneManagement;using UnityEngine;using UnityEngine.SceneManagement;
 namespace MayhemVR.Editor
 {
  /// <summary>
@@ -15,7 +15,7 @@ namespace MayhemVR.Editor
  /// </summary>
  public static class MayhemPropGrounding
  {
-  const float PadSide=3,PadSlope=.25f,MaxLift=6,MaxFootprint=80,GroundColliderSize=20,Sink=.04f;
+  const float PadSide=3,PadSlope=.25f,MaxLift=6,MaxFootprint=80,GroundColliderSize=20,Sink=.04f,MeshMaxDrop=.4f;
   [MenuItem("Mayhem VR/Terrains/Settle Props On Ground (Open Scene)")]
   static void OpenScene(){var scene=SceneManager.GetActiveScene();Debug.Log("PROP GROUNDING\n"+scene.path+": "+Settle(scene));EditorSceneManager.MarkSceneDirty(scene);}
   [MenuItem("Mayhem VR/Terrains/Settle Props On Ground (All Stages)")]
@@ -63,7 +63,7 @@ namespace MayhemVR.Editor
   // around the middle of its base. Upright things (trees, posts, lamps, people) and tiny props are not tilted.
   static bool Tilt(Prop p,Under u)
   {
-   if(p.House||p.Side<1.5f||p.Height>p.Side*1.5f||u.Missing>0)return false;
+   if(p.House||p.Side<1.5f||p.Height>p.Side*1.5f||u.Missing>0||p.T.up.y<.9995f)return false; // already tilted: leave its angle
    int n=p.UV.Length;double su=0,sv=0,suu=0,svv=0,suv=0,sh=0,suh=0,svh=0;
    for(int i=0;i<n;i++){double x=p.UV[i].x-p.Centre.x,z=p.UV[i].y-p.Centre.y,h=u.At[i];su+=x;sv+=z;suu+=x*x;svv+=z*z;suv+=x*z;sh+=h;suh+=x*h;svh+=z*h;}
    // Least squares h = a + b*x + c*z (x and z are centred, so the cross terms with a are near zero).
@@ -113,6 +113,8 @@ namespace MayhemVR.Editor
     var u=Ground(p);if(u.Missing*4>u.Count)continue;
     float dy=float.MaxValue;for(int i=0;i<u.At.Length;i++)if(!float.IsNaN(u.At[i]))dy=Mathf.Min(dy,u.At[i]-Sink-p.Bottom(i));
     if(dy>=-.01f){already++;continue;}
+    // Off the terrain the "ground" is a big collider; a prop more than MeshMaxDrop above it is on an upper floor, a roof or a post.
+    if(dy<-MeshMaxDrop&&TerrainAt(p.World(p.Centre.x,p.Centre.y))==null){raised++;continue;}
     Move(p,dy);lowered++;
    }
    // Check: no settled prop may have any sampled corner or edge above the ground.

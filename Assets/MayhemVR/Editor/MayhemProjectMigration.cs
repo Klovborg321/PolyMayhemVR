@@ -10,7 +10,7 @@ namespace MayhemVR.Editor
  [InitializeOnLoad]
  static class MayhemProjectMigration
  {
-  const int Version=4;const string Marker="ProjectSettings/MayhemMigrations.txt";
+  const int Version=5;const string Marker="ProjectSettings/MayhemMigrations.txt";
   public const string ApkName="PolyMayhemVR.apk";
   static MayhemProjectMigration(){RenameApk();if(Application.isBatchMode||Done()>=Version)return;EditorApplication.delayCall+=Run;}
   // Build And Run reuses the last APK path Unity remembers, which was still Snakes.apk: point it at PolyMayhemVR.apk.
@@ -31,10 +31,14 @@ namespace MayhemVR.Editor
    {
     MayhemConstructionKitBuilder.Build();var log="MAYHEM PROJECT FIXES "+(done+1)+"-"+Version+": construction kit rebuilt.";
     // Version 2: coloured, windowed and graffiti containers, container forts, crane ladders, pipe floors.
-    if(done<2)log+="\nCONSTRUCTION SITE UPGRADE\n"+string.Join("\n",MayhemConstructionSiteUpgrade.UpgradeClosedSites());
+    // (Version 2's upgrade now runs as part of version 5.)
     // Version 3: concrete pipes get solid box colliders (kit rebuild above is all it needs).
     // Version 4: props settled again with every corner sampled, so no bottom floats (terrain and mesh stages).
-    if(done<4)log+="\nPROP GROUNDING\n"+string.Join("\n",MayhemPropGrounding.SettleClosedStages());
+    // (Version 4's pass is replaced by version 5.)
+    // Version 5: the terrain stages were put back to their original props and ground (before any settling), so the
+    // construction site is upgraded again and every stage is settled once with the final rules: buildings level on
+    // flat pads, containers, pipes, walls and the like tilted to follow the slope, nothing floating.
+    if(done<5){AssetDatabase.Refresh();log+="\nCONSTRUCTION SITE UPGRADE\n"+string.Join("\n",MayhemConstructionSiteUpgrade.UpgradeClosedSites(false));log+="\nPROP GROUNDING\n"+string.Join("\n",MayhemPropGrounding.SettleClosedStages());}
     Debug.Log(log);
    }
    catch(System.Exception e){Debug.LogError("Mayhem project fixes failed: "+e);}

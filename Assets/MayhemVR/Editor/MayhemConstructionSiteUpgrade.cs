@@ -15,14 +15,14 @@ namespace MayhemVR.Editor
   static void OpenScene(){var scene=SceneManager.GetActiveScene();Debug.Log(Upgrade(scene));EditorSceneManager.MarkSceneDirty(scene);}
   static MayhemTerrainLayout Layout(Scene scene)=>scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<MayhemTerrainLayout>(false)).FirstOrDefault(l=>(l.layoutName??"").Contains("Construction"));
   /// <summary>Upgrades every construction-site stage in Assets/Scenes that is not open, then settles its props.</summary>
-  public static List<string> UpgradeClosedSites()
+  public static List<string> UpgradeClosedSites(bool settle=true)
   {
    var lines=new List<string>();var open=new HashSet<string>();for(int i=0;i<SceneManager.sceneCount;i++)open.Add(SceneManager.GetSceneAt(i).path);
    foreach(var path in AssetDatabase.FindAssets("t:Scene",new[]{"Assets/Scenes"}).Select(AssetDatabase.GUIDToAssetPath).OrderBy(p=>p))
    {
     if(open.Contains(path)){var loaded=SceneManager.GetSceneByPath(path);if(Layout(loaded)!=null)lines.Add(path+": open in the editor, skipped (use Mayhem VR > Stages > Construction Site: Paint Containers And Add Forts)");continue;}
     var scene=EditorSceneManager.OpenScene(path,OpenSceneMode.Additive);
-    try{if(Layout(scene)!=null){lines.Add(path+": "+Upgrade(scene)+"; "+MayhemPropGrounding.Settle(scene,false));EditorSceneManager.SaveScene(scene);}}
+    try{if(Layout(scene)!=null){lines.Add(path+": "+Upgrade(scene)+(settle?"; "+MayhemPropGrounding.Settle(scene,false):""));EditorSceneManager.SaveScene(scene);}}
     finally{EditorSceneManager.CloseScene(scene,true);}
    }
    AssetDatabase.SaveAssets();return lines;
