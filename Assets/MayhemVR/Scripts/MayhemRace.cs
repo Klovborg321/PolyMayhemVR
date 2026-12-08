@@ -10,7 +10,7 @@ namespace MayhemVR
     {public int serial,kind;public ulong shooter=ulong.MaxValue,target=ulong.MaxValue;public Vector3 start,end;public float duration;}
     public static class MayhemRace
     {
-        public const int MaxCars=4,RocketDamage=4,MineDamage=3;
+        public const int MaxCars=8,RocketDamage=4,MineDamage=3;
         public const float CheckpointStart=35,CheckpointBonus=11,FastestLapSeconds=300,FinishGrace=45,WreckSeconds=3;
         public static string Time(float seconds){if(seconds<=0)return "-:--.-";int m=Mathf.FloorToInt(seconds/60);float s=seconds-m*60;return m+":"+s.ToString("00.0");}
         public static string ItemName(int item)=>item==(int)WeaponKind.Rocket?"HOMING ROCKET":item==(int)WeaponKind.Mine?"MINE":"";
@@ -176,7 +176,7 @@ namespace MayhemVR
             return b.raceTotal.CompareTo(a.raceTotal);
         }
         void RankRace(){standings.Clear();standings.AddRange(Fighters.Values);standings.Sort(CompareRacers);for(int i=0;i<standings.Count;i++)standings[i].place=i+1;}
-        static readonly int[] TeamPoints={10,6,3,1};
+        static readonly int[] TeamPoints={12,9,7,5,4,3,2,1};
         void CheckRaceEnd()
         {
             if(Complete||Failed||Fighters.Count==0)return;

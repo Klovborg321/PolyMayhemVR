@@ -43,7 +43,7 @@ namespace MayhemVR
         public MayhemFighter AddPlayer(ulong id)
         {
             if(Fighters.TryGetValue(id,out var fighter))return fighter;
-            if(Fighters.Count>=Capacity)throw new InvalidOperationException(Race?"The race grid is full (four cars).":"Room is full (eight players).");
+            if(Fighters.Count>=Capacity)throw new InvalidOperationException(Race?"The race grid is full ("+MayhemRace.MaxCars+" cars).":"Room is full (eight players).");
             int a=0,b=0;foreach(var p in Fighters.Values)if(p.team==0)a++;else b++;
             int free=0;while(Pvp&&!TeamMode&&new List<MayhemFighter>(Fighters.Values).Exists(p=>p.team==free))free++;
             // A team picked on the arcade lobby board wins over automatic balancing.

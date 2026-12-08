@@ -4,7 +4,7 @@ namespace MayhemVR {
   static readonly Color Ink=new Color(.07f,.14f,.22f),Paper=new Color(.94f,.965f,.98f),Selected=new Color(.63f,.88f,.86f);
   readonly List<GameObject> tabPages=new List<GameObject>();readonly Dictionary<Collider,Color> controlColours=new Dictionary<Collider,Color>();
   readonly List<Text> mapCards=new List<Text>();readonly List<Text> partyCards=new List<Text>();
-  Text[] navLabels;Text mapPageLabel,footer,partyHeading,codeEntry,volumeEffects,volumeVoice;
+  Text[] navLabels;Text mapPageLabel,footer,partyHeading,codeEntry,volumeEffects,volumeVoice,volumeMusic;
   GameObject offlinePanel,onlinePanel,keyPage;Text onlineStart,soloButtonText,voiceStatusLabel,nameButton,partyNameButton;int activeMenuTab,mapPage,detailTab,detailPage;float nextTabRefresh;bool editingHostCode,editingName;string enteredName="";
   const int SetupTab=0,PlayTab=1,JoinTab=2,SoundTab=3,ArsenalTab=4;
   readonly List<GameObject> selectedRows=new List<GameObject>();readonly List<Text> selectedNames=new List<Text>(),courseThemeLabels=new List<Text>(),courseModeLabels=new List<Text>(),removeCourseLabels=new List<Text>();
@@ -60,7 +60,7 @@ namespace MayhemVR {
    Control("JOIN BY CODE",330,-90,520,76,()=>OpenCode(false),26);
    Control("REFRESH",200,-185,260,64,SearchRooms,24);Control("BACK",460,-185,260,64,()=>{arcadeDetail=PickedGame!=null;SelectMenuTab(SetupTab);},24);
    browserStatus=Caption("Search status","",0,-300,1160,46,24);
-   pageParent=tabPages[SoundTab].transform;Caption("Sound heading","Make yourself comfortable",0,166,1100,60,34);
+   pageParent=tabPages[SoundTab].transform;Caption("Music title","MUSIC",-330,150,480,72,32);Control("-",40,150,110,82,()=>game.AdjustMusicVolume(-.25f),38);volumeMusic=Caption("Music value","",270,150,240,82,36);Control("+",490,150,110,82,()=>game.AdjustMusicVolume(.25f),38);
    Caption("Effects title","GAME SOUND",-330,50,480,72,32);Control("-",40,50,110,82,()=>game.AdjustEffectsVolume(-.25f),38);volumeEffects=Caption("Effects value","",270,50,240,82,36);Control("+",490,50,110,82,()=>game.AdjustEffectsVolume(.25f),38);
    Caption("Voice title","VOICE VOLUME",-330,-65,480,72,32);Control("-",40,-65,110,82,()=>game.AdjustVoiceVolume(-.25f),38);volumeVoice=Caption("Voice value","",270,-65,240,82,36);Control("+",490,-65,110,82,()=>game.AdjustVoiceVolume(.25f),38);
    voiceText=Control("MIC MUTED",0,-214,850,90,ToggleVoice,32);voiceStatusLabel=Caption("Voice connection status","",0,-315,1160,76,25);
@@ -82,7 +82,7 @@ namespace MayhemVR {
    int count=0;foreach(bool b in show)if(b)count++;int slot=0;
    for(int i=0;i<navLabels.Length;i++){var button=navLabels[i].transform.parent;button.gameObject.SetActive(show[i]&&!keyboard);if(!show[i])continue;button.GetComponent<RectTransform>().anchoredPosition=new Vector2((slot-(count-1)*.5f)*246,263);slot++;Tint(navLabels[i],activeMenuTab==i);}
   }
-  static string ThemeTitle(MayhemMission theme){string[] titles={"Alien Invasion","Capture the Flag","Generators","Convoy","Paddleball","Zombie Breach","Deathmatch","Race","Fastest Lap","Elimination","Battle Race","Team Race 2v2","Checkpoint Rush"};return theme==MayhemMission.Random?"Random theme":titles[Mathf.Clamp((int)theme,0,titles.Length-1)];}
+  static string ThemeTitle(MayhemMission theme){string[] titles={"Alien Invasion","Capture the Flag","Generators","Convoy","Paddleball","Zombie Breach","Deathmatch","Race","Fastest Lap","Elimination","Battle Race","Team Race","Checkpoint Rush"};return theme==MayhemMission.Random?"Random theme":titles[Mathf.Clamp((int)theme,0,titles.Length-1)];}
   List<int> AvailableCourses(){var result=new List<int>();for(int course=1;course<=game.CourseCount;course++)if(!game.Session.AllowsCourse(course))result.Add(course);return result;}
   void AddAvailableCourse(int slot){if(!CanConfigure)return;var available=AvailableCourses();int index=mapPage*10+slot;if(index>=available.Count)return;game.Session.SetCourse(available[index],true);CloseThemePopup();Changed();}
   void RemoveCourse(int course){if(!CanConfigure||course<1)return;game.Session.SetCourse(course,false);CloseThemePopup();Changed();}
@@ -111,7 +111,7 @@ namespace MayhemVR {
    browserStatus.text=searching?"Looking for games...":status;
    detailsText.text=foundRooms.Count>3?"page "+(roomPage+1)+" / "+((foundRooms.Count+2)/3):"";
    joinHeading.text=PickedGame!=null&&!string.IsNullOrEmpty(joinFilter)?"PLAY "+PickedGame.title+" ONLINE":"PLAY ONLINE";joinHost.text=PickedGame!=null?"HOST A NEW LOBBY":"PICK A GAME FIRST";
-   voiceStatusLabel.text=Connected?voiceStatus:"Join a room to use voice chat.";volumeEffects.text=Mathf.RoundToInt(game.EffectsVolume*100)+"%";volumeVoice.text=Mathf.RoundToInt(game.VoiceVolume*100)+"%";voiceText.text=micMuted?"MIC MUTED":"MIC ON";if(keyboard)codeEntry.text=editingName?"YOUR NAME: "+enteredName+"_":(editingHostCode?"YOUR ROOM CODE: ":"JOIN CODE: ")+enteredCode;
+   voiceStatusLabel.text=Connected?voiceStatus:"Join a room to use voice chat.";volumeEffects.text=Mathf.RoundToInt(game.EffectsVolume*100)+"%";volumeMusic.text=Mathf.RoundToInt(game.MusicVolume*100)+"%";volumeVoice.text=Mathf.RoundToInt(game.VoiceVolume*100)+"%";voiceText.text=micMuted?"MIC MUTED":"MIC ON";if(keyboard)codeEntry.text=editingName?"YOUR NAME: "+enteredName+"_":(editingHostCode?"YOUR ROOM CODE: ":"JOIN CODE: ")+enteredCode;
   }
  }
 }

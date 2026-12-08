@@ -10,7 +10,7 @@ namespace MayhemVR.Editor
  [InitializeOnLoad]
  static class MayhemProjectMigration
  {
-  const int Version=9;const string Marker="ProjectSettings/MayhemMigrations.txt";
+  const int Version=10;const string Marker="ProjectSettings/MayhemMigrations.txt";
   public const string ApkName="PolyMayhemVR.apk";
   static MayhemProjectMigration(){RenameApk();if(Application.isBatchMode||Done()>=Version)return;EditorApplication.delayCall+=Run;}
   // Build And Run reuses the last APK path Unity remembers, which was still Snakes.apk: point it at PolyMayhemVR.apk.
@@ -48,6 +48,8 @@ namespace MayhemVR.Editor
     if(done<8)log+="\nARCADE TILE PICTURES\n"+MayhemArcadeTileCapture.CaptureAll();
     // Version 9: Canyon Rally rebuilt with race-day props (grandstands, barriers, signs, cones, billboards, lights, flags).
     if(done<9)log+="\nCANYON RALLY TRACKSIDE\n"+MayhemRaceTrackBuilder.BuildStage()+"\n"+MayhemArcadeTileCapture.CaptureAll();
+    // Version 10: racing takes up to 8 cars, so Canyon Rally is rebuilt with 8 painted grid slots.
+    if(done<10&&done>=9)log+="\nCANYON RALLY, 8-CAR GRID\n"+MayhemRaceTrackBuilder.BuildStage();
     Debug.Log(log);
    }
    catch(System.Exception e){Debug.LogError("Mayhem project fixes failed: "+e);}

@@ -85,7 +85,7 @@ namespace MayhemVR
             Gizmos.color=Color.white;Gizmos.DrawLine(Lateral(0,-roadWidth*.5f)+Vector3.up,Lateral(0,roadWidth*.5f)+Vector3.up);
             Gizmos.color=Color.cyan;foreach(var pad in BoostPads)Gizmos.DrawWireCube(Lateral(pad.index,pad.offset)+Vector3.up,new Vector3(4,1,4));
             Gizmos.color=Color.magenta;foreach(var box in ItemBoxes)Gizmos.DrawWireSphere(Lateral(box.index,box.offset)+Vector3.up,1);
-            for(int slot=0;slot<4;slot++){Gizmos.color=Color.green;Gizmos.DrawWireSphere(GridPosition(slot,out _)+Vector3.up,1.2f);}
+            for(int slot=0;slot<MayhemRace.MaxCars;slot++){Gizmos.color=Color.green;Gizmos.DrawWireSphere(GridPosition(slot,out _)+Vector3.up,1.2f);}
         }
     }
 }
