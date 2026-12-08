@@ -70,12 +70,13 @@ namespace MayhemVR.Editor
     Road(root.transform,terrain,track);
     StartGantry(root.transform,terrain,track);
     int signs=BendSigns(root.transform,terrain,track);
-    int props=Scenery(root.transform,terrain,track,segments);
+    var reserved=new List<Vector4>();int trackside=MayhemRaceTrackside.Decorate(root.transform,terrain,track,reserved);
+    int props=Scenery(root.transform,terrain,track,segments,reserved);
     Stage(scene,root.transform,terrain,track);
     Lighting(scene);
     Register();
     AssetDatabase.SaveAssets();
-    return scene.path+": track "+n+" points, "+length.ToString("0")+" m per lap; road graded and painted; "+track.carPrefabs.Length+" car models; "+signs+" bend signs; "+props+" trees, rocks and bushes.";
+    return scene.path+": track "+n+" points, "+length.ToString("0")+" m per lap; road graded and painted; "+track.carPrefabs.Length+" car models; "+signs+" bend signs; "+trackside+" trackside props; "+props+" trees, rocks and bushes.";
    }
    finally{if(previous.IsValid()&&previous.isLoaded)SceneManager.SetActiveScene(previous);}
   }
@@ -356,7 +357,7 @@ namespace MayhemVR.Editor
    }
    return list;
   }
-  static int Scenery(Transform root,Terrain terrain,MayhemRaceTrack track,Segments segments)
+  static int Scenery(Transform root,Terrain terrain,MayhemRaceTrack track,Segments segments,List<Vector4> reserved)
   {
    const string Palmov="Assets/Palmov Island/Low Poly Atmospheric Locations Pack/Prefabs/";
    var trees=Prefabs("Assets/Countryside/Pine_Tree.prefab","Assets/Countryside/Oak_Tree.prefab",Palmov+"Trees/Fir trees",Palmov+"Trees/Dry trees",Palmov+"Trees/tree.prefab",Palmov+"Trees/tree 2.prefab");
@@ -376,6 +377,7 @@ namespace MayhemVR.Editor
      if(grove&&Fbm(q.x*.01f+50,q.y*.01f+50,2)<.48f)continue;
      var p=new Vector3(q.x,0,q.y);p.y=terrain.SampleHeight(p)+origin.y;
      if(placed.Any(o=>(o-p).sqrMagnitude<spacing*spacing))continue;
+     if(reserved.Any(r=>new Vector2(r.x-p.x,r.z-p.z).sqrMagnitude<(r.w+spacing*.5f)*(r.w+spacing*.5f)))continue;
      var prefab=kinds[random.Next(kinds.Count)];var go=(GameObject)PrefabUtility.InstantiatePrefab(prefab,holder.gameObject.scene);go.transform.SetParent(holder,true);
      go.transform.SetPositionAndRotation(p,Quaternion.Euler(0,random.Next(360),0));go.transform.localScale=Vector3.one;
      var renderers=go.GetComponentsInChildren<Renderer>();if(renderers.Length==0){UnityEngine.Object.DestroyImmediate(go);continue;}
