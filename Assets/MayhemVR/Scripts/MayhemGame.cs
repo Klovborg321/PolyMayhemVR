@@ -199,6 +199,7 @@ namespace MayhemVR
         void Update()
         {
             if(!built)return;TickMusic();player.MenuLocomotion=AtMainMenu&&InLobbyScene;
+            player.TickMittens(AtMainMenu&&InLobbyScene&&!LobbyPractice);
             if(AtMainMenu){TickLobbyPractice();return;}
             player.ShooterId=LocalId;
             if(IsAuthority&&Match!=null&&!stageLoading)

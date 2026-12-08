@@ -1,0 +1,4 @@
+Race sounds from Freesound.org (supplied by Jan):
+- RaceEngineLoop.wav (a loop cut from 9-14 s of the recording): "runrevstop" by escortmarius, freesound.org/s/141526/
+- RaceLaser.mp3: "lazer 01" by nomiqbomi, freesound.org/s/651023/
+Check each sound's licence on its Freesound page; Creative Commons Attribution sounds need this credit in the game.

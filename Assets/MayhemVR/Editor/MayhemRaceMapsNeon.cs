@@ -187,12 +187,14 @@ namespace MayhemVR.Editor
    var rng=new System.Random(1501);float Rand(float a,float b)=>a+(b-a)*(float)rng.NextDouble();
    var windowMats=new Material[3];
    for(int k=0;k<3;k++){int kk=k;var tex=Pattern("Neon windows "+k,64,64,(x,y)=>{int wx=x/8,wy=y/8;bool inWindow=x%8>1&&x%8<7&&y%8>1&&y%8<6;float h=Hash(wx,wy,77+kk*13);if(!inWindow)return new Color(.05f,.04f,.08f);return h>.55f?Color.Lerp(new[]{new Color(1,.85f,.5f),new Color(.4f,.9f,1),new Color(1,.4f,.85f)}[kk],Color.white,h-.55f):new Color(.1f,.09f,.15f);},true);windowMats[k]=Emissive("Neon windows "+k,tex,new Color(.5f,.5f,.6f),1.4f,.6f);}
-   var flatPts=pts.Select(p=>new Vector2(p.x,p.z)).ToArray();var df=new DistanceField(flatPts,new Vector2(-1700,-1700),3400,10);
+   var flatPts=pts.Select(p=>new Vector2(p.x,p.z)).ToArray();var exact=new Segments(flatPts,40);var df=new DistanceField(flatPts,new Vector2(-1700,-1700),3400,10);
    float DeckAbove(float x,float z){float lowest=float.MaxValue;for(int i=0;i<n;i+=2){var p=pts[i];if(new Vector2(p.x-x,p.z-z).sqrMagnitude<60*60)lowest=Mathf.Min(lowest,p.y);}return lowest;}
+   // Exact distance near the road (the coarse field let towers and signs poke onto the deck); the night-light buildings
+   // come out ~170 m across, so they stand well clear.
    int towers=0;
    for(int attempt=0;attempt<6000&&towers<520;attempt++)
    {
-    float x=Rand(-1700,1700),z=Rand(-1500,1500);float d=df.At(x,z);float w=Rand(16,46),dep=Rand(16,46);float clear=Mathf.Max(w,dep)*.75f+hw+4;
+    float x=Rand(-1700,1700),z=Rand(-1500,1500);float d=df.At(x,z);if(d<300)d=exact.Far(new Vector2(x,z));float w=Rand(16,46),dep=Rand(16,46);float clear=new Vector2(w,dep).magnitude*.5f+hw+8;
     float h=d<220?Rand(25,150):Rand(60,340);
     if(d<clear){float deckY=DeckAbove(x,z);if(deckY>9999)continue;h=Mathf.Min(h,deckY-14);if(h<12)continue;}
     else if(d<clear+30)h=Mathf.Min(h,Rand(20,90));
@@ -203,13 +205,13 @@ namespace MayhemVR.Editor
     AddBox(glow,top+rot*new Vector3(w*.5f,.3f,0),rot,new Vector3(.6f,.6f,dep+.6f));AddBox(glow,top+rot*new Vector3(-w*.5f,.3f,0),rot,new Vector3(.6f,.6f,dep+.6f));
     if(rng.NextDouble()<.45f)foreach(var corner in new[]{new Vector3(w,0,dep),new Vector3(-w,0,dep),new Vector3(w,0,-dep),new Vector3(-w,0,-dep)})AddBox(glow,new Vector3(x,h*.5f,z)+rot*(corner*.5f),rot,new Vector3(.5f,h,.5f));
     if(h>120&&rng.NextDouble()<.5f){float sh=Rand(15,45);AddBox(pylon,top+Vector3.up*sh*.5f,rot,new Vector3(1.2f,sh,1.2f));AddBox(Glow(rng.Next(6)),top+Vector3.up*(sh+1),rot,new Vector3(2.4f,2.4f,2.4f));}
-    if(d<400&&rng.NextDouble()<.5f){float sw=Mathf.Min(w*.8f,30),sh2=Rand(6,14);var face=rot*Vector3.forward;var to=new Vector3(-x,0,-z);if(Vector3.Dot(face,to)<0)face=-face;AddBox(Glow(rng.Next(6)),new Vector3(x,Mathf.Min(h-sh2,Rand(20,h)),z)+face*(dep*.5f+.4f),Quaternion.LookRotation(face),new Vector3(sw,sh2,.4f));}
+    if(d<400&&rng.NextDouble()<.5f){float sw=Mathf.Min(w*.8f,30),sh2=Rand(6,14);var face=rot*Vector3.forward;var to=new Vector3(-x,0,-z);if(Vector3.Dot(face,to)<0)face=-face;var signAt=new Vector3(x,0,z)+face*(dep*.5f+.4f);if(exact.Far(new Vector2(signAt.x,signAt.z))<sw*.5f+hw+8)face=-face;signAt=new Vector3(x,0,z)+face*(dep*.5f+.4f);if(exact.Far(new Vector2(signAt.x,signAt.z))>=sw*.5f+hw+8)AddBox(Glow(rng.Next(6)),new Vector3(x,Mathf.Min(h-sh2,Rand(20,h)),z)+face*(dep*.5f+.4f),Quaternion.LookRotation(face),new Vector3(sw,sh2,.4f));}
     towers++;
    }
    // Floating neon rings and diamonds in the sky.
    for(int k=0;k<14;k++)
    {
-    var centre=new Vector3(Rand(-1400,1400),Rand(180,320),Rand(-1200,1200));if(df.At(centre.x,centre.z)<120){k--;continue;}var mat=Glow(k);float rad=Rand(30,70);var tilt=Quaternion.Euler(Rand(-30,30),Rand(0,180),Rand(60,90));
+    var centre=new Vector3(Rand(-1400,1400),Rand(180,320),Rand(-1200,1200));float rad=Rand(30,70);if(exact.Far(new Vector2(centre.x,centre.z))<rad+60){k--;continue;}var mat=Glow(k);var tilt=Quaternion.Euler(Rand(-30,30),Rand(0,180),Rand(60,90));
     for(int s=0;s<28;s++){float a=s/28f*Mathf.PI*2;var p=centre+tilt*new Vector3(Mathf.Cos(a)*rad,0,Mathf.Sin(a)*rad);AddBox(mat,p,tilt*Quaternion.Euler(0,-a*Mathf.Rad2Deg,0),new Vector3(2.5f,2.5f,rad*Mathf.PI*2/28+.5f));}
    }
    int meshes=FlushBatches(root.transform,"Neon");
@@ -217,8 +219,8 @@ namespace MayhemVR.Editor
    var props=new GameObject("Neon props").transform;props.SetParent(root.transform,false);BeginProps(props,p=>0,p=>0,1503);
    var night=Many(HappyP+"Buildings/Eco_Building_Grid_NightLight.prefab",HappyP+"Buildings/Eco_Building_Terrace_NightLight.prefab",HappyP+"Buildings/Regular_Building_TwistedTower_Large_NightLight.prefab");
    var bill=Many(HappyP+"Billboards/Billboard_4x1_03.prefab",HappyP+"Billboards/Billboard_4x1_04.prefab",HappyP+"Billboards/Billboard_2x1_05.prefab");int own=0;
-   for(int k=0;k<200&&own<26;k++){int i=rng.Next(n);int side=rng.Next(2)*2-1;var p=track.Lateral(i,side*Rand(60,110));p.y=0;if(df.At(p.x,p.z)<55||!Free(p,30))continue;var face=-track.Right(i)*side;if(Put(Pick(night),p,Mathf.Atan2(face.x,face.z)*Mathf.Rad2Deg,Rand(90,150),true,true,30,0,0)!=null)own++;}
-   for(int k=0;k<200&&own<40;k++){int i=rng.Next(n);int side=rng.Next(2)*2-1;var p=track.Lateral(i,side*Rand(30,45));if(df.At(p.x,p.z)<26||!Free(p,10))continue;var face=-track.Right(i)*side;var go=Put(Pick(bill),new Vector3(p.x,0,p.z),Mathf.Atan2(face.x,face.z)*Mathf.Rad2Deg,26,false,false,10,0,track.Point(i).y-14);if(go!=null){own++;var b=WorldBounds(go);AddBox(pylon,new Vector3(p.x,(b.min.y)*.5f,p.z),Quaternion.identity,new Vector3(1.5f,b.min.y,1.5f));}}
+   for(int k=0;k<200&&own<26;k++){int i=rng.Next(n);int side=rng.Next(2)*2-1;var p=track.Lateral(i,side*Rand(150,230));p.y=0;if(exact.Far(new Vector2(p.x,p.z))<140||!Free(p,60))continue;var face=-track.Right(i)*side;if(Put(Pick(night),p,Mathf.Atan2(face.x,face.z)*Mathf.Rad2Deg,Rand(90,150),true,true,30,0,0)!=null)own++;}
+   for(int k=0;k<200&&own<40;k++){int i=rng.Next(n);int side=rng.Next(2)*2-1;var p=track.Lateral(i,side*Rand(30,45));if(exact.Far(new Vector2(p.x,p.z))<hw+24||!Free(p,10))continue;var face=-track.Right(i)*side;var go=Put(Pick(bill),new Vector3(p.x,0,p.z),Mathf.Atan2(face.x,face.z)*Mathf.Rad2Deg,26,false,false,10,0,track.Point(i).y-14);if(go!=null){own++;var b=WorldBounds(go);AddBox(pylon,new Vector3(p.x,(b.min.y)*.5f,p.z),Quaternion.identity,new Vector3(1.5f,b.min.y,1.5f));}}
    meshes+=FlushBatches(root.transform,"Neon poles");
    MapStage(scene,root.transform,track,m.title,p=>{var hit=Physics.Raycast(p+Vector3.up*6,Vector3.down,out var h2,20,~(1<<2))?h2.point:p;return hit;});
    MapLighting(scene,new Color(.75f,.55f,1),.35f,new Vector3(55,-20,0),new Color(.22f,.12f,.38f),new Color(.3f,.1f,.32f),new Color(.05f,.02f,.1f),new Color(.16f,.04f,.26f),.0007f,Sky("neon",new Color(.35f,.05f,.45f),new Color(.04f,.01f,.08f),.35f,1.6f,false));

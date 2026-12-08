@@ -323,11 +323,7 @@ namespace MayhemVR
     }
     public sealed partial class MayhemPlayer
     {
-        /// <summary>Hides the guns while you hold a steering wheel; the gloves stay.</summary>
-        public void SetDrivingHands(bool driving)
-        {
-            if(left?.Model!=null&&left.Model.gameObject.activeSelf==driving)left.Model.gameObject.SetActive(!driving);
-            if(right?.Model!=null&&right.Model.gameObject.activeSelf==driving)right.Model.gameObject.SetActive(!driving&&!SelectorMode);
-        }
+        /// <summary>While you hold a steering wheel the guns go away and you get mittens (see MayhemPlayerMittens).</summary>
+        public void SetDrivingHands(bool driving){drivingMittens=driving;}
     }
 }
