@@ -32,6 +32,14 @@ namespace MayhemVR.Editor
   }
   static Vector2[] TrailUv()=>Trail.Split(' ').Select(s=>{var a=s.Split(',');return new Vector2(int.Parse(a[0])/100000f,int.Parse(a[1])/100000f);}).ToArray();
   static float Smooth01(float v){v=Mathf.Clamp01(v);return v*v*(3-2*v);}
+  /// <summary>Remakes the canyon textures and terrain layers in place (same assets, so the terrain keeps them) with a matte finish.</summary>
+  [MenuItem("Mayhem VR/Race/Refresh Canyon Rally Textures")]
+  public static string RefreshLook()
+  {
+   Directory.CreateDirectory(Folder+"Art");Layers();
+   foreach(var name in new[]{"Dirt road","Start line","Gantry banner","Grid paint","Bend sign right","Bend sign left","Sign post"}){var m=AssetDatabase.LoadAssetAtPath<Material>(Folder+"Art/"+name+".mat");if(m!=null){m.SetFloat("_Smoothness",.06f);m.SetFloat("_Metallic",0);m.SetFloat("_SpecularHighlights",0);m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");EditorUtility.SetDirty(m);}}
+   AssetDatabase.SaveAssets();return "canyon textures and terrain layers remade with a matte finish";
+  }
   public static string Build(Scene scene)
   {
    var terrain=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Terrain>(true)).FirstOrDefault();
@@ -181,13 +189,15 @@ namespace MayhemVR.Editor
   static void Make(string name,Func<float,float,(Color colour,float height)> f,float bump,out Texture2D diffuse,out Texture2D normal)
   {
    var colours=new Color[TexSize*TexSize];var heights=new float[TexSize*TexSize];
-   for(int y=0;y<TexSize;y++)for(int x=0;x<TexSize;x++){var r=f(x/(float)TexSize,y/(float)TexSize);r.colour.a=1;colours[y*TexSize+x]=r.colour;heights[y*TexSize+x]=r.height;}
+   for(int y=0;y<TexSize;y++)for(int x=0;x<TexSize;x++){var r=f(x/(float)TexSize,y/(float)TexSize);r.colour.a=.05f;colours[y*TexSize+x]=r.colour;heights[y*TexSize+x]=r.height;}
    diffuse=Png(name,colours,false);normal=bump>0?Png(name+" normal",NormalsFrom(heights,bump),true):null;
   }
   static TerrainLayer Layer(string name,Texture2D diffuse,Texture2D normal,float tile)
   {
    string path=Folder+"Art/"+name+".terrainlayer";var layer=AssetDatabase.LoadAssetAtPath<TerrainLayer>(path);if(layer==null){layer=new TerrainLayer();AssetDatabase.CreateAsset(layer,path);}
-   layer.diffuseTexture=diffuse;layer.normalMapTexture=normal;layer.normalScale=1;layer.tileSize=new Vector2(tile,tile);layer.metallic=0;layer.smoothness=0;EditorUtility.SetDirty(layer);return layer;
+   layer.diffuseTexture=diffuse;layer.normalMapTexture=normal;layer.normalScale=1;layer.tileSize=new Vector2(tile,tile);layer.metallic=0;
+   // Matte: a constant, near-zero smoothness. (The default reads smoothness from the texture alpha, which is 1 = plastic.)
+   layer.smoothnessSource=TerrainLayerSmoothnessSource.Constant;layer.smoothness=.04f;layer.specular=Color.black;EditorUtility.SetDirty(layer);return layer;
   }
   static TerrainLayer[] Layers()
   {
@@ -211,7 +221,7 @@ namespace MayhemVR.Editor
    return new[]{Layer("Canyon grass",grassD,grassN,9),Layer("Canyon rock",rockD,rockN,16),Layer("Canyon gravel",gravelD,gravelN,4),Layer("Canyon dirt",dirtD,dirtN,6)};
   }
   // ------------------------------------------------------------------ materials
-  static Material Lit(string name,Color colour,Texture2D tex=null,float smooth=.15f)
+  static Material Lit(string name,Color colour,Texture2D tex=null,float smooth=.06f)
   {
    var path=Folder+"Art/"+name+".mat";var m=AssetDatabase.LoadAssetAtPath<Material>(path);
    if(m==null){m=new Material(Shader.Find("Universal Render Pipeline/Lit"));AssetDatabase.CreateAsset(m,path);}
@@ -244,7 +254,7 @@ namespace MayhemVR.Editor
    if(albedo!=null){m.SetTexture("_BaseMap",albedo);m.mainTexture=albedo;}
    if(bump!=null){m.SetTexture("_BumpMap",bump);m.EnableKeyword("_NORMALMAP");}
    m.SetFloat("_AlphaClip",1);m.SetFloat("_Cutoff",.35f);m.EnableKeyword("_ALPHATEST_ON");m.renderQueue=(int)RenderQueue.AlphaTest;m.SetOverrideTag("RenderType","TransparentCutout");
-   m.SetColor("_BaseColor",new Color(.95f,.9f,.85f));m.SetFloat("_Smoothness",.08f);m.enableInstancing=true;EditorUtility.SetDirty(m);return m;
+   m.SetColor("_BaseColor",new Color(.95f,.9f,.85f));m.SetFloat("_Smoothness",.03f);m.SetFloat("_SpecularHighlights",0);m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");m.enableInstancing=true;EditorUtility.SetDirty(m);return m;
   }
   // ------------------------------------------------------------------ road
   static Vector3 OnGround(Terrain terrain,Vector3 p,float lift)=>new Vector3(p.x,terrain.SampleHeight(p)+terrain.transform.position.y+lift,p.z);
@@ -290,7 +300,7 @@ namespace MayhemVR.Editor
    var checker=Pattern("Checker",8,8,(x,y)=>((x/2+y/2)%2==0)?Color.white:new Color(.08f,.08f,.08f),true);
    var line=Lit("Start line",Color.white,checker,.1f);line.SetTextureScale("_BaseMap",new Vector2(RoadWidth/3.2f,.5f));
    var banner=Lit("Gantry banner",Color.white,checker,.2f);banner.SetTextureScale("_BaseMap",new Vector2(5,.6f));
-   var steel=Lit("Gantry steel",new Color(.18f,.19f,.21f),null,.45f);var red=Lit("Gantry red",new Color(.78f,.12f,.08f),null,.3f);
+   var steel=Lit("Gantry steel",new Color(.18f,.19f,.21f),null,.25f);var red=Lit("Gantry red",new Color(.78f,.12f,.08f),null,.3f);
    var forward=track.Forward(0);var right=track.Right(0);var centre=OnGround(terrain,track.Point(0),0);var rotation=Quaternion.LookRotation(forward);
    Flat(holder,"Start line",centre,Vector3.up,forward,new Vector2(RoadWidth,1.6f),line);
    float span=RoadWidth*.5f+2.2f;
