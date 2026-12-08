@@ -182,7 +182,7 @@ namespace MayhemVR
                 else{travel=Vector3.Distance(visual.position,prop.position);visual.position=prop.position;visual.rotation=prop.rotation;}
                 if(prop.kind==(int)MayhemPropKind.Truck&&travel<3)foreach(Transform child in visual)if(child.name=="Wheel")child.Rotate(Vector3.up,travel*90,Space.Self);
                 var label=visual.GetComponentInChildren<TextMesh>(true);if(label!=null&&game!=null&&game.Player!=null){label.gameObject.SetActive(Vector3.Distance(game.Player.BodyPosition,prop.position)<7);label.transform.rotation=Quaternion.LookRotation(label.transform.position-game.Player.View.position);}
-                if(prop.kind==(int)MayhemPropKind.Flag){var cloth=visual.Find("Rippling flag");if(cloth!=null)cloth.localRotation=Quaternion.Euler(0,Mathf.Sin(Time.time*3)*8,0);}
+                if(prop.kind==(int)MayhemPropKind.Flag){var cloth=visual.Find("Rippling flag");if(cloth!=null)cloth.localRotation=Quaternion.Euler(0,Mathf.Sin(Time.time*3)*8,0);var beam=visual.Find(CarriedFlagBeam);if(beam!=null){bool carried=prop.carrier!=ulong.MaxValue||prop.alienCarrier>=0;if(beam.gameObject.activeSelf!=carried)beam.gameObject.SetActive(carried);if(carried){beam.rotation=Quaternion.identity;beam.localPosition=Quaternion.Inverse(visual.rotation)*Vector3.up*BeamHeight*.5f;}}}
                 AnimateThemeProp(visual,prop);
                 bool near=(MayhemPropKind)prop.kind!=MayhemPropKind.Weapon||(game!=null&&game.Player!=null&&Vector3.Distance(game.Player.BodyPosition,prop.position)<24);
                 visual.gameObject.SetActive(prop.active&&near);
@@ -217,6 +217,7 @@ namespace MayhemVR
                 if(visual.gameObject.activeSelf)AnimateThemeProp(visual,target.Prop);
             }
         }
+        const string CarriedFlagBeam="Carried flag beam";const float BeamHeight=80;
         Material Mat(string key,Color color)
         {
             if(materials.TryGetValue(key,out var result))return result;
@@ -250,6 +251,8 @@ namespace MayhemVR
                 var mesh=new Mesh{name="Flag cloth"};var vertices=new Vector3[18];var triangles=new int[48];for(int i=0;i<9;i++){vertices[i*2]=new Vector3(i*.15f-.6f,.34f,Mathf.Sin(i*.8f)*.10f);vertices[i*2+1]=vertices[i*2]+Vector3.down*.68f;if(i<8){int t=i*6;triangles[t]=i*2;triangles[t+1]=i*2+2;triangles[t+2]=i*2+1;triangles[t+3]=i*2+1;triangles[t+4]=i*2+2;triangles[t+5]=i*2+3;}}
                 mesh.vertices=vertices;mesh.triangles=triangles;mesh.RecalculateNormals();meshes.Add(mesh);cloth.AddComponent<MeshFilter>().sharedMesh=mesh;cloth.AddComponent<MeshRenderer>().sharedMaterial=Mat("flag"+prop.team,team);
                 var flagMaterial=cloth.GetComponent<MeshRenderer>().sharedMaterial;if(flagMaterial.HasProperty("_Cull"))flagMaterial.SetFloat("_Cull",0);
+                // Team-coloured beam straight up from a carried flag, so everyone can see where it is going.
+                Shape(root,CarriedFlagBeam,PrimitiveType.Cylinder,new Vector3(0,BeamHeight*.5f,0),new Vector3(.18f,BeamHeight*.5f,.18f),team).SetActive(false);
 
             }
             else if(kind==MayhemPropKind.Generator)
