@@ -5,7 +5,7 @@ namespace MayhemVR {
   readonly List<GameObject> tabPages=new List<GameObject>();readonly Dictionary<Collider,Color> controlColours=new Dictionary<Collider,Color>();
   readonly List<Text> mapCards=new List<Text>();readonly List<Text> partyCards=new List<Text>();
   Text[] navLabels;Text mapPageLabel,footer,partyHeading,codeEntry,volumeEffects,volumeVoice,volumeMusic;
-  GameObject offlinePanel,onlinePanel,keyPage;Text onlineStart,soloButtonText,voiceStatusLabel,nameButton,partyNameButton;int activeMenuTab,mapPage,detailTab,detailPage;float nextTabRefresh;bool editingHostCode,editingName;string enteredName="";
+  GameObject offlinePanel,onlinePanel,keyPage;Text onlineStart,soloButtonText,voiceStatusLabel,nameButton,partyNameButton;int activeMenuTab,mapPage,detailTab;float nextTabRefresh;bool editingHostCode,editingName;string enteredName="";
   const int SetupTab=0,PlayTab=1,JoinTab=2,SoundTab=3,ArsenalTab=4;
   readonly List<GameObject> selectedRows=new List<GameObject>();readonly List<Text> selectedNames=new List<Text>(),courseThemeLabels=new List<Text>(),courseModeLabels=new List<Text>(),removeCourseLabels=new List<Text>();
   readonly int[] rowCourses=new int[10];Text setupDifficulty,emptyRotation,emptyAvailable,availableHeading;int selectedPage;GameObject selectedPrevious,selectedNext,availablePrevious,availableNext;
@@ -52,7 +52,7 @@ namespace MayhemVR {
    readyButtonText=Control("CHANGE GAME",-400,-263,350,76,()=>{if(IsHost&&game.AtMainMenu){arcadeDetail=PickedGame!=null;SelectMenuTab(SetupTab);}},30);onlineStart=Control("START MATCH",0,-263,390,76,()=>{if(game.AtMainMenu)StartRoom();else CloseForMatch();},32);Control("LEAVE",420,-263,310,76,()=>Leave(true));
    pageParent=tabPages[JoinTab].transform;joinHeading=Caption("Online heading","",0,196,1160,50,30);
    Caption("Open lobbies heading","OPEN LOBBIES",-300,140,560,40,24);
-   for(int i=0;i<3;i++){int row=i;roomRows.Add(Control("",-300,70-i*100,560,88,()=>{SelectOpenRoom(roomPage*3+row);detailPage=0;},26));}
+   for(int i=0;i<3;i++){int row=i;roomRows.Add(Control("",-300,70-i*100,560,88,()=>{SelectOpenRoom(roomPage*3+row);},26));}
    Control("<",-490,-236,100,56,()=>roomPage=Mathf.Max(0,roomPage-1),30);Control(">",-110,-236,100,56,()=>roomPage=Mathf.Min(Mathf.Max(0,(foundRooms.Count-1)/3),roomPage+1),30);
    detailsText=Caption("Selected lobby","",-300,-236,260,56,20);
    joinHost=Control("HOST A NEW LOBBY",330,120,520,96,OpenArcadeLobby,32);

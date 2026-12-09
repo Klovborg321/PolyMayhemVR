@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 4462062589165581732}
   - component: {fileID: 2260878870423691610}
   - component: {fileID: 4722801314247521349}
+  - component: {fileID: 7948247160681139544}
   m_Layer: 0
   m_Name: fir tree medium
   m_TagString: Untagged
@@ -90,3 +91,23 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!205 &7948247160681139544
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1807562578774532581}
+  serializedVersion: 3
+  m_LocalReferencePoint: {x: -0.008453965, y: 2.922233, z: 0.10394299}
+  m_Size: 5.844466
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.005
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 4722801314247521349}
+  m_Enabled: 1
+  m_GlobalIlluminationLOD: 0

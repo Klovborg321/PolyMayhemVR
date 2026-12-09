@@ -106,7 +106,7 @@ namespace MayhemVR.Editor
   static void Shot(Vector3 from,Vector3 at,string file)
   {
    var cam=new GameObject("shot").AddComponent<Camera>();cam.transform.position=from;cam.transform.LookAt(at);cam.fieldOfView=50;cam.farClipPlane=3000;cam.clearFlags=CameraClearFlags.Skybox;
-   var lightGo=new GameObject("sun");if(Object.FindObjectsByType<Light>(FindObjectsSortMode.None).All(x=>x.type!=LightType.Directional)){var l=lightGo.AddComponent<Light>();l.type=LightType.Directional;l.intensity=1.2f;}lightGo.transform.rotation=Quaternion.Euler(50,30,0);
+   var lightGo=new GameObject("sun");if(Object.FindObjectsByType<Light>().All(x=>x.type!=LightType.Directional)){var l=lightGo.AddComponent<Light>();l.type=LightType.Directional;l.intensity=1.2f;}lightGo.transform.rotation=Quaternion.Euler(50,30,0);
    var rt=new RenderTexture(1280,720,24);cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;var tex=new Texture2D(1280,720,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();RenderTexture.active=null;
    System.IO.File.WriteAllBytes(file,tex.EncodeToPNG());Object.DestroyImmediate(tex);cam.targetTexture=null;Object.DestroyImmediate(rt);Object.DestroyImmediate(cam.gameObject);Object.DestroyImmediate(lightGo);
   }

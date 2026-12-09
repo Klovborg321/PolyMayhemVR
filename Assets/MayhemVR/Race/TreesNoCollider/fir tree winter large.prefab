@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 4845008931334645665}
   - component: {fileID: 6549376420214999980}
   - component: {fileID: 6290160122284945642}
+  - component: {fileID: 8980499229820859296}
   m_Layer: 0
   m_Name: fir tree winter large
   m_TagString: Untagged
@@ -90,3 +91,23 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!205 &8980499229820859296
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3779222950914340393}
+  serializedVersion: 3
+  m_LocalReferencePoint: {x: 0, y: 3.9926653, z: 0}
+  m_Size: 7.9853306
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.005
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 6290160122284945642}
+  m_Enabled: 1
+  m_GlobalIlluminationLOD: 0

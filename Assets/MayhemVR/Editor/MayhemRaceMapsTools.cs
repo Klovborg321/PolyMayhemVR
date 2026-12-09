@@ -51,6 +51,7 @@ namespace MayhemVR.Editor
     case "cockpit":return Cockpit(int.Parse(parts[1]),float.Parse(parts[2],System.Globalization.CultureInfo.InvariantCulture),float.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture));
     case "necroscan":return NecroScan();
     case "chunks":return Chunks();
+    case "buildfixes":return BuildFixes();
     case "fixcolliders":return FixColliders(parts.Length>1?parts[1]:"11,12,13,14,15,16,17");
     case "carmats":{var sb=new StringBuilder();var lit=Shader.Find("Universal Render Pipeline/Lit");foreach(var g in AssetDatabase.FindAssets("t:Material",new[]{"Assets/Race Car Package"})){var path=AssetDatabase.GUIDToAssetPath(g);var m=AssetDatabase.LoadAssetAtPath<Material>(path);if(m.shader==lit){sb.AppendLine(path+" already URP");continue;}var col=m.HasProperty("_Color")?m.GetColor("_Color"):Color.white;var tex=m.HasProperty("_MainTex")?m.GetTexture("_MainTex"):null;var em=m.HasProperty("_EmissionColor")?m.GetColor("_EmissionColor"):Color.black;bool emits=m.IsKeywordEnabled("_EMISSION");float gloss=m.HasProperty("_Glossiness")?m.GetFloat("_Glossiness"):0;
       m.shader=lit;m.SetColor("_BaseColor",col);if(tex!=null)m.SetTexture("_BaseMap",tex);m.SetFloat("_Smoothness",Mathf.Max(.25f,gloss));m.SetFloat("_Metallic",0);if(emits){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",em*.35f);m.globalIlluminationFlags=MaterialGlobalIlluminationFlags.RealtimeEmissive;}m.enableInstancing=true;EditorUtility.SetDirty(m);sb.AppendLine(path+" -> URP Lit "+col);}AssetDatabase.SaveAssets();return sb.ToString();}
@@ -133,6 +134,36 @@ namespace MayhemVR.Editor
     }
     finally{if(!wasOpen)UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);}
    }
+   return sb.ToString();
+  }
+  /// <summary>
+  /// Build warnings: terrain tree prototypes without an LOD group want the old Nature/Soft Occlusion shader (which URP
+  /// does not have). A one-level LOD group makes Unity treat them as mesh trees, and culls them when tiny. Also turns
+  /// on Android symbol tables so crash reports have readable stack traces.
+  /// </summary>
+  static string BuildFixes()
+  {
+   var sb=new StringBuilder();var done=new System.Collections.Generic.Dictionary<GameObject,GameObject>();
+   GameObject WithLod(GameObject pf)
+   {
+    if(pf==null||pf.GetComponentInChildren<LODGroup>(true)!=null)return pf;if(done.TryGetValue(pf,out var got))return got;
+    var path=AssetDatabase.GetAssetPath(pf);bool ours=path.StartsWith("Assets/MayhemVR/");GameObject result;
+    if(ours){var root=PrefabUtility.LoadPrefabContents(path);AddLod(root);PrefabUtility.SaveAsPrefabAsset(root,path);PrefabUtility.UnloadPrefabContents(root);result=AssetDatabase.LoadAssetAtPath<GameObject>(path);}
+    else{System.IO.Directory.CreateDirectory("Assets/MayhemVR/Race/TreesLod");var copyPath="Assets/MayhemVR/Race/TreesLod/"+pf.name+".prefab";result=AssetDatabase.LoadAssetAtPath<GameObject>(copyPath);
+     if(result==null){var tmp=(GameObject)PrefabUtility.InstantiatePrefab(pf);PrefabUtility.UnpackPrefabInstance(tmp,PrefabUnpackMode.Completely,InteractionMode.AutomatedAction);AddLod(tmp);result=PrefabUtility.SaveAsPrefabAsset(tmp,copyPath);UnityEngine.Object.DestroyImmediate(tmp);}}
+    done[pf]=result;sb.Append("[lod "+pf.name+"] ");return result;
+   }
+   void AddLod(GameObject root){var g=root.AddComponent<LODGroup>();g.SetLODs(new[]{new LOD(.005f,root.GetComponentsInChildren<Renderer>(true))});g.RecalculateBounds();}
+   foreach(var guid in AssetDatabase.FindAssets("t:TerrainData"))
+   {
+    var data=AssetDatabase.LoadAssetAtPath<TerrainData>(AssetDatabase.GUIDToAssetPath(guid));if(data==null||data.treePrototypes.Length==0)continue;
+    var protos=data.treePrototypes;bool changed=false;for(int k=0;k<protos.Length;k++){var np=WithLod(protos[k].prefab);if(np!=protos[k].prefab){protos[k].prefab=np;changed=true;}}
+    if(changed){data.treePrototypes=protos;data.RefreshPrototypes();EditorUtility.SetDirty(data);sb.Append(data.name+" updated; ");}
+   }
+   AssetDatabase.SaveAssets();
+#if UNITY_ANDROID
+   try{UnityEditor.Android.UserBuildSettings.DebugSymbols.level=Unity.Android.Types.DebugSymbolLevel.SymbolTable;sb.Append("android symbols: symbol table; ");}catch(System.Exception e){sb.Append("symbols: "+e.Message);}
+#endif
    return sb.ToString();
   }
   static string Chunks()

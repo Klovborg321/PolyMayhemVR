@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 4198468868403175307}
   - component: {fileID: 6502062169717454138}
   - component: {fileID: 2903744029907755018}
+  - component: {fileID: 8711398786056620242}
   m_Layer: 0
   m_Name: palm tree tilted
   m_TagString: Untagged
@@ -90,3 +91,23 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!205 &8711398786056620242
+LODGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6277462608292986563}
+  serializedVersion: 3
+  m_LocalReferencePoint: {x: 0, y: 3.3627007, z: 0.0000009536743}
+  m_Size: 6.7254014
+  m_FadeMode: 0
+  m_AnimateCrossFading: 0
+  m_LastLODIsBillboard: 0
+  m_LODs:
+  - screenRelativeHeight: 0.005
+    fadeTransitionWidth: 0
+    renderers:
+    - renderer: {fileID: 2903744029907755018}
+  m_Enabled: 1
+  m_GlobalIlluminationLOD: 0
