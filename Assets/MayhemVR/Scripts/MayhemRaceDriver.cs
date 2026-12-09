@@ -26,7 +26,7 @@ namespace MayhemVR
         
         Vector3 headCalibration;float yawCalibration;AudioSource engineSource,sfxSource;float rpm,gasInput,lastBeep=-1,crashAt;Vector3 lastVelocity;bool parked=true,calibrate=true,firePressed,resetPressed,greenShown;
         Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
-        sealed class Remote{public AudioSource engine;public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
+        sealed class Remote{public AudioSource engine;public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin,changedAt;public Vector3 velocity;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
         readonly Dictionary<ulong,Remote> remotes=new Dictionary<ulong,Remote>();readonly List<ulong> stale=new List<ulong>();
         readonly List<Transform> pads=new List<Transform>();Material padMaterial;bool ownPadMaterial;
         sealed class Effect{public Transform t;public MayhemRaceShot shot;public float start;public LineRenderer trail;}
@@ -113,6 +113,9 @@ namespace MayhemVR
             // inside, so the driver gets a bonnet, wings and a dash of their own in the car's colour ahead of the wheel.
             if(parent==car)
             {
+                // From the seat you'd look at the inside of the pack model (wheels, underside, rear wing): hide it and keep
+                // only its shadow, so the cockpit is just the bonnet, wings, doors and dash below.
+                if(model!=null)foreach(var r in model.GetComponentsInChildren<Renderer>())r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
                 var dark=new Color(.08f,.08f,.1f);
                 var bonnet=Shape(holder,"Driver bonnet",PrimitiveType.Cube,new Vector3(0,.1f,1.45f),new Vector3(1.4f,.05f,1.15f),colour);bonnet.transform.localRotation=Quaternion.Euler(4,0,0);
                 Shape(holder,"Bonnet stripe",PrimitiveType.Cube,new Vector3(0,.13f,1.45f),new Vector3(.24f,.01f,1.1f),Color.Lerp(colour,Color.white,.6f)).transform.localRotation=Quaternion.Euler(4,0,0);
@@ -295,12 +298,15 @@ namespace MayhemVR
             if(!remotes.TryGetValue(pose.id,out var r))
             {
                 r=new Remote();var go=new GameObject("Race car "+pose.id);go.layer=2;r.root=go.transform;r.root.SetPositionAndRotation(pose.car,pose.carQ);
-                r.body=go.AddComponent<Rigidbody>();r.body.isKinematic=true;r.body.interpolation=RigidbodyInterpolation.Interpolate;
+                r.body=go.AddComponent<Rigidbody>();r.body.isKinematic=true;r.body.interpolation=RigidbodyInterpolation.None;r.target=pose.car;r.targetQ=pose.carQ;r.changedAt=Time.unscaledTime;
                 var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);remotes[pose.id]=r;NameTag(r,pose.id);
                 r.engine=go.AddComponent<AudioSource>();r.engine.clip=EngineClip;r.engine.loop=true;r.engine.spatialBlend=1;r.engine.dopplerLevel=0;r.engine.rolloffMode=AudioRolloffMode.Logarithmic;r.engine.minDistance=4;r.engine.maxDistance=70;r.engine.spatialize=true;r.engine.time=Random.value*.9f;r.engine.Play();
             }
             if(r.model!=pose.carModel){var old=r.root.Find("Car model");if(old!=null)Destroy(old.gameObject);r.model=pose.carModel;BuildModel(r.root,pose.carModel,CarColour(pose.id),r.wheels,r.rest,r.front);}
-            r.target=pose.car;r.targetQ=pose.carQ;r.speed=pose.carSpeed;r.steer=pose.carSteer;r.seen=Time.unscaledTime;
+            // Positions arrive in steps (network packets, host ticks). Track how fast they move between steps and glide.
+            var moved=pose.car-r.target;
+            if(moved.sqrMagnitude>1e-6f){float gap=Time.unscaledTime-r.changedAt;if(gap>.004f&&gap<.6f&&moved.magnitude<40)r.velocity=Vector3.Lerp(r.velocity,moved/gap,.5f);else r.velocity=Vector3.zero;r.target=pose.car;r.changedAt=Time.unscaledTime;}
+            r.targetQ=pose.carQ;r.speed=pose.carSpeed;r.steer=pose.carSteer;r.seen=Time.unscaledTime;
         }
         /// <summary>The player's lobby name floating above their car.</summary>
         void NameTag(Remote r,ulong id)
@@ -330,9 +336,9 @@ namespace MayhemVR
             {
                 var r=pair.Value;if(r.root==null||Time.unscaledTime-r.seen>3){stale.Add(pair.Key);continue;}
                 if(r.engine!=null){r.engine.pitch=(recordedEngine?.75f:.6f)+Mathf.Clamp01(Mathf.Abs(r.speed)/MaxSpeed)*(recordedEngine?1.15f:1.4f);r.engine.volume=.55f*game.EffectsVolume;}
-                float lead=Mathf.Min(.12f,Time.unscaledTime-r.seen);var predicted=r.target+r.targetQ*Vector3.forward*r.speed*lead;
-                float blend=1-Mathf.Exp(-12*Time.deltaTime);var p=Vector3.Distance(r.root.position,predicted)>15?predicted:Vector3.Lerp(r.root.position,predicted,blend);
-                r.body.MovePosition(p);r.body.MoveRotation(Quaternion.Slerp(r.root.rotation,r.targetQ,blend));
+                float lead=Mathf.Min(.25f,Time.unscaledTime-r.changedAt);var predicted=r.target+r.velocity*lead;
+                float blend=1-Mathf.Exp(-10*Time.deltaTime);var p=Vector3.Distance(r.root.position,predicted)>15?predicted:Vector3.Lerp(r.root.position,predicted,blend);
+                r.root.SetPositionAndRotation(p,Quaternion.Slerp(r.root.rotation,r.targetQ,1-Mathf.Exp(-8*Time.deltaTime)));
                 r.spin+=r.speed*Time.deltaTime/.36f*Mathf.Rad2Deg;Spin(r.root.Find("Car model"),r.wheels,r.rest,r.front,r.spin,r.steer);
             }
             // Name tags turn to face you and pick up a name that arrives late.
@@ -473,10 +479,10 @@ namespace MayhemVR
             float lost=99;if(wrongIndex>=0&&wrongIndex<track.Count)wrongIndex=track.Nearest(car.position,wrongIndex,12,12,out lost);
             if(lost>20)wrongIndex=track.Nearest(car.position,out _);
             var v=body.linearVelocity;v.y=0;var f=game.LocalFighter;
-            bool wrong=game.RaceGreen&&f!=null&&f.finishTime<0&&!f.raceOut&&v.magnitude>4&&Vector3.Dot(v.normalized,track.Forward(wrongIndex))<-.4f;
+            bool wrong=game.RaceGreen&&f!=null&&f.finishTime<0&&!f.raceOut&&v.magnitude>5&&Vector3.Dot(v.normalized,track.Forward(wrongIndex))<-.4f&&Vector3.Dot(car.forward,track.Forward(wrongIndex))<-.3f;
             if(!wrong){wrongSince=-1;return;}
             if(wrongSince<0)wrongSince=Time.time;
-            if(Time.time-wrongSince<.8f)return;
+            if(Time.time-wrongSince<1.2f)return;
             dashNotice.text="WRONG WAY!\nTurn around";dashNotice.color=new Color(1,.2f,.15f);noticeUntil=Time.time+.25f;
             if(Time.time>nextWrongPulse){nextWrongPulse=Time.time+1.2f;game.Player.PulseHand(-1,.35f,.15f);}
         }
