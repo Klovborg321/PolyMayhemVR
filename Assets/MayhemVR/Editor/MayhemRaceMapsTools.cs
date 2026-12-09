@@ -48,7 +48,7 @@ namespace MayhemVR.Editor
       var data=AssetDatabase.LoadAssetAtPath<TerrainData>("Assets/MayhemVR/Race/Maps/"+map.key+" terrain.asset");
       foreach(var t in scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Terrain>(true))){sb.Append("before "+(t.terrainData?t.terrainData.name:"null")+"; ");t.terrainData=data;var c=t.GetComponent<TerrainCollider>();if(c)c.terrainData=data;sb.Append("after "+(t.terrainData?t.terrainData.name+" h "+t.SampleHeight(Vector3.zero):"null")+"; ");}
       UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);return sb.ToString();}
-    case "cockpit":return Cockpit(int.Parse(parts[1]),float.Parse(parts[2],System.Globalization.CultureInfo.InvariantCulture),float.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture));
+    case "cockpit":CockpitBoth=parts.Length>4&&parts[4]=="both";CockpitSide=parts.Length>4&&parts[4]=="side";CockpitCabin=parts.Length>4&&parts[4]=="cabin";return Cockpit(int.Parse(parts[1]),float.Parse(parts[2],System.Globalization.CultureInfo.InvariantCulture),float.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture));
     case "necroscan":return NecroScan();
     case "chunks":return Chunks();
     case "buildfixes":return BuildFixes();
@@ -197,6 +197,7 @@ namespace MayhemVR.Editor
    return sb.ToString();
   }
   /// <summary>Driver's-eye picture of a pack car (same placement as the race driver) on a grey floor: Library/cockpit.png.</summary>
+  static bool CockpitBoth,CockpitSide,CockpitCabin;
   static string Cockpit(int index,float seatY,float seatZ)
   {
    var sb=new StringBuilder();var made=new System.Collections.Generic.List<GameObject>();
@@ -209,9 +210,28 @@ namespace MayhemVR.Editor
     bool any=false;var bounds=new Bounds();foreach(var r in model.GetComponentsInChildren<Renderer>()){var b=r.bounds;if(!any){bounds=b;any=true;}else bounds.Encapsulate(b);}
     float scale=Mathf.Clamp(4.9f/Mathf.Max(.5f,bounds.size.z),.2f,5f);if(Mathf.Abs(scale-1)<.25f)scale=1;model.transform.localScale*=scale;bounds=new Bounds(bounds.center*scale,bounds.size*scale);
     model.transform.localPosition=new Vector3(-bounds.center.x,-.42f-bounds.min.y,-bounds.center.z);
+    foreach(var mf in model.GetComponentsInChildren<MeshFilter>()){var mr=mf.GetComponent<MeshRenderer>();var mesh=mf.sharedMesh;var vs=mesh.vertices;var ns=mesh.normals;for(int sm=0;sm<mesh.subMeshCount;sm++){var ids=mesh.GetTriangles(sm);var b=new Bounds(car.InverseTransformPoint(mf.transform.TransformPoint(vs[ids[0]])),Vector3.zero);int up=0,down=0;for(int t=0;t<ids.Length;t+=3){var w0=mf.transform.TransformPoint(vs[ids[t]]);var w1=mf.transform.TransformPoint(vs[ids[t+1]]);var w2=mf.transform.TransformPoint(vs[ids[t+2]]);var c=(w0+w1+w2)/3;b.Encapsulate(car.InverseTransformPoint(w0));var n=Vector3.Cross(w1-w0,w2-w0);if(c.z>1.1f&&c.z<2.3f&&Mathf.Abs(c.x)<.4f&&c.y>.4f){if(n.y>0)up++;else down++;}}sb.Append("SUB "+mf.name+"#"+sm+" "+(sm<mr.sharedMaterials.Length?mr.sharedMaterials[sm].name:"?")+" tris "+ids.Length/3+" bounds "+b.min.ToString("F2")+"-"+b.max.ToString("F2")+" bonnetTris up/down "+up+"/"+down+"; ");}}
+    {var from=new Vector3(0,seatY,seatZ);foreach(var target in new[]{new Vector3(0,.8f,1.6f),new Vector3(.3f,.75f,2f),new Vector3(0,.7f,2.2f)}){var dir=(target-from).normalized;sb.Append("RAY to "+target.ToString("F1")+": ");
+     foreach(var mf in model.GetComponentsInChildren<MeshFilter>()){if(mf.name.ToLowerInvariant().StartsWith("wheel"))continue;var mesh=mf.sharedMesh;var vs=mesh.vertices;var ids=mesh.triangles;
+      for(int t=0;t<ids.Length;t+=3){var a0=mf.transform.TransformPoint(vs[ids[t]]);var a1=mf.transform.TransformPoint(vs[ids[t+1]]);var a2=mf.transform.TransformPoint(vs[ids[t+2]]);var e1=a1-a0;var e2=a2-a0;var pv=Vector3.Cross(dir,e2);float det=Vector3.Dot(e1,pv);if(Mathf.Abs(det)<1e-9f)continue;float inv=1/det;var tv=from-a0;float u=Vector3.Dot(tv,pv)*inv;if(u<0||u>1)continue;var qv=Vector3.Cross(tv,e1);float v=Vector3.Dot(dir,qv)*inv;if(v<0||u+v>1)continue;float d=Vector3.Dot(e2,qv)*inv;if(d<=0)continue;var n=Vector3.Cross(e1,e2);var hit=from+dir*d;
+       sb.Append("d"+d.ToString("F2")+" y"+hit.y.ToString("F2")+" z"+hit.z.ToString("F2")+(Vector3.Dot(n,dir)<0?" FRONT":" back")+" | ");}}
+     sb.Append("; ");}}
+    if(CockpitBoth)foreach(var r in model.GetComponentsInChildren<Renderer>()){var ms=r.sharedMaterials;for(int m=0;m<ms.Length;m++){ms[m]=new Material(ms[m]);ms[m].SetFloat("_Cull",0);sb.Append("[cull "+ms[m].name+" "+ms[m].shader.name+"] ");}r.sharedMaterials=ms;}
     sb.Append("size "+bounds.size+" scale "+scale+"; ");
+    {var top=new float[14];var low=new float[14];var wide=new float[14];for(int i=0;i<14;i++){top[i]=-9;low[i]=9;}
+     foreach(var mf in model.GetComponentsInChildren<MeshFilter>()){if(mf.name.ToLowerInvariant().StartsWith("wheel"))continue;foreach(var v in mf.sharedMesh.vertices){var w=car.InverseTransformPoint(mf.transform.TransformPoint(v));int k=Mathf.Clamp((int)((w.z+2.8f)/.4f),0,13);if(Mathf.Abs(w.x)<.3f){top[k]=Mathf.Max(top[k],w.y);low[k]=Mathf.Min(low[k],w.y);}wide[k]=Mathf.Max(wide[k],Mathf.Abs(w.x));}}
+     sb.Append("PROFILE z:top/low(centre)/halfwidth ");for(int i=0;i<14;i++)sb.Append((i*.4f-2.8f).ToString("F1")+":"+top[i].ToString("F2")+"/"+low[i].ToString("F2")+"/"+wide[i].ToString("F2")+" ");sb.Append("; ");}
     foreach(var r in model.GetComponentsInChildren<Renderer>())sb.Append(r.name+" "+r.bounds.min.ToString("F2")+"-"+r.bounds.max.ToString("F2")+"; ");
     var cam=new GameObject("cam").AddComponent<Camera>();made.Add(cam.gameObject);var sun=new GameObject("sun").AddComponent<Light>();made.Add(sun.gameObject);sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(50,30,0);cam.fieldOfView=90;cam.nearClipPlane=.05f;cam.transform.SetPositionAndRotation(new Vector3(0,seatY,seatZ),Quaternion.Euler(seatZ<-3?Mathf.Atan2(seatY,-seatZ)*Mathf.Rad2Deg:10,0,0));
+    if(CockpitSide){cam.orthographic=true;cam.orthographicSize=1.6f;cam.transform.SetPositionAndRotation(new Vector3(-6,.5f,0),Quaternion.Euler(0,90,0));
+     foreach(var y in new[]{.62f,.98f,1.15f}){var m=GameObject.CreatePrimitive(PrimitiveType.Sphere);made.Add(m);m.transform.position=new Vector3(-1.5f,y,-.4f);m.transform.localScale=Vector3.one*.08f;}
+     for(int g=-3;g<=3;g++){var m=GameObject.CreatePrimitive(PrimitiveType.Cube);made.Add(m);m.transform.position=new Vector3(-1.5f,-.42f,g);m.transform.localScale=new Vector3(.02f,.1f,.02f);}}
+    if(CockpitCabin){void Box(Vector3 p,Vector3 sz,float rx,float g){var b=GameObject.CreatePrimitive(PrimitiveType.Cube);b.transform.SetParent(holder,false);b.transform.localPosition=p;b.transform.localScale=sz;b.transform.localRotation=Quaternion.Euler(rx,0,0);var m=new Material(Shader.Find("Universal Render Pipeline/Lit"));m.color=new Color(g,g,g+.02f);b.GetComponent<Renderer>().sharedMaterial=m;}
+     Box(new Vector3(0,.79f,.72f),new Vector3(1.95f,.18f,.9f),0,.08f);Box(new Vector3(0,.89f,.55f),new Vector3(1.7f,.03f,.5f),0,.17f);Box(new Vector3(0,1.19f,-.45f),new Vector3(1.8f,.03f,.9f),0,.17f);
+     Box(new Vector3(0,.02f,-.25f),new Vector3(1.95f,.04f,2.5f),0,.08f);Box(new Vector3(0,.36f,1.12f),new Vector3(1.95f,.72f,.06f),0,.08f);
+     foreach(int side in new[]{-1,1}){Box(new Vector3(side*.97f,.46f,-.2f),new Vector3(.06f,.56f,2.2f),0,.17f);Box(new Vector3(side*.93f,.73f,-.2f),new Vector3(.12f,.04f,2.2f),0,.08f);Box(new Vector3(side*.86f,1.04f,.45f),new Vector3(.05f,.05f,.98f),20,.08f);}}
+    // Lift the test rig well above whatever scene is open, so its road and terrain don't cover the car.
+    var lift=Vector3.up*400;car.position+=lift;floor.transform.position+=lift;cam.transform.position+=lift;
     var rt=new RenderTexture(1280,720,24);cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;var tex=new Texture2D(1280,720,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();RenderTexture.active=null;
     System.IO.File.WriteAllBytes("Library/cockpit.png",tex.EncodeToPNG());cam.targetTexture=null;rt.Release();
    }
