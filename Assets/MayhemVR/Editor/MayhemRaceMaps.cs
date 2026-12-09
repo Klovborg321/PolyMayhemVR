@@ -84,6 +84,9 @@ namespace MayhemVR.Editor
   public static string CaptureMapPictures(string which)
   {
    var lines=new List<string>();var paths=new List<string>{ScenePath};paths.AddRange(RaceMaps.Where(m=>which=="all"||which==m.key).Select(m=>m.Path));
+   // "every": a picture for every map in the build (the map board of every game shows them), not just the race maps.
+   if(which=="every")paths=EditorBuildSettings.scenes.Where(e=>e.enabled&&!e.path.Contains("lobby")).Select(e=>e.path).ToList();
+   if(which.StartsWith("only:"))paths=which.Substring(5).Split(',').Select(k=>"Assets/Scenes/Stage_"+k+".unity").ToList();
    foreach(var path in paths){using var hide=new OnlyScene(path);var id="map_"+System.IO.Path.GetFileNameWithoutExtension(path);try{lines.Add(id+": "+MayhemArcadeTileCapture.Capture(new MayhemArcadeGame{id=id,pictureScene=path}));}catch(Exception e){lines.Add(id+": failed "+e.Message);}}
    AssetDatabase.Refresh();return string.Join("\n",lines);
   }

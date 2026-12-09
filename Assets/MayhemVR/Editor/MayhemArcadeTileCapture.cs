@@ -65,7 +65,7 @@ namespace MayhemVR.Editor
     Vector3 a=anchor!=null?anchor.position:Vector3.zero;
     Vector3 b=stage!=null&&stage.defenceCenter!=null?stage.defenceCenter.position:stage!=null&&stage.pvpSpawnB!=null?stage.pvpSpawnB.position:stage!=null&&stage.battleCenter!=null?stage.battleCenter.position:a+(anchor!=null?anchor.forward:Vector3.forward)*60;
     var dir=b-a;dir.y=0;if(dir.sqrMagnitude<1)dir=Vector3.forward;dir.Normalize();float span=Mathf.Clamp(Vector3.Distance(a,b),30,200);
-    target=Vector3.Lerp(a,b,.45f)+Vector3.up*2;position=a-dir*span*.12f+Vector3.up*(stage!=null&&!stage.groundedMovement?38:Mathf.Max(18,span*.16f));
+    target=Vector3.Lerp(a,b,.45f)+Vector3.up*2;bool flying=stage!=null&&!stage.groundedMovement;position=target-dir*Mathf.Max(55,span*.7f)+Vector3.up*(flying?60:Mathf.Max(30,span*.3f));
    }
    // Never inside a hill or a building.
    if(Physics.Raycast(position+Vector3.up*300,Vector3.down,out var hit,600,~0,QueryTriggerInteraction.Ignore)&&hit.point.y>position.y-4)position.y=hit.point.y+8;
