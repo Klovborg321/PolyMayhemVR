@@ -30,7 +30,7 @@ namespace MayhemVR
             {
                 ulong id=MayhemRaceBots.FirstId+(ulong)i;var f=AddPlayer(id);
                 // Mixed field: a couple of quick ones, a couple you can beat.
-                var bot=new Bot{skill=.8f+.035f*((i*3)%5)+(float)random.NextDouble()*.02f};
+                var bot=new Bot{skill=.93f+.03f*((i*3)%5)+(float)random.NextDouble()*.02f};
                 f.spawn=RaceSpawn(id);f.spawnYaw=RaceSpawnYaw();
                 int index=t.Nearest(f.spawn,out _);bot.along=index;bot.lane=bot.laneTarget=Vector3.Dot(f.spawn-t.Point(index),t.Right(index));
                 f.position=f.spawn+Vector3.up*.47f;bots[id]=bot;
@@ -49,13 +49,13 @@ namespace MayhemVR
                 int i=Mathf.FloorToInt(bot.along);
                 // Corner speed: look a few points ahead and slow down for the sharpest bend coming up.
                 float bend=0;for(int k=2;k<=14;k+=3)bend=Mathf.Max(bend,Vector3.Angle(t.Forward(i+k-2),t.Forward(i+k+2)));
-                float target=Mathf.Lerp(42,17,Mathf.InverseLerp(4,40,bend))*bot.skill;
+                float target=Mathf.Lerp(47,23,Mathf.InverseLerp(4,40,bend))*bot.skill;
                 // Rubber band, so the race stays close: bots far ahead ease off, bots far behind push harder.
-                if(human!=null){float gap=f.raceTotal-human.raceTotal;target*=gap>60?.88f:gap>25?.95f:gap<-60?1.12f:gap<-25?1.05f:1;}
+                if(human!=null){float gap=f.raceTotal-human.raceTotal;target*=gap>60?.9f:gap>25?.97f:gap<-60?1.18f:gap<-25?1.09f:1;}
                 if(Elapsed<bot.boostUntil)target=Mathf.Max(target,58*bot.skill);
                 if(Elapsed<bot.bumpedUntil)target*=.7f;
                 if(f.raceOut)target=0;
-                bot.speed=Mathf.MoveTowards(bot.speed,target,(bot.speed<target?11:22)*dt);
+                bot.speed=Mathf.MoveTowards(bot.speed,target,(bot.speed<target?14:22)*dt);
                 float segment=Mathf.Max(.5f,Vector3.Distance(t.Point(i),t.Point(i+1)));bot.along+=bot.speed*dt/segment;if(bot.along>=n)bot.along-=n;
                 // Racing line: drift to the inside of the bend coming up, back out on the straights, with a little wander.
                 float edge=t.roadWidth*.32f;

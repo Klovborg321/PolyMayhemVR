@@ -70,7 +70,7 @@ namespace MayhemVR
                 f.nextShield=float.MaxValue;f.name=game.PlayerName(f.id);
                 if(!f.Alive||f.raceOut)continue;
                 int index=t.Nearest(f.position,f.racePoint,25,60,out float distance);
-                if(distance>45){int far=t.Nearest(f.position,out float farDistance);if(farDistance<distance){f.racePoint=far;index=-1;}}
+                if(distance>45){int far=t.Nearest(f.position,out float farDistance);if(farDistance<distance){int jump=t.Delta(f.racePoint,far);if(jump>0&&jump<=40)f.raceTotal+=jump;f.racePoint=far;index=-1;}}
                 if(index>=0){f.raceTotal+=t.Delta(f.racePoint,index);f.racePoint=index;}
                 while(f.raceTotal>=(f.lap+1)*n)
                 {
@@ -181,8 +181,10 @@ namespace MayhemVR
         void CheckRaceEnd()
         {
             if(Complete||Failed||Fighters.Count==0)return;
-            int active=0,running=0;foreach(var f in Fighters.Values){if(!f.raceOut){active++;if(f.finishTime<0)running++;}}
+            int active=0,running=0,humans=0,humansRunning=0;float humansDone=0;foreach(var f in Fighters.Values){if(!f.raceOut){active++;if(f.finishTime<0)running++;}if(!MayhemRaceBots.IsBot(f.id)){humans++;if(!f.raceOut&&f.finishTime<0)humansRunning++;else humansDone=Mathf.Max(humansDone,f.finishTime);}}
             bool end=Mission==MayhemMission.FastestLap?Elapsed>=RaceTimeLimit:active==0||running==0||firstFinish>=0&&Elapsed>firstFinish+MayhemRace.FinishGrace;
+            // Every real player is over the line: end now (after a moment to see FINISHED) instead of waiting for the bots.
+            if(RaceLaps>0&&humans>0&&humansRunning==0&&Elapsed>humansDone+4)end=true;
             if((Mission==MayhemMission.BattleRace||Mission==MayhemMission.Elimination||Mission==MayhemMission.CheckpointRush)&&Fighters.Count>1&&active<=1)end=true;
             if(!end)return;RankRace();var text=new StringBuilder();int winner=(int)standings[0].id;
             if(TeamMode)

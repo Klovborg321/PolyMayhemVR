@@ -269,7 +269,7 @@ namespace MayhemVR
             }
             return true;
         }
-        void ReleaseFlags(MayhemFighter fighter){foreach(var flag in Props)if(flag.carrier==fighter.id){flag.carrier=ulong.MaxValue;flag.position=fighter.position;RecordFlag(flag,fighter,MayhemFlagAction.Dropped);}}
+        void ReleaseFlags(MayhemFighter fighter){foreach(var flag in Props)if(flag.kind==(int)MayhemPropKind.Flag&&flag.carrier==fighter.id){flag.carrier=ulong.MaxValue;flag.position=fighter.position;RecordFlag(flag,fighter,MayhemFlagAction.Dropped);}}
         void RecordFlag(MayhemPropFrame flag,MayhemFighter actor,MayhemFlagAction action)
         {
             flagEvents.Add(new MayhemFlagEvent{serial=++flagSerial,flagTeam=flag.team,actorTeam=actor.team,actor=actor.id,action=(int)action,time=Time.unscaledTime});
