@@ -21,7 +21,7 @@ namespace MayhemVR
         const int Mask=~(1<<2);const float RideHeight=.42f;
         // Driver's eye inside the race car models: above the bonnet (which tops out at .84 here) and under the roof (1.27),
         // just behind the windscreen. The track's own seat is for the plain box car.
-        static readonly Vector3 PackSeat=new Vector3(0,1.1f,-.4f);
+        static readonly Vector3 PackSeat=new Vector3(-.4f,1.08f,.45f);
         Vector3 Seat=>track.carPrefabs!=null&&track.carPrefabs.Length>0?PackSeat:track.seat;
         static readonly Vector3 BodySize=new Vector3(2.1f,.8f,4.7f);
         static readonly Vector2[] Corners={new Vector2(-.9f,-1.5f),new Vector2(.9f,-1.5f),new Vector2(-.9f,1.45f),new Vector2(.9f,1.45f)};
@@ -120,7 +120,13 @@ namespace MayhemVR
             // in view. The model is a hollow shell drawn from outside only, and its bonnet slopes away below the cowl, so
             // from the seat you'd look straight through to the wheels and bumper: a dashboard, door trims, roof lining and
             // windscreen pillars close it in like a real cabin.
-            if(parent==car&&model!=null)BuildCabin(holder,Paint(model,colour));
+            if(parent==car&&model!=null)
+            {
+                var paint=Paint(model,colour);
+                // From the seat you'd see the inside of the pack body: keep only its shadow, the cabin below is the car.
+                foreach(var r in model.GetComponentsInChildren<Renderer>())r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                BuildCabin(holder,paint);
+            }
             // Coloured light bar so you can tell the cars (and teams) apart at a glance.
             Shape(holder,"Player light bar",PrimitiveType.Cube,new Vector3(0,1.33f,-.65f),new Vector3(.9f,.1f,.18f),colour);
             Shape(holder,"Player antenna",PrimitiveType.Cylinder,new Vector3(.5f,1.25f,-1.6f),new Vector3(.03f,.55f,.03f),new Color(.1f,.1f,.1f));
@@ -146,9 +152,9 @@ namespace MayhemVR
         /// <summary>The bonnet surface (crowned, tapering to the nose) or one stripe on it (offset x, half width).</summary>
         static Mesh Bonnet(float stripeX,float stripeHalf,bool full)
         {
-            const float z0=.22f,z1=2.45f;int nx=full?16:3,nz=18;var v=new List<Vector3>();var t=new List<int>();
-            float Width(float f)=>Mathf.Lerp(.92f,.74f,f*f);
-            float Top(float x,float f){float w=Width(f);float u=Mathf.Clamp01(Mathf.Abs(x)/w);return .8f-.13f*Mathf.Pow(f,1.4f)+.045f*(1-u*u)-.04f*Mathf.Pow(u,6);}
+            const float z0=1.2f,z1=2.45f;int nx=full?16:3,nz=18;var v=new List<Vector3>();var t=new List<int>();
+            float Width(float f)=>Mathf.Lerp(.92f,.8f,f*f);
+            float Top(float x,float f){float w=Width(f);float u=Mathf.Clamp01(Mathf.Abs(x)/w);float nose=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.72f,1,f));return .8f-.12f*f-.2f*nose*nose+.045f*(1-u*u)-.04f*Mathf.Pow(u,6);}
             for(int k=0;k<=nz;k++){float f=k/(float)nz;float z=Mathf.Lerp(z0,z1,f);float w=Width(f);
                 for(int i=0;i<=nx;i++){float x=full?Mathf.Lerp(-w,w,i/(float)nx):stripeX*w/.92f+Mathf.Lerp(-stripeHalf,stripeHalf,i/(float)nx);v.Add(new Vector3(x,Top(x,f)+(full?0:.004f),z));}}
             for(int k=0;k<nz;k++)for(int i=0;i<nx;i++){int a=k*(nx+1)+i,b=a+nx+1;t.AddRange(new[]{a,b,a+1,a+1,b,b+1});}
@@ -157,7 +163,7 @@ namespace MayhemVR
                 // Wings down the sides and a face under the rear lip, so you can't see into the body.
                 foreach(int side in new[]{-1,1}){int start=v.Count;for(int k=0;k<=nz;k++){float f=k/(float)nz;float z=Mathf.Lerp(z0,z1,f);float x=side*Width(f);v.Add(new Vector3(x,Top(x,f),z));v.Add(new Vector3(x,.38f,z));}
                     for(int k=0;k<nz;k++){int a=start+k*2;if(side>0)t.AddRange(new[]{a,a+1,a+2,a+2,a+1,a+3});else t.AddRange(new[]{a,a+2,a+1,a+2,a+3,a+1});}}
-                int back=v.Count;for(int i=0;i<=nx;i++){var p=v[i];v.Add(p);v.Add(new Vector3(p.x,.45f,p.z));}
+                int back=v.Count;for(int i=0;i<=nx;i++){var p=v[nz*(nx+1)+i];v.Add(p);v.Add(new Vector3(p.x,.38f,p.z));}
                 for(int i=0;i<nx;i++){int a=back+i*2;t.AddRange(new[]{a,a+2,a+1,a+2,a+3,a+1});}
             }
             var m=new Mesh{name=full?"Bonnet":"Stripe"};m.SetVertices(v);m.SetTriangles(t,0);m.RecalculateNormals();m.RecalculateBounds();return DoubleSided(m);
@@ -197,6 +203,7 @@ namespace MayhemVR
         /// (live speed and revs) set into it, a centre console and door cards. Positions are in the car's frame and fit
         /// the pack cars.
         /// </summary>
+        const float z1Front=2.45f;
         void BuildCabin(Transform holder,Color paint)
         {
             var plastic=Lit(new Color(.09f,.09f,.1f),.28f);var soft=Lit(new Color(.16f,.16f,.17f),.15f);
@@ -206,9 +213,21 @@ namespace MayhemVR
             var stripe=Lit(Color.Lerp(paint,Color.white,.85f),.85f,.2f);
             MeshShape(holder,"Bonnet",Bonnet(0,0,true),Vector3.zero,Quaternion.identity,Lit(paint,.85f,.3f));
             foreach(int side in new[]{-1,1})MeshShape(holder,"Bonnet stripe",Bonnet(side*.2f,.075f,false),Vector3.zero,Quaternion.identity,stripe);
-            Box(holder,"Bonnet lip",new Vector3(0,.79f,.235f),new Vector3(1.6f,.03f,.05f),chrome);
-            // Two gauges set into the bonnet just ahead of the wheel, above its rim.
-            var pod=new GameObject("Gauges").transform;pod.SetParent(holder,false);pod.localPosition=new Vector3(0,.86f,.34f);pod.localRotation=Quaternion.Euler(55,0,0);pod.localScale=Vector3.one*1.1f;pod.gameObject.layer=2;
+            // Low flat dash across the car, ending where the short bonnet starts.
+            Box(holder,"Dash",new Vector3(0,.62f,1.02f),new Vector3(1.9f,.32f,.36f),plastic);
+            Box(holder,"Dash top",new Vector3(0,.785f,1.02f),new Vector3(1.86f,.012f,.34f),soft);
+            Box(holder,"Bonnet lip",new Vector3(0,.8f,1.205f),new Vector3(1.7f,.02f,.03f),chrome);
+            Box(holder,"Grille",new Vector3(0,.48f,z1Front+.002f),new Vector3(.9f,.14f,.02f),plastic);
+            foreach(int side in new[]{-1,1})
+            {
+                var lamp=Shape(holder,"Headlight",PrimitiveType.Cylinder,new Vector3(side*.6f,.52f,z1Front+.01f),new Vector3(.2f,.012f,.2f),Color.white);lamp.transform.localRotation=Quaternion.Euler(90,0,0);lamp.GetComponent<Renderer>().sharedMaterial=Lit(new Color(.9f,.9f,.8f),.9f,0,new Color(.8f,.8f,.6f));
+                // Side mirrors level with the wheel.
+                var arm=new Vector3(side*1f,.86f,.98f);Box(holder,"Mirror arm",arm-new Vector3(side*.05f,.04f,0),new Vector3(.1f,.03f,.04f),plastic);
+                Box(holder,"Side mirror",arm+new Vector3(side*.06f,.05f,0),new Vector3(.2f,.13f,.06f),painted);
+                Box(holder,"Side mirror glass",arm+new Vector3(side*.06f,.05f,-.032f),new Vector3(.17f,.1f,.005f),Lit(new Color(.55f,.7f,.85f),.95f,1));
+            }
+            // Gauges flat on the dash to the right of the wheel.
+            var pod=new GameObject("Gauges").transform;pod.SetParent(holder,false);pod.localPosition=new Vector3(.02f,.8f,.95f);pod.localRotation=Quaternion.Euler(62,-12,0);pod.localScale=Vector3.one*1.1f;pod.gameObject.layer=2;
             Box(pod,"Gauge panel",new Vector3(0,0,.006f),new Vector3(.38f,.15f,.01f),plastic);
             var face=Lit(new Color(.02f,.02f,.03f),.6f,0,new Color(.02f,.05f,.09f));var glow=Lit(new Color(.3f,.6f,1f),.5f,0,new Color(.35f,.75f,1.3f));var needleMat=Lit(new Color(1,.25f,.1f),.5f,0,new Color(1.6f,.35f,.1f));
             foreach(int side in new[]{-1,1})
@@ -222,16 +241,16 @@ namespace MayhemVR
                 if(side<0)speedNeedle=pivot;else revNeedle=pivot;
             }
             // Centre console and the floor.
-            MeshShape(holder,"Console",Loft(new[]{new Vector2(-.45f,.02f),new Vector2(-.45f,.42f),new Vector2(-.4f,.44f),new Vector2(.2f,.46f),new Vector2(.32f,.54f),new Vector2(.35f,.5f),new Vector2(.36f,.02f)},.13f,0,2),Vector3.zero,Quaternion.identity,soft);
-            Box(holder,"Gear lever",new Vector3(0,.55f,-.05f),new Vector3(.025f,.14f,.025f),chrome);Box(holder,"Gear knob",new Vector3(0,.63f,-.05f),new Vector3(.05f,.05f,.05f),plastic);
-            Box(holder,"Cabin floor",new Vector3(0,.02f,-.25f),new Vector3(1.95f,.04f,2.5f),carpet);Box(holder,"Footwell",new Vector3(0,.33f,1.14f),new Vector3(1.95f,.62f,.05f),carpet);
+            MeshShape(holder,"Console",Loft(new[]{new Vector2(.05f,.02f),new Vector2(.05f,.42f),new Vector2(.1f,.44f),new Vector2(.7f,.46f),new Vector2(.84f,.5f),new Vector2(.86f,.46f),new Vector2(.86f,.02f)},.13f,0,2),Vector3.zero,Quaternion.identity,soft);
+            Box(holder,"Gear lever",new Vector3(0,.55f,.45f),new Vector3(.025f,.14f,.025f),chrome);Box(holder,"Gear knob",new Vector3(0,.63f,.45f),new Vector3(.05f,.05f,.05f),plastic);
+            Box(holder,"Cabin floor",new Vector3(0,.02f,.1f),new Vector3(1.95f,.04f,2.3f),carpet);Box(holder,"Footwell",new Vector3(0,.25f,1.2f),new Vector3(1.95f,.5f,.05f),carpet);
             // Door cards: padded trim, armrest, painted top rail with a chrome handle.
             foreach(int side in new[]{-1,1})
             {
-                Box(holder,"Door card",new Vector3(side*.975f,.38f,-.15f),new Vector3(.05f,.72f,2.3f),soft);
-                Box(holder,"Door rail",new Vector3(side*.95f,.755f,-.2f),new Vector3(.09f,.035f,2.1f),painted);
-                Box(holder,"Armrest",new Vector3(side*.92f,.55f,-.35f),new Vector3(.08f,.05f,.5f),plastic);
-                Box(holder,"Door handle",new Vector3(side*.93f,.63f,.12f),new Vector3(.02f,.025f,.12f),chrome);
+                Box(holder,"Door card",new Vector3(side*.975f,.38f,.05f),new Vector3(.05f,.72f,2.1f),soft);
+                Box(holder,"Door rail",new Vector3(side*.95f,.755f,.0f),new Vector3(.09f,.035f,2f),painted);
+                Box(holder,"Armrest",new Vector3(side*.92f,.55f,.15f),new Vector3(.08f,.05f,.5f),plastic);
+                Box(holder,"Door handle",new Vector3(side*.93f,.63f,.6f),new Vector3(.02f,.025f,.12f),chrome);
             }
         }
         static readonly Dictionary<Material,Color> paints=new Dictionary<Material,Color>();
@@ -273,7 +292,7 @@ namespace MayhemVR
         void BuildWheel()
         {
             rim.Clear();rimState=-1;
-            wheelFrame=new GameObject("Steering wheel").transform;wheelFrame.SetParent(car,false);wheelFrame.localPosition=Seat+new Vector3(0,-.36f,.5f);wheelFrame.localRotation=Quaternion.Euler(22,0,0);
+            wheelFrame=new GameObject("Steering wheel").transform;wheelFrame.SetParent(car,false);wheelFrame.localPosition=Seat+new Vector3(0,-.33f,.33f);wheelFrame.localRotation=Quaternion.Euler(22,0,0);
             wheelSpin=new GameObject("Turning part").transform;wheelSpin.SetParent(wheelFrame,false);
             // Leather rim (one smooth ring), three brushed spokes and a centre boss in the car's colour.
             var rimGo=MeshShape(wheelSpin,"Rim",Torus(RimRadius,.019f,40,10),Vector3.zero,Quaternion.identity,RimMat(0));rim.Add(rimGo.GetComponent<Renderer>());

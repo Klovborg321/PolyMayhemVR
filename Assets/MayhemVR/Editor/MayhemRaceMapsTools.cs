@@ -222,7 +222,7 @@ namespace MayhemVR.Editor
      foreach(var mf in model.GetComponentsInChildren<MeshFilter>()){if(mf.name.ToLowerInvariant().StartsWith("wheel"))continue;foreach(var v in mf.sharedMesh.vertices){var w=car.InverseTransformPoint(mf.transform.TransformPoint(v));int k=Mathf.Clamp((int)((w.z+2.8f)/.4f),0,13);if(Mathf.Abs(w.x)<.3f){top[k]=Mathf.Max(top[k],w.y);low[k]=Mathf.Min(low[k],w.y);}wide[k]=Mathf.Max(wide[k],Mathf.Abs(w.x));}}
      sb.Append("PROFILE z:top/low(centre)/halfwidth ");for(int i=0;i<14;i++)sb.Append((i*.4f-2.8f).ToString("F1")+":"+top[i].ToString("F2")+"/"+low[i].ToString("F2")+"/"+wide[i].ToString("F2")+" ");sb.Append("; ");}
     foreach(var r in model.GetComponentsInChildren<Renderer>())sb.Append(r.name+" "+r.bounds.min.ToString("F2")+"-"+r.bounds.max.ToString("F2")+"; ");
-    var cam=new GameObject("cam").AddComponent<Camera>();made.Add(cam.gameObject);var sun=new GameObject("sun").AddComponent<Light>();made.Add(sun.gameObject);sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(50,30,0);cam.fieldOfView=90;cam.nearClipPlane=.05f;cam.transform.SetPositionAndRotation(new Vector3(0,seatY,seatZ),Quaternion.Euler(seatZ<-3?Mathf.Atan2(seatY,-seatZ)*Mathf.Rad2Deg:10,0,0));
+    var cam=new GameObject("cam").AddComponent<Camera>();made.Add(cam.gameObject);var sun=new GameObject("sun").AddComponent<Light>();made.Add(sun.gameObject);sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(50,30,0);cam.fieldOfView=90;cam.nearClipPlane=.05f;cam.transform.SetPositionAndRotation(new Vector3(CockpitReal?-.4f:0,seatY,seatZ),Quaternion.Euler(seatZ<-3?Mathf.Atan2(seatY,-seatZ)*Mathf.Rad2Deg:10,0,0));
     if(CockpitSide){cam.orthographic=true;cam.orthographicSize=1.6f;cam.transform.SetPositionAndRotation(new Vector3(-6,.5f,0),Quaternion.Euler(0,90,0));
      foreach(var y in new[]{.62f,.98f,1.15f}){var m=GameObject.CreatePrimitive(PrimitiveType.Sphere);made.Add(m);m.transform.position=new Vector3(-1.5f,y,-.4f);m.transform.localScale=Vector3.one*.08f;}
      for(int g=-3;g<=3;g++){var m=GameObject.CreatePrimitive(PrimitiveType.Cube);made.Add(m);m.transform.position=new Vector3(-1.5f,-.42f,g);m.transform.localScale=new Vector3(.02f,.1f,.02f);}}
@@ -237,7 +237,8 @@ namespace MayhemVR.Editor
      var drv=rig.AddComponent<MayhemVR.MayhemRaceDriver>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;var type=typeof(MayhemVR.MayhemRaceDriver);
      type.GetField("car",flags).SetValue(drv,car);type.GetField("track",flags).SetValue(drv,tr);
      type.GetMethod("BuildCabin",flags).Invoke(drv,new object[]{holder,new Color(.15f,.25f,.8f)});type.GetMethod("BuildWheel",flags).Invoke(drv,null);type.GetMethod("BuildMirror",flags).Invoke(drv,null);var mc=(Camera)type.GetField("mirrorCam",flags).GetValue(drv);mc.Render();
-     sb.Append("[real cabin] ");
+     foreach(var rr in model.GetComponentsInChildren<Renderer>())rr.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+     sb.Append("[real cabin] ");foreach(var rr in car.GetComponentsInChildren<Renderer>()){if(rr.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly)continue;var bb=rr.bounds;if(bb.size.magnitude>1.2f)sb.Append("{"+rr.name+" "+bb.min.ToString("F2")+"-"+bb.max.ToString("F2")+"} ");}
     }
     // Lift the test rig well above whatever scene is open, so its road and terrain don't cover the car.
     var lift=Vector3.up*400;car.position+=lift;floor.transform.position+=lift;cam.transform.position+=lift;
