@@ -109,6 +109,17 @@ namespace MayhemVR
                 Shape(holder,"Body",PrimitiveType.Cube,new Vector3(0,-.1f,0),new Vector3(1.9f,.5f,4.4f),colour);Shape(holder,"Cockpit",PrimitiveType.Sphere,new Vector3(0,.25f,-.3f),new Vector3(1,.5f,1.4f),new Color(.1f,.12f,.15f));
                 for(int i=0;i<4;i++){var w=Shape(holder,"Wheel",PrimitiveType.Cylinder,new Vector3(Corners[i].x*1.05f,-.25f,Corners[i].y),new Vector3(.7f,.15f,.7f),new Color(.05f,.05f,.06f));w.transform.localRotation=Quaternion.Euler(0,0,90);wheels.Add(w.transform);rest.Add(w.transform.localRotation);front.Add(Corners[i].y>0);}
             }
+            // Your own car from the driver's seat: the seat sits inside the pack model's shell, which you can't see from
+            // inside, so the driver gets a bonnet, wings and a dash of their own in the car's colour ahead of the wheel.
+            if(parent==car)
+            {
+                var dark=new Color(.08f,.08f,.1f);
+                var bonnet=Shape(holder,"Driver bonnet",PrimitiveType.Cube,new Vector3(0,.3f,1.55f),new Vector3(1.6f,.1f,1.9f),colour);bonnet.transform.localRotation=Quaternion.Euler(6,0,0);
+                Shape(holder,"Bonnet stripe",PrimitiveType.Cube,new Vector3(0,.36f,1.55f),new Vector3(.35f,.02f,1.85f),Color.Lerp(colour,Color.white,.6f)).transform.localRotation=Quaternion.Euler(6,0,0);
+                foreach(int side in new[]{-1,1}){var wing=Shape(holder,"Driver wing",PrimitiveType.Cube,new Vector3(side*.92f,.28f,1.4f),new Vector3(.32f,.22f,2.1f),colour);wing.transform.localRotation=Quaternion.Euler(6,0,0);}
+                Shape(holder,"Dash",PrimitiveType.Cube,new Vector3(0,.3f,.62f),new Vector3(1.7f,.22f,.3f),dark);
+                Shape(holder,"Windscreen frame",PrimitiveType.Cube,new Vector3(0,.48f,.74f),new Vector3(1.7f,.05f,.06f),dark);
+            }
             // Coloured light bar so you can tell the cars (and teams) apart at a glance.
             Shape(holder,"Player light bar",PrimitiveType.Cube,new Vector3(0,.95f,-.75f),new Vector3(.9f,.1f,.18f),colour);
             Shape(holder,"Player antenna",PrimitiveType.Cylinder,new Vector3(.5f,1.25f,-1.6f),new Vector3(.03f,.55f,.03f),new Color(.1f,.1f,.1f));

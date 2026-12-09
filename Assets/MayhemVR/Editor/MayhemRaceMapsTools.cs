@@ -48,12 +48,35 @@ namespace MayhemVR.Editor
       var data=AssetDatabase.LoadAssetAtPath<TerrainData>("Assets/MayhemVR/Race/Maps/"+map.key+" terrain.asset");
       foreach(var t in scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Terrain>(true))){sb.Append("before "+(t.terrainData?t.terrainData.name:"null")+"; ");t.terrainData=data;var c=t.GetComponent<TerrainCollider>();if(c)c.terrainData=data;sb.Append("after "+(t.terrainData?t.terrainData.name+" h "+t.SampleHeight(Vector3.zero):"null")+"; ");}
       UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);return sb.ToString();}
+    case "cockpit":return Cockpit(int.Parse(parts[1]),float.Parse(parts[2],System.Globalization.CultureInfo.InvariantCulture),float.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture));
     case "views":return Views(parts[1],parts.Length>2?int.Parse(parts[2]):0);
     case "sheet":return Sheet(parts[1],parts.Skip(2).ToArray());
     case "build":return MayhemRaceTrackBuilder.BuildMaps(parts.Length>1?parts[1]:"all");
     case "capture":return MayhemRaceTrackBuilder.CaptureMapPictures(parts.Length>1?parts[1]:"all");
     default:return "unknown command";
    }
+  }
+  /// <summary>Driver's-eye picture of a pack car (same placement as the race driver) on a grey floor: Library/cockpit.png.</summary>
+  static string Cockpit(int index,float seatY,float seatZ)
+  {
+   var sb=new StringBuilder();var made=new System.Collections.Generic.List<GameObject>();
+   try
+   {
+    var names=new[]{"Car","Car_1","Car_2","Car_3"};var prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Race Car Package/Prefab/"+names[index%4]+".prefab");
+    var floor=GameObject.CreatePrimitive(PrimitiveType.Plane);made.Add(floor);floor.transform.position=Vector3.down*.42f;floor.transform.localScale=Vector3.one*10;
+    var car=new GameObject("car").transform;made.Add(car.gameObject);var holder=new GameObject("Car model").transform;holder.SetParent(car,false);
+    var model=(GameObject)PrefabUtility.InstantiatePrefab(prefab);model.transform.SetParent(holder,false);model.transform.localPosition=Vector3.zero;model.transform.localRotation=Quaternion.Euler(0,180,0);
+    bool any=false;var bounds=new Bounds();foreach(var r in model.GetComponentsInChildren<Renderer>()){var b=r.bounds;if(!any){bounds=b;any=true;}else bounds.Encapsulate(b);}
+    float scale=Mathf.Clamp(4.9f/Mathf.Max(.5f,bounds.size.z),.2f,5f);if(Mathf.Abs(scale-1)<.25f)scale=1;model.transform.localScale*=scale;bounds=new Bounds(bounds.center*scale,bounds.size*scale);
+    model.transform.localPosition=new Vector3(-bounds.center.x,-.42f-bounds.min.y,-bounds.center.z);
+    sb.Append("size "+bounds.size+" scale "+scale+"; ");
+    foreach(var r in model.GetComponentsInChildren<Renderer>())sb.Append(r.name+" "+r.bounds.min.ToString("F2")+"-"+r.bounds.max.ToString("F2")+"; ");
+    var cam=new GameObject("cam").AddComponent<Camera>();made.Add(cam.gameObject);var sun=new GameObject("sun").AddComponent<Light>();made.Add(sun.gameObject);sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(50,30,0);cam.fieldOfView=90;cam.nearClipPlane=.05f;cam.transform.SetPositionAndRotation(new Vector3(0,seatY,seatZ),Quaternion.Euler(10,0,0));
+    var rt=new RenderTexture(1280,720,24);cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;var tex=new Texture2D(1280,720,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();RenderTexture.active=null;
+    System.IO.File.WriteAllBytes("Library/cockpit.png",tex.EncodeToPNG());cam.targetTexture=null;rt.Release();
+   }
+   finally{foreach(var g in made)if(g!=null)UnityEngine.Object.DestroyImmediate(g);}
+   return sb.ToString();
   }
   /// <summary>Top-down pictures of prefabs in a contact sheet (+Z up in the picture), for checking how tiles join.</summary>
   static string Sheet(string file,string[] folders)
