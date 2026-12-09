@@ -51,6 +51,9 @@ namespace MayhemVR.Editor
     case "cockpit":return Cockpit(int.Parse(parts[1]),float.Parse(parts[2],System.Globalization.CultureInfo.InvariantCulture),float.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture));
     case "necroscan":return NecroScan();
     case "chunks":return Chunks();
+    case "fixcolliders":return FixColliders(parts.Length>1?parts[1]:"11,12,13,14,15,16,17");
+    case "carmats":{var sb=new StringBuilder();var lit=Shader.Find("Universal Render Pipeline/Lit");foreach(var g in AssetDatabase.FindAssets("t:Material",new[]{"Assets/Race Car Package"})){var path=AssetDatabase.GUIDToAssetPath(g);var m=AssetDatabase.LoadAssetAtPath<Material>(path);if(m.shader==lit){sb.AppendLine(path+" already URP");continue;}var col=m.HasProperty("_Color")?m.GetColor("_Color"):Color.white;var tex=m.HasProperty("_MainTex")?m.GetTexture("_MainTex"):null;var em=m.HasProperty("_EmissionColor")?m.GetColor("_EmissionColor"):Color.black;bool emits=m.IsKeywordEnabled("_EMISSION");float gloss=m.HasProperty("_Glossiness")?m.GetFloat("_Glossiness"):0;
+      m.shader=lit;m.SetColor("_BaseColor",col);if(tex!=null)m.SetTexture("_BaseMap",tex);m.SetFloat("_Smoothness",Mathf.Max(.25f,gloss));m.SetFloat("_Metallic",0);if(emits){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",em*.35f);m.globalIlluminationFlags=MaterialGlobalIlluminationFlags.RealtimeEmissive;}m.enableInstancing=true;EditorUtility.SetDirty(m);sb.AppendLine(path+" -> URP Lit "+col);}AssetDatabase.SaveAssets();return sb.ToString();}
     case "packsizes":{var sb=new StringBuilder();foreach(var g in AssetDatabase.FindAssets("t:Prefab",new[]{"Assets/EmaceArt/NecroPOLY Dark Corners/Prefabs/Assets"})){var pf=AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(g));var rs=pf.GetComponentsInChildren<Renderer>(true);if(rs.Length==0)continue;var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);sb.AppendLine(pf.name+" "+b.min.ToString("F1")+"-"+b.max.ToString("F1")+" col"+pf.GetComponentsInChildren<Collider>(true).Length+" light"+pf.GetComponentsInChildren<Light>(true).Length+" mat "+rs[0].sharedMaterial?.name);}return sb.ToString();}
     case "necro":return MayhemDarkCornersBuilder.Build();
     case "views":return Views(parts[1],parts.Length>2?int.Parse(parts[2]):0);
@@ -59,6 +62,78 @@ namespace MayhemVR.Editor
     case "capture":return MayhemRaceTrackBuilder.CaptureMapPictures(parts.Length>1?parts[1]:"all");
     default:return "unknown command";
    }
+  }
+  /// <summary>
+  /// Race maps: props near the road had colliders far bigger than what you see (a box round a whole tree crown, a
+  /// prefab's fat capsule). Swap them for colliders that follow the visible mesh, and give terrain trees near the
+  /// road a trunk-sized capsule instead of the prototype's own collider.
+  /// </summary>
+  static string FixColliders(string list)
+  {
+   var sb=new StringBuilder();
+   foreach(var num in list.Split(','))
+   {
+    string path="Assets/Scenes/Stage_"+num.Trim().PadLeft(2,'0')+".unity";if(!System.IO.File.Exists(path)){sb.AppendLine(path+" missing");continue;}
+    var open=UnityEngine.SceneManagement.SceneManager.GetSceneByPath(path);bool wasOpen=open.IsValid()&&open.isLoaded;
+    var scene=wasOpen?open:UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path,UnityEditor.SceneManagement.OpenSceneMode.Additive);
+    try
+    {
+     var track=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<MayhemVR.MayhemRaceTrack>(true)).FirstOrDefault();if(track==null||!track.Valid){sb.AppendLine(path+": no track");continue;}
+     float reach=track.roadWidth*.5f+45;
+     float Dist(Vector3 p){float best=float.MaxValue;for(int i=0;i<track.Count;i+=2){var d=track.points[i]-p;d.y=0;best=Mathf.Min(best,d.sqrMagnitude);}return Mathf.Sqrt(best);}
+     int props=0,removed=0,added=0;
+     var roots=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Transform>(true)).Where(t=>PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject)).Select(t=>t.gameObject).ToList();
+     foreach(var go in roots)
+     {
+      var cols=go.GetComponentsInChildren<Collider>(true);if(cols.Length==0)continue;
+      var rs=go.GetComponentsInChildren<Renderer>();if(rs.Length==0)continue;var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);
+      if(Dist(b.center)-Mathf.Max(b.extents.x,b.extents.z)>reach)continue;
+      // Already exact?
+      if(cols.All(c=>c is MeshCollider mc&&!mc.convex))continue;
+      props++;
+      foreach(var c in cols){UnityEngine.Object.DestroyImmediate(c);removed++;}
+      var skip=new System.Collections.Generic.HashSet<Renderer>();foreach(var lod in go.GetComponentsInChildren<LODGroup>()){var lods=lod.GetLODs();for(int l=1;l<lods.Length;l++)foreach(var r in lods[l].renderers)if(r!=null)skip.Add(r);}
+      foreach(var mf in go.GetComponentsInChildren<MeshFilter>()){var r=mf.GetComponent<Renderer>();if(mf.sharedMesh==null||r==null||skip.Contains(r))continue;mf.gameObject.AddComponent<MeshCollider>().sharedMesh=mf.sharedMesh;added++;}
+     }
+     // Terrain trees: no prototype colliders; a trunk capsule for each tree near the road.
+     int trees=0;
+     foreach(var terrain in scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Terrain>(true)))
+     {
+      var data=terrain.terrainData;if(data==null||data.treeInstanceCount==0)continue;var tc=terrain.GetComponent<TerrainCollider>();
+      // Tree prototypes with their own colliders: point them at a copy without colliders.
+      var swapped=data.treePrototypes;bool changed=false;
+      for(int k=0;k<swapped.Length;k++)
+      {
+       var pf=swapped[k].prefab;if(pf==null||pf.GetComponentsInChildren<Collider>(true).Length==0)continue;
+       System.IO.Directory.CreateDirectory("Assets/MayhemVR/Race/TreesNoCollider");string copyPath="Assets/MayhemVR/Race/TreesNoCollider/"+pf.name+".prefab";
+       var copy=AssetDatabase.LoadAssetAtPath<GameObject>(copyPath);
+       if(copy==null){var tmp=(GameObject)PrefabUtility.InstantiatePrefab(pf);PrefabUtility.UnpackPrefabInstance(tmp,PrefabUnpackMode.Completely,InteractionMode.AutomatedAction);foreach(var c in tmp.GetComponentsInChildren<Collider>(true))UnityEngine.Object.DestroyImmediate(c);copy=PrefabUtility.SaveAsPrefabAsset(tmp,copyPath);UnityEngine.Object.DestroyImmediate(tmp);}
+       swapped[k].prefab=copy;changed=true;sb.Append("[tree "+pf.name+" collider removed] ");
+      }
+      if(changed){data.treePrototypes=swapped;data.RefreshPrototypes();EditorUtility.SetDirty(data);if(tc!=null){tc.terrainData=null;tc.terrainData=data;}}
+      var old=terrain.transform.Find("Tree trunks");if(old!=null)UnityEngine.Object.DestroyImmediate(old.gameObject);
+      var holder=new GameObject("Tree trunks").transform;holder.SetParent(terrain.transform,false);
+      var protos=data.treePrototypes;var trunk=new float[protos.Length];var tall=new float[protos.Length];
+      for(int k=0;k<protos.Length;k++)
+      {
+       trunk[k]=.3f;tall[k]=4;var pf=protos[k].prefab;if(pf==null)continue;var mf=pf.GetComponentsInChildren<MeshFilter>().FirstOrDefault(m=>m.sharedMesh!=null);if(mf==null)continue;var mesh=mf.sharedMesh;
+       var mb=mesh.bounds;tall[k]=mb.size.y*mf.transform.lossyScale.y;
+       if(mesh.isReadable){var v=mesh.vertices;float cut=mb.min.y+mb.size.y*.12f;float r=0;int count=0;foreach(var p in v)if(p.y<=cut){r=Mathf.Max(r,new Vector2(p.x-mb.center.x,p.z-mb.center.z).magnitude);count++;}if(count>0)trunk[k]=Mathf.Clamp(r*mf.transform.lossyScale.x*.8f,.15f,1.2f);}
+       else trunk[k]=Mathf.Clamp(Mathf.Min(mb.size.x,mb.size.z)*mf.transform.lossyScale.x*.08f,.15f,.6f);
+      }
+      var size=data.size;var o=terrain.transform.position;float nearest=float.MaxValue;foreach(var inst in data.treeInstances)nearest=Mathf.Min(nearest,Dist(o+Vector3.Scale(inst.position,size)));sb.Append("{"+terrain.name+" trees "+data.treeInstanceCount+" nearest "+nearest.ToString("F0")+"} ");
+      foreach(var inst in data.treeInstances)
+      {
+       var p=o+Vector3.Scale(inst.position,size);if(Dist(p)>reach+40)continue;int k=inst.prototypeIndex;
+       var cap=new GameObject("Trunk").AddComponent<CapsuleCollider>();cap.transform.SetParent(holder,false);cap.transform.position=p;cap.radius=trunk[k]*inst.widthScale;cap.height=Mathf.Max(3,tall[k]*inst.heightScale*.5f);cap.center=Vector3.up*cap.height*.5f;cap.gameObject.isStatic=true;trees++;
+      }
+     }
+     UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
+     sb.AppendLine(path+": props "+props+" (removed "+removed+", mesh colliders "+added+"), tree trunks "+trees);
+    }
+    finally{if(!wasOpen)UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);}
+   }
+   return sb.ToString();
   }
   static string Chunks()
   {
@@ -105,7 +180,7 @@ namespace MayhemVR.Editor
     model.transform.localPosition=new Vector3(-bounds.center.x,-.42f-bounds.min.y,-bounds.center.z);
     sb.Append("size "+bounds.size+" scale "+scale+"; ");
     foreach(var r in model.GetComponentsInChildren<Renderer>())sb.Append(r.name+" "+r.bounds.min.ToString("F2")+"-"+r.bounds.max.ToString("F2")+"; ");
-    var cam=new GameObject("cam").AddComponent<Camera>();made.Add(cam.gameObject);var sun=new GameObject("sun").AddComponent<Light>();made.Add(sun.gameObject);sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(50,30,0);cam.fieldOfView=90;cam.nearClipPlane=.05f;cam.transform.SetPositionAndRotation(new Vector3(0,seatY,seatZ),Quaternion.Euler(10,0,0));
+    var cam=new GameObject("cam").AddComponent<Camera>();made.Add(cam.gameObject);var sun=new GameObject("sun").AddComponent<Light>();made.Add(sun.gameObject);sun.type=LightType.Directional;sun.transform.rotation=Quaternion.Euler(50,30,0);cam.fieldOfView=90;cam.nearClipPlane=.05f;cam.transform.SetPositionAndRotation(new Vector3(0,seatY,seatZ),Quaternion.Euler(seatZ<-3?Mathf.Atan2(seatY,-seatZ)*Mathf.Rad2Deg:10,0,0));
     var rt=new RenderTexture(1280,720,24);cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;var tex=new Texture2D(1280,720,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();RenderTexture.active=null;
     System.IO.File.WriteAllBytes("Library/cockpit.png",tex.EncodeToPNG());cam.targetTexture=null;rt.Release();
    }

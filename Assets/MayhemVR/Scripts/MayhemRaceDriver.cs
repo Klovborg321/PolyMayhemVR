@@ -114,9 +114,12 @@ namespace MayhemVR
             if(parent==car)
             {
                 var dark=new Color(.08f,.08f,.1f);
-                var bonnet=Shape(holder,"Driver bonnet",PrimitiveType.Cube,new Vector3(0,.1f,1.75f),new Vector3(1.4f,.05f,1.7f),colour);bonnet.transform.localRotation=Quaternion.Euler(4,0,0);
-                Shape(holder,"Bonnet stripe",PrimitiveType.Cube,new Vector3(0,.13f,1.75f),new Vector3(.24f,.01f,1.65f),Color.Lerp(colour,Color.white,.6f)).transform.localRotation=Quaternion.Euler(4,0,0);
-                foreach(int side in new[]{-1,1}){var wing=Shape(holder,"Driver wing",PrimitiveType.Cube,new Vector3(side*.78f,.1f,1.6f),new Vector3(.22f,.12f,1.9f),colour);wing.transform.localRotation=Quaternion.Euler(4,0,0);}
+                var bonnet=Shape(holder,"Driver bonnet",PrimitiveType.Cube,new Vector3(0,.1f,1.45f),new Vector3(1.4f,.05f,1.15f),colour);bonnet.transform.localRotation=Quaternion.Euler(4,0,0);
+                Shape(holder,"Bonnet stripe",PrimitiveType.Cube,new Vector3(0,.13f,1.45f),new Vector3(.24f,.01f,1.1f),Color.Lerp(colour,Color.white,.6f)).transform.localRotation=Quaternion.Euler(4,0,0);
+                foreach(int side in new[]{-1,1}){var wing=Shape(holder,"Driver wing",PrimitiveType.Cube,new Vector3(side*.78f,.1f,1.35f),new Vector3(.22f,.12f,1.3f),colour);wing.transform.localRotation=Quaternion.Euler(4,0,0);
+                    // Doors beside you, with a dark sill on top, down at elbow height.
+                    Shape(holder,"Driver door",PrimitiveType.Cube,new Vector3(side*.86f,.05f,-.05f),new Vector3(.1f,.42f,1.6f),colour);
+                    Shape(holder,"Door sill",PrimitiveType.Cube,new Vector3(side*.84f,.28f,-.05f),new Vector3(.16f,.05f,1.6f),dark);}
                 Shape(holder,"Dash",PrimitiveType.Cube,new Vector3(0,.06f,.8f),new Vector3(1.3f,.1f,.22f),dark);
             }
             // Coloured light bar so you can tell the cars (and teams) apart at a glance.

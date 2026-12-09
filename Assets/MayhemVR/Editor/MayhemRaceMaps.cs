@@ -313,7 +313,8 @@ namespace MayhemVR.Editor
    {
     var inv=go.transform.worldToLocalMatrix;bool any=false;var lb=new Bounds();
     foreach(var mf in go.GetComponentsInChildren<MeshFilter>()){if(mf.sharedMesh==null)continue;var m=inv*mf.transform.localToWorldMatrix;var mb=mf.sharedMesh.bounds;for(int c=0;c<8;c++){var corner=m.MultiplyPoint3x4(mb.center+Vector3.Scale(mb.extents,new Vector3((c&1)==0?-1:1,(c&2)==0?-1:1,(c&4)==0?-1:1)));if(!any){lb=new Bounds(corner,Vector3.zero);any=true;}else lb.Encapsulate(corner);}}
-    if(any){var box=go.AddComponent<BoxCollider>();box.center=lb.center;box.size=lb.size;}
+    // Colliders follow the visible mesh (a box round the whole bounds made trees solid 3 m out from the trunk).
+    if(any)foreach(var mf in go.GetComponentsInChildren<MeshFilter>())if(mf.sharedMesh!=null)mf.gameObject.AddComponent<MeshCollider>().sharedMesh=mf.sharedMesh;
    }
    foreach(var t in go.GetComponentsInChildren<Transform>())t.gameObject.isStatic=true;
    if(radius>0)Take(p,radius);propCount++;return go;
