@@ -42,8 +42,10 @@ namespace MayhemVR
         GameObject Shape(Transform parent,string name,PrimitiveType type,Vector3 position,Vector3 scale,Color color)
         {
             var go=GameObject.CreatePrimitive(type);go.name=name;go.layer=2;go.transform.SetParent(parent,false);go.transform.localPosition=position;go.transform.localScale=scale;
-            var collider=go.GetComponent<Collider>();collider.enabled=false;Destroy(collider);var r=go.GetComponent<Renderer>();r.sharedMaterial=Mat(color);r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;return go;
+            var collider=go.GetComponent<Collider>();collider.enabled=false;Discard(collider);var r=go.GetComponent<Renderer>();r.sharedMaterial=Mat(color);r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;return go;
         }
+        // The editor's cockpit preview builds these pieces outside play mode, where only DestroyImmediate is allowed.
+        static void Discard(Object o){if(Application.isPlaying)Destroy(o);else DestroyImmediate(o);}
         static void SetLayer(Transform t){t.gameObject.layer=2;foreach(Transform child in t)SetLayer(child);}
         MayhemFighter Fighter(ulong id){foreach(var f in game.RaceFighters)if(f.id==id)return f;return null;}
         int CarIndex(ulong id){int slot=0;foreach(var f in game.RaceFighters)if(f.id<id)slot++;return slot;}
@@ -231,7 +233,7 @@ namespace MayhemVR
                 var small=new Texture2D(16,16,TextureFormat.RGB24,false);small.ReadPixels(new Rect(0,0,16,16),0,0);RenderTexture.active=was;RenderTexture.ReleaseTemporary(rt);
                 Color sum=Color.clear;int n=0;Color all=Color.clear;
                 foreach(var c in small.GetPixels()){all+=c;Color.RGBToHSV(c,out _,out float sat,out float val);if(sat>.35f&&val>.2f){sum+=c;n++;}}
-                Destroy(small);colour=n>12?sum/n:all/256;colour.a=1;
+                Discard(small);colour=n>12?sum/n:all/256;colour.a=1;
             }
             colour*=mat.HasProperty("_BaseColor")?mat.GetColor("_BaseColor"):Color.white;colour.a=1;
             paints[mat]=colour;return colour;
