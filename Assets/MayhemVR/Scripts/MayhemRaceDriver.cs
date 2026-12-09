@@ -114,11 +114,10 @@ namespace MayhemVR
             if(parent==car)
             {
                 var dark=new Color(.08f,.08f,.1f);
-                var bonnet=Shape(holder,"Driver bonnet",PrimitiveType.Cube,new Vector3(0,.3f,1.55f),new Vector3(1.6f,.1f,1.9f),colour);bonnet.transform.localRotation=Quaternion.Euler(6,0,0);
-                Shape(holder,"Bonnet stripe",PrimitiveType.Cube,new Vector3(0,.36f,1.55f),new Vector3(.35f,.02f,1.85f),Color.Lerp(colour,Color.white,.6f)).transform.localRotation=Quaternion.Euler(6,0,0);
-                foreach(int side in new[]{-1,1}){var wing=Shape(holder,"Driver wing",PrimitiveType.Cube,new Vector3(side*.92f,.28f,1.4f),new Vector3(.32f,.22f,2.1f),colour);wing.transform.localRotation=Quaternion.Euler(6,0,0);}
-                Shape(holder,"Dash",PrimitiveType.Cube,new Vector3(0,.3f,.62f),new Vector3(1.7f,.22f,.3f),dark);
-                Shape(holder,"Windscreen frame",PrimitiveType.Cube,new Vector3(0,.48f,.74f),new Vector3(1.7f,.05f,.06f),dark);
+                var bonnet=Shape(holder,"Driver bonnet",PrimitiveType.Cube,new Vector3(0,.1f,1.75f),new Vector3(1.4f,.05f,1.7f),colour);bonnet.transform.localRotation=Quaternion.Euler(4,0,0);
+                Shape(holder,"Bonnet stripe",PrimitiveType.Cube,new Vector3(0,.13f,1.75f),new Vector3(.24f,.01f,1.65f),Color.Lerp(colour,Color.white,.6f)).transform.localRotation=Quaternion.Euler(4,0,0);
+                foreach(int side in new[]{-1,1}){var wing=Shape(holder,"Driver wing",PrimitiveType.Cube,new Vector3(side*.78f,.1f,1.6f),new Vector3(.22f,.12f,1.9f),colour);wing.transform.localRotation=Quaternion.Euler(4,0,0);}
+                Shape(holder,"Dash",PrimitiveType.Cube,new Vector3(0,.06f,.8f),new Vector3(1.3f,.1f,.22f),dark);
             }
             // Coloured light bar so you can tell the cars (and teams) apart at a glance.
             Shape(holder,"Player light bar",PrimitiveType.Cube,new Vector3(0,.95f,-.75f),new Vector3(.9f,.1f,.18f),colour);
@@ -415,8 +414,8 @@ namespace MayhemVR
             hud=Panel("Race HUD",track.seat+new Vector3(0,.52f,1.5f),new Vector2(760,120),.4f);hud.transform.localRotation=Quaternion.Euler(-14,0,0);hud.transform.localScale=Vector3.one*.0008f;
             hudLine=DashText(hud.transform,"HUD line",new Vector2(0,26),new Vector2(740,64),52,Color.white);hudLine.supportRichText=true;
             dashTimes=DashText(hud.transform,"Speed and lap times",new Vector2(0,-30),new Vector2(740,48),38,new Color(.8f,.95f,1));dashTimes.supportRichText=true;
-            // Minimap, lower right: the road ahead turns as you turn (your car points up), other cars as orange dots.
-            mini=Panel("Race minimap",track.seat+new Vector3(.5f,-.42f,.7f),new Vector2(260,260),.6f);mini.transform.localRotation=Quaternion.Euler(40,25,0);mini.transform.localScale=Vector3.one*.0007f;
+            // Minimap, upper right: the road ahead turns as you turn (your car points up), other cars as orange dots.
+            mini=Panel("Race minimap",track.seat+new Vector3(.6f,.28f,1.1f),new Vector2(260,260),.6f);mini.transform.localRotation=Quaternion.Euler(-10,28,0);mini.transform.localScale=Vector3.one*.0007f;
             for(int i=0;i<MiniDots;i++)miniRoad.Add(Dot(mini.transform,"Road",9,new Color(.85f,.85f,.8f,.95f)));
             miniFinish=Dot(mini.transform,"Finish line",16,new Color(1,.85f,.2f));
             for(int i=0;i<MayhemRace.MaxCars;i++)miniCars.Add(Dot(mini.transform,"Car",18,new Color(1,.45f,.1f)));
