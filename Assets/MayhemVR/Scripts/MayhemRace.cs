@@ -36,7 +36,7 @@ namespace MayhemVR
         float RaceSpawnYaw()=>Track!=null&&Track.Valid?Track.Yaw(0):0;
         void BeginRace()
         {
-            raceShots.Clear();rockets.Clear();racers.Clear();knockedOutAt.Clear();firstFinish=-1;eliminatedAtLap=0;
+            raceShots.Clear();rockets.Clear();racers.Clear();knockedOutAt.Clear();firstFinish=-1;eliminatedAtLap=0;SetUpBots();
             int laps=Track!=null?Mathf.Max(1,Track.laps):3;
             RaceLaps=Mission==MayhemMission.FastestLap?0:Mission==MayhemMission.Elimination?Mathf.Max(laps,Fighters.Count):Mission==MayhemMission.CheckpointRush?5:laps;
             RaceTimeLimit=Mission==MayhemMission.FastestLap?MayhemRace.FastestLapSeconds:0;
@@ -63,7 +63,7 @@ namespace MayhemVR
         }
         void TickRace(float dt,float now)
         {
-            var t=Track;if(t==null||!t.Valid)return;int n=t.Count;
+            var t=Track;if(t==null||!t.Valid)return;int n=t.Count;TickBots(dt);
             foreach(var f in Fighters.Values)
             {
                 if(!racers.Contains(f.id))InitRacer(f);
@@ -221,7 +221,7 @@ namespace MayhemVR
         public MayhemRaceShot[] RaceShots=>Match!=null?Match.RaceShotFrame():remote?.match?.raceShots;
         public IEnumerable<MayhemFighter> RaceFighters{get{if(Match!=null)return Match.Fighters.Values;return remote?.match?.fighters??Array.Empty<MayhemFighter>();}}
         public bool RaceTeams=>MayhemRules.TeamPlay(CurrentMission,true,false);
-        public string PlayerName(ulong id)=>multiplayer!=null?multiplayer.NameOf(id):"Player";
+        public string PlayerName(ulong id)=>MayhemRaceBots.IsBot(id)?MayhemRaceBots.Name(id):multiplayer!=null?multiplayer.NameOf(id):"Player";
         public void RaceFire(ulong id){if(IsAuthority&&IsFighting)Match?.RaceFire(id);}
         public void RequestRaceFire(){if(!networkClient)RaceFire(LocalId);else multiplayer.SendRaceFire();}
         public void FillRacePose(MayhemMultiplayer.PoseFrame pose){if(raceDriver!=null)raceDriver.Fill(pose);}
@@ -316,6 +316,7 @@ namespace MayhemVR
         public string NameOf(ulong id)
         {
             if(id==LocalId)return LocalDisplayName;
+            if(MayhemRaceBots.IsBot(id))return MayhemRaceBots.Name(id);
             if(playerNames.TryGetValue(id,out var name)&&!string.IsNullOrEmpty(name))return name;
             if(remoteLobby?.joined!=null)for(int i=0;i<remoteLobby.joined.Length;i++)if(remoteLobby.joined[i]==id&&remoteLobby.names!=null&&i<remoteLobby.names.Length&&!string.IsNullOrEmpty(remoteLobby.names[i]))return remoteLobby.names[i];
             return "Player "+(id+1);

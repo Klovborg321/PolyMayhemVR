@@ -307,9 +307,22 @@ namespace MayhemVR
             var t=DashText(go.transform,"Name",Vector2.zero,new Vector2(600,110),72,Color.white);t.gameObject.AddComponent<Outline>().effectColor=Color.black;
             var c=CarColour(id);t.color=Color.Lerp(c,Color.white,.45f);t.text=game.Multiplayer.NameOf(id);r.tag=go.transform;r.tagText=t;r.tagRefresh=Time.unscaledTime+2;
         }
+        /// <summary>Bot cars have no headset sending poses: draw them from the fighter list, facing along the track.</summary>
+        void ShowBots()
+        {
+            foreach(var f in game.RaceFighters)
+            {
+                if(!MayhemRaceBots.IsBot(f.id))continue;
+                if(f.raceOut&&f.finishTime<0||!f.Alive&&!remotes.ContainsKey(f.id))continue;
+                int i=track.Nearest(f.position,f.racePoint,6,12,out _);var dir=track.Point(i+3)-track.Point(i);if(dir.sqrMagnitude<.01f)dir=track.Forward(i);
+                float speed=0;if(remotes.TryGetValue(f.id,out var known)&&known.root!=null)speed=Vector3.Distance(known.target,f.position)/Mathf.Max(.02f,Time.unscaledTime-known.seen);
+                if(known!=null&&speed>80)speed=known.speed;
+                ShowRemote(new MayhemMultiplayer.PoseFrame{id=f.id,car=f.position,carQ=Quaternion.LookRotation(dir),carModel=CarIndex(f.id),carSpeed=game.Match!=null?game.Match.BotSpeed(f.id):Mathf.Lerp(known!=null?known.speed:0,speed,.2f)});
+            }
+        }
         void UpdateRemotes()
         {
-            stale.Clear();
+            ShowBots();stale.Clear();
             foreach(var pair in remotes)
             {
                 var r=pair.Value;if(r.root==null||Time.unscaledTime-r.seen>3){stale.Add(pair.Key);continue;}
