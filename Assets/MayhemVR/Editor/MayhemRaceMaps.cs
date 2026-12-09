@@ -72,7 +72,7 @@ namespace MayhemVR.Editor
    finally{EditorSceneManager.CloseScene(scene,true);}
    return note;
   }
-  static void RegisterScene(string path)
+  internal static void RegisterScene(string path)
   {
    var list=Resources.Load<MayhemStageList>("MayhemStages");
    if(list!=null&&!list.scenes.Contains(path)){list.scenes.Add(path);EditorUtility.SetDirty(list);}

@@ -30,6 +30,7 @@ MonoBehaviour:
   - Assets/Scenes/Stage_15.unity
   - Assets/Scenes/Stage_16.unity
   - Assets/Scenes/Stage_17.unity
+  - Assets/Scenes/Stage_18.unity
   rules:
   - scene: Assets/Scenes/Stage_01.unity
     displayName: City Centre

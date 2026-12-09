@@ -49,12 +49,46 @@ namespace MayhemVR.Editor
       foreach(var t in scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Terrain>(true))){sb.Append("before "+(t.terrainData?t.terrainData.name:"null")+"; ");t.terrainData=data;var c=t.GetComponent<TerrainCollider>();if(c)c.terrainData=data;sb.Append("after "+(t.terrainData?t.terrainData.name+" h "+t.SampleHeight(Vector3.zero):"null")+"; ");}
       UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);return sb.ToString();}
     case "cockpit":return Cockpit(int.Parse(parts[1]),float.Parse(parts[2],System.Globalization.CultureInfo.InvariantCulture),float.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture));
+    case "necroscan":return NecroScan();
+    case "chunks":return Chunks();
+    case "packsizes":{var sb=new StringBuilder();foreach(var g in AssetDatabase.FindAssets("t:Prefab",new[]{"Assets/EmaceArt/NecroPOLY Dark Corners/Prefabs/Assets"})){var pf=AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(g));var rs=pf.GetComponentsInChildren<Renderer>(true);if(rs.Length==0)continue;var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);sb.AppendLine(pf.name+" "+b.min.ToString("F1")+"-"+b.max.ToString("F1")+" col"+pf.GetComponentsInChildren<Collider>(true).Length+" light"+pf.GetComponentsInChildren<Light>(true).Length+" mat "+rs[0].sharedMaterial?.name);}return sb.ToString();}
+    case "necro":return MayhemDarkCornersBuilder.Build();
     case "views":return Views(parts[1],parts.Length>2?int.Parse(parts[2]):0);
     case "sheet":return Sheet(parts[1],parts.Skip(2).ToArray());
     case "build":return MayhemRaceTrackBuilder.BuildMaps(parts.Length>1?parts[1]:"all");
     case "capture":return MayhemRaceTrackBuilder.CaptureMapPictures(parts.Length>1?parts[1]:"all");
     default:return "unknown command";
    }
+  }
+  static string Chunks()
+  {
+   var sb=new StringBuilder();
+   foreach(var n in new[]{"Cementry_Merged_PRE","EA_Bld_Tomb_Niche_Clean_Class_A_01c_PRE","EA_DarkCorner_01a_Comp_PRE"})
+   {
+    var prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/EmaceArt/NecroPOLY Dark Corners/Prefabs/NecroPOLY Chunks/"+n+".prefab");if(prefab==null){sb.AppendLine(n+" missing");continue;}
+    var rs=prefab.GetComponentsInChildren<Renderer>(true);var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);
+    sb.AppendLine(n+": children "+prefab.transform.childCount+" renderers "+rs.Length+" lights "+prefab.GetComponentsInChildren<Light>(true).Length+" colliders "+prefab.GetComponentsInChildren<Collider>(true).Length+" bounds "+b.min.ToString("F1")+" - "+b.max.ToString("F1"));
+    var counts=new System.Collections.Generic.Dictionary<string,int>();var ext=new System.Collections.Generic.Dictionary<string,Bounds>();
+    foreach(Transform c in prefab.transform){var src=PrefabUtility.GetCorrespondingObjectFromSource(c.gameObject);var k=src?src.name:c.name;counts[k]=counts.TryGetValue(k,out var x)?x+1:1;var cr=c.GetComponentsInChildren<Renderer>(true);if(cr.Length>0){var cb=cr[0].bounds;foreach(var r in cr)cb.Encapsulate(r.bounds);if(ext.TryGetValue(k,out var e)){e.Encapsulate(cb);ext[k]=e;}else ext[k]=cb;}}
+    foreach(var kv in counts.OrderByDescending(kv=>kv.Value))sb.AppendLine("   "+kv.Key+" x"+kv.Value+(ext.TryGetValue(kv.Key,out var bb)?" "+bb.min.ToString("F0")+"-"+bb.max.ToString("F0")+" size "+bb.size.ToString("F1"):""));
+   }
+   return sb.ToString();
+  }
+  static string NecroScan()
+  {
+   var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/EmaceArt/NecroPOLY Dark Corners/Scenes/Necropoly free demo.unity",UnityEditor.SceneManagement.OpenSceneMode.Additive);var sb=new StringBuilder();
+   try
+   {
+    Bounds B(GameObject g){var rs=g.GetComponentsInChildren<Renderer>();if(rs.Length==0)return new Bounds(g.transform.position,Vector3.zero);var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);return b;}
+    foreach(var r in scene.GetRootGameObjects()){var b=B(r);sb.AppendLine(r.name+" ch"+r.transform.childCount+" rend"+r.GetComponentsInChildren<Renderer>().Length+" pos"+r.transform.position.ToString("F1")+" scale"+r.transform.localScale.ToString("F1")+" bounds "+b.min.ToString("F0")+"-"+b.max.ToString("F0")+(r.GetComponentsInChildren<Light>().Length>0?" lights"+r.GetComponentsInChildren<Light>().Length:""));
+     if(r.transform.childCount<40)foreach(Transform c in r.transform){var cb=B(c.gameObject);var src=PrefabUtility.GetCorrespondingObjectFromSource(c.gameObject);sb.AppendLine("   "+c.name+" ["+(src?src.name:"-")+"] ch"+c.childCount+" "+cb.min.ToString("F0")+"-"+cb.max.ToString("F0"));}}
+    var counts=new System.Collections.Generic.Dictionary<string,int>();
+    foreach(var t in scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Transform>(true))){if(!PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject))continue;var src=PrefabUtility.GetCorrespondingObjectFromSource(t.gameObject);var k=src?src.name:"?";counts[k]=counts.TryGetValue(k,out var c)?c+1:1;}
+    sb.AppendLine("PREFABS: "+string.Join(", ",counts.OrderByDescending(kv=>kv.Value).Select(kv=>kv.Key+"x"+kv.Value)));
+    sb.AppendLine("render "+RenderSettings.skybox+" fog "+RenderSettings.fog+" "+RenderSettings.fogColor+" amb "+RenderSettings.ambientMode);
+   }
+   finally{UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);}
+   return sb.ToString();
   }
   /// <summary>Driver's-eye picture of a pack car (same placement as the race driver) on a grey floor: Library/cockpit.png.</summary>
   static string Cockpit(int index,float seatY,float seatZ)
