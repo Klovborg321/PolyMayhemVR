@@ -30,7 +30,7 @@ namespace MayhemVR
         
         Vector3 headCalibration;float yawCalibration;AudioSource engineSource,sfxSource;float rpm,gasInput,lastBeep=-1,crashAt;Vector3 lastVelocity;bool parked=true,calibrate=true,firePressed,resetPressed,greenShown;
         Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
-        sealed class Remote{public AudioSource engine;public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin,changedAt;public Vector3 velocity;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
+        sealed class Remote{public BoxCollider box;public AudioSource engine;public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin,changedAt;public Vector3 velocity;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
         readonly Dictionary<ulong,Remote> remotes=new Dictionary<ulong,Remote>();readonly List<ulong> stale=new List<ulong>();
         readonly List<Transform> pads=new List<Transform>();Material padMaterial;bool ownPadMaterial;
         sealed class Effect{public Transform t;public MayhemRaceShot shot;public float start;public LineRenderer trail;}
@@ -86,7 +86,7 @@ namespace MayhemVR
             {
                 var go=new GameObject("Your race car");go.layer=2;car=go.transform;
                 body=go.AddComponent<Rigidbody>();body.mass=1000;body.linearDamping=0;body.angularDamping=1.5f;body.interpolation=RigidbodyInterpolation.Interpolate;body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
-                var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);box.sharedMaterial=new PhysicsMaterial("Car body"){dynamicFriction=.05f,staticFriction=.05f,bounciness=.15f,frictionCombine=PhysicsMaterialCombine.Minimum};
+                ownBox=go.AddComponent<BoxCollider>();var box=ownBox;box.size=BodySize;box.center=new Vector3(0,.15f,0);box.sharedMaterial=new PhysicsMaterial("Car body"){dynamicFriction=.05f,staticFriction=.05f,bounciness=.15f,frictionCombine=PhysicsMaterialCombine.Minimum};
                 body.centerOfMass=new Vector3(0,-.35f,0);
                 BuildWheel();BuildDash();
                 engineSource=go.AddComponent<AudioSource>();engineSource.clip=EngineClip;engineSource.loop=true;engineSource.spatialBlend=0;engineSource.playOnAwake=false;engineSource.Play();
@@ -142,6 +142,25 @@ namespace MayhemVR
             var go=new GameObject(name);go.layer=2;go.transform.SetParent(parent,false);go.transform.SetLocalPositionAndRotation(position,rotation);
             go.AddComponent<MeshFilter>().sharedMesh=mesh;var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=material;r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;return go;
         }
+        /// <summary>The bonnet surface (crowned, tapering to the nose) or one stripe on it (offset x, half width).</summary>
+        static Mesh Bonnet(float stripeX,float stripeHalf,bool full)
+        {
+            const float z0=.22f,z1=2.45f;int nx=full?16:3,nz=18;var v=new List<Vector3>();var t=new List<int>();
+            float Width(float f)=>Mathf.Lerp(.92f,.74f,f*f);
+            float Top(float x,float f){float w=Width(f);float u=Mathf.Clamp01(Mathf.Abs(x)/w);return .8f-.13f*Mathf.Pow(f,1.4f)+.045f*(1-u*u)-.04f*Mathf.Pow(u,6);}
+            for(int k=0;k<=nz;k++){float f=k/(float)nz;float z=Mathf.Lerp(z0,z1,f);float w=Width(f);
+                for(int i=0;i<=nx;i++){float x=full?Mathf.Lerp(-w,w,i/(float)nx):stripeX*w/.92f+Mathf.Lerp(-stripeHalf,stripeHalf,i/(float)nx);v.Add(new Vector3(x,Top(x,f)+(full?0:.004f),z));}}
+            for(int k=0;k<nz;k++)for(int i=0;i<nx;i++){int a=k*(nx+1)+i,b=a+nx+1;t.AddRange(new[]{a,b,a+1,a+1,b,b+1});}
+            if(full)
+            {
+                // Wings down the sides and a face under the rear lip, so you can't see into the body.
+                foreach(int side in new[]{-1,1}){int start=v.Count;for(int k=0;k<=nz;k++){float f=k/(float)nz;float z=Mathf.Lerp(z0,z1,f);float x=side*Width(f);v.Add(new Vector3(x,Top(x,f),z));v.Add(new Vector3(x,.38f,z));}
+                    for(int k=0;k<nz;k++){int a=start+k*2;if(side>0)t.AddRange(new[]{a,a+1,a+2,a+2,a+1,a+3});else t.AddRange(new[]{a,a+2,a+1,a+2,a+3,a+1});}}
+                int back=v.Count;for(int i=0;i<=nx;i++){var p=v[i];v.Add(p);v.Add(new Vector3(p.x,.45f,p.z));}
+                for(int i=0;i<nx;i++){int a=back+i*2;t.AddRange(new[]{a,a+2,a+1,a+2,a+3,a+1});}
+            }
+            var m=new Mesh{name=full?"Bonnet":"Stripe"};m.SetVertices(v);m.SetTriangles(t,0);m.RecalculateNormals();m.RecalculateBounds();return DoubleSided(m);
+        }
         static Mesh Torus(float radius,float tube,int around,int sides)
         {
             var v=new List<Vector3>();var n=new List<Vector3>();var t=new List<int>();
@@ -173,20 +192,23 @@ namespace MayhemVR
         }
         /// <summary>
         /// The inside of your own car. The pack model is a hollow shell drawn from outside only, so this adds what you'd
-        /// see from the seat: a low wraparound dash with a gauge binnacle (speed and revs needles), centre console, door
-        /// cards with painted tops, headliner, slim windscreen pillars and a mirror. Positions are in the car's frame and
-        /// fit the pack cars (windscreen base z 1.1 / y .87, roof inside 1.22).
+        /// see from the seat of an open-top car: a long painted bonnet with stripes running out from the wheel, two gauges
+        /// (live speed and revs) set into it, a centre console and door cards. Positions are in the car's frame and fit
+        /// the pack cars.
         /// </summary>
         void BuildCabin(Transform holder,Color paint)
         {
-            var plastic=Lit(new Color(.09f,.09f,.1f),.28f);var soft=Lit(new Color(.16f,.16f,.17f),.15f);var lining=Lit(new Color(.5f,.5f,.52f),.05f,0,new Color(.16f,.16f,.17f));
+            var plastic=Lit(new Color(.09f,.09f,.1f),.28f);var soft=Lit(new Color(.16f,.16f,.17f),.15f);
             var painted=Lit(paint,.8f,.25f);var chrome=Lit(new Color(.8f,.8f,.82f),.9f,1);var carpet=Lit(new Color(.06f,.06f,.065f),0);
-            // Dash: rounded lip toward you, long low top running out to the windscreen.
-            MeshShape(holder,"Dashboard",Loft(new[]{new Vector2(.34f,.5f),new Vector2(.31f,.66f),new Vector2(.31f,.72f),new Vector2(.33f,.75f),new Vector2(.38f,.765f),new Vector2(.6f,.78f),new Vector2(.9f,.81f),new Vector2(1.08f,.86f),new Vector2(1.14f,.87f),new Vector2(1.16f,.6f)},.97f,.1f,24),Vector3.zero,Quaternion.identity,plastic);
-            MeshShape(holder,"Cowl",Loft(new[]{new Vector2(1.04f,.855f),new Vector2(1.1f,.872f),new Vector2(1.17f,.875f)},.95f,.1f,24),Vector3.zero,Quaternion.identity,painted);
-            // Gauge binnacle straight ahead, hooded, with two glowing dials.
-            var pod=new GameObject("Gauges").transform;pod.SetParent(holder,false);pod.localPosition=new Vector3(0,.91f,.52f);pod.localScale=Vector3.one*1.35f;pod.localRotation=Quaternion.Euler(-12,0,0);pod.gameObject.layer=2;
-            MeshShape(pod,"Binnacle",Loft(new[]{new Vector2(.02f,-.07f),new Vector2(0,-.06f),new Vector2(0,.06f),new Vector2(-.05f,.085f),new Vector2(-.04f,.1f),new Vector2(.06f,.1f),new Vector2(.14f,.06f),new Vector2(.14f,-.07f)},.21f,.04f,10),Vector3.zero,Quaternion.identity,plastic);
+            // Open top: no dash, just a long glossy bonnet in the car's paint running out from the wheel, with racing
+            // stripes and wings that drop down to hide the hollow inside of the body.
+            var stripe=Lit(Color.Lerp(paint,Color.white,.85f),.85f,.2f);
+            MeshShape(holder,"Bonnet",Bonnet(0,0,true),Vector3.zero,Quaternion.identity,Lit(paint,.85f,.3f));
+            foreach(int side in new[]{-1,1})MeshShape(holder,"Bonnet stripe",Bonnet(side*.2f,.075f,false),Vector3.zero,Quaternion.identity,stripe);
+            Box(holder,"Bonnet lip",new Vector3(0,.79f,.235f),new Vector3(1.6f,.03f,.05f),chrome);
+            // Two gauges set into the bonnet just ahead of the wheel, above its rim.
+            var pod=new GameObject("Gauges").transform;pod.SetParent(holder,false);pod.localPosition=new Vector3(0,.86f,.34f);pod.localRotation=Quaternion.Euler(55,0,0);pod.localScale=Vector3.one*1.1f;pod.gameObject.layer=2;
+            Box(pod,"Gauge panel",new Vector3(0,0,.006f),new Vector3(.38f,.15f,.01f),plastic);
             var face=Lit(new Color(.02f,.02f,.03f),.6f,0,new Color(.02f,.05f,.09f));var glow=Lit(new Color(.3f,.6f,1f),.5f,0,new Color(.35f,.75f,1.3f));var needleMat=Lit(new Color(1,.25f,.1f),.5f,0,new Color(1.6f,.35f,.1f));
             foreach(int side in new[]{-1,1})
             {
@@ -199,7 +221,7 @@ namespace MayhemVR
                 if(side<0)speedNeedle=pivot;else revNeedle=pivot;
             }
             // Centre console and the floor.
-            MeshShape(holder,"Console",Loft(new[]{new Vector2(-.45f,.02f),new Vector2(-.45f,.42f),new Vector2(-.4f,.46f),new Vector2(.2f,.5f),new Vector2(.33f,.66f),new Vector2(.36f,.6f),new Vector2(.36f,.02f)},.13f,0,2),Vector3.zero,Quaternion.identity,soft);
+            MeshShape(holder,"Console",Loft(new[]{new Vector2(-.45f,.02f),new Vector2(-.45f,.42f),new Vector2(-.4f,.44f),new Vector2(.2f,.46f),new Vector2(.32f,.54f),new Vector2(.35f,.5f),new Vector2(.36f,.02f)},.13f,0,2),Vector3.zero,Quaternion.identity,soft);
             Box(holder,"Gear lever",new Vector3(0,.55f,-.05f),new Vector3(.025f,.14f,.025f),chrome);Box(holder,"Gear knob",new Vector3(0,.63f,-.05f),new Vector3(.05f,.05f,.05f),plastic);
             Box(holder,"Cabin floor",new Vector3(0,.02f,-.25f),new Vector3(1.95f,.04f,2.5f),carpet);Box(holder,"Footwell",new Vector3(0,.33f,1.14f),new Vector3(1.95f,.62f,.05f),carpet);
             // Door cards: padded trim, armrest, painted top rail with a chrome handle.
@@ -209,15 +231,7 @@ namespace MayhemVR
                 Box(holder,"Door rail",new Vector3(side*.95f,.755f,-.2f),new Vector3(.09f,.035f,2.1f),painted);
                 Box(holder,"Armrest",new Vector3(side*.92f,.55f,-.35f),new Vector3(.08f,.05f,.5f),plastic);
                 Box(holder,"Door handle",new Vector3(side*.93f,.63f,.12f),new Vector3(.02f,.025f,.12f),chrome);
-                // Slim windscreen pillar from the dash corner up to the roof.
-                var bottom=new Vector3(side*.9f,.87f,1.06f);var top=new Vector3(side*.82f,1.2f,.02f);var pillar=Shape(holder,"Windscreen pillar",PrimitiveType.Cylinder,(bottom+top)*.5f,new Vector3(.045f,(top-bottom).magnitude*.5f,.045f),Color.white);
-                pillar.transform.localRotation=Quaternion.FromToRotation(Vector3.up,top-bottom);pillar.GetComponent<Renderer>().sharedMaterial=plastic;
             }
-            // Headliner and rear-view mirror.
-            MeshShape(holder,"Headliner",Loft(new[]{new Vector2(-1f,1.2f),new Vector2(-.5f,1.225f),new Vector2(-.2f,1.22f),new Vector2(-.12f,1.205f)},.9f,0,8),Vector3.zero,Quaternion.identity,lining);
-            Box(holder,"Mirror stalk",new Vector3(0,1.18f,-.1f),new Vector3(.02f,.06f,.02f),plastic);
-            var mirror=Shape(holder,"Rear-view mirror",PrimitiveType.Cube,new Vector3(0,1.135f,-.08f),new Vector3(.2f,.055f,.025f),Color.white);mirror.transform.localRotation=Quaternion.Euler(8,0,0);mirror.GetComponent<Renderer>().sharedMaterial=plastic;
-            Box(holder,"Mirror glass",new Vector3(0,1.135f,-.095f),new Vector3(.185f,.042f,.004f),Lit(new Color(.55f,.65f,.75f),.95f,1),8);
         }
         static readonly Dictionary<Material,Color> paints=new Dictionary<Material,Color>();
         /// <summary>The car body's main paint colour (from its texture), for the parts of the cabin that are painted metal.</summary>
@@ -241,7 +255,7 @@ namespace MayhemVR
         void BuildWheel()
         {
             rim.Clear();rimState=-1;
-            wheelFrame=new GameObject("Steering wheel").transform;wheelFrame.SetParent(car,false);wheelFrame.localPosition=Seat+new Vector3(0,-.31f,.42f);wheelFrame.localRotation=Quaternion.Euler(22,0,0);
+            wheelFrame=new GameObject("Steering wheel").transform;wheelFrame.SetParent(car,false);wheelFrame.localPosition=Seat+new Vector3(0,-.36f,.5f);wheelFrame.localRotation=Quaternion.Euler(22,0,0);
             wheelSpin=new GameObject("Turning part").transform;wheelSpin.SetParent(wheelFrame,false);
             // Leather rim (one smooth ring), three brushed spokes and a centre boss in the car's colour.
             var rimGo=MeshShape(wheelSpin,"Rim",Torus(RimRadius,.019f,40,10),Vector3.zero,Quaternion.identity,RimMat(0));rim.Add(rimGo.GetComponent<Renderer>());
@@ -342,9 +356,33 @@ namespace MayhemVR
             else{int near=track.Nearest(car.position,out float off);if(off<track.roadWidth*2&&car.position.y<track.Point(near).y-12)BackOnTrack();} // fell off a raised road
         }
         // ------------------------------------------------------------ Physics
+        BoxCollider ownBox;
+        /// <summary>
+        /// Other cars are triggers to the physics engine: their positions arrive in steps from the network, and a solid
+        /// kinematic box jumping into yours made the engine push you out hard enough to fly off the track. Instead an
+        /// overlap gives a sideways nudge: you're moved clear and lose the speed you had into them, never upward.
+        /// </summary>
+        void BumpOtherCars()
+        {
+            if(ownBox==null)return;
+            foreach(var r in remotes.Values)
+            {
+                if(r.box==null||r.root==null||(r.root.position-body.position).sqrMagnitude>36)continue;
+                if(!Physics.ComputePenetration(ownBox,body.position,body.rotation,r.box,r.root.position,r.root.rotation,out var dir,out float depth))continue;
+                dir.y=0;if(dir.sqrMagnitude<1e-4f)dir=Vector3.ProjectOnPlane(body.position-r.root.position,Vector3.up);if(dir.sqrMagnitude<1e-4f)continue;dir.Normalize();
+                body.position+=dir*Mathf.Min(depth,.5f)*.6f;
+                var v=body.linearVelocity;var them=r.velocity;them.y=0;float closing=Vector3.Dot(v-them,dir);
+                if(closing<0){v-=dir*closing*1.25f;}
+                v+=dir*Mathf.Clamp(depth*4,0,2.5f);
+                if(v.y>1)v.y=1;body.linearVelocity=v;body.angularVelocity=new Vector3(body.angularVelocity.x*.5f,body.angularVelocity.y,body.angularVelocity.z*.5f);
+                lastBump=Time.time;
+            }
+        }
+        float lastBump=-9;
         void FixedUpdate()
         {
             if(body==null||car==null)return;
+            BumpOtherCars();
             var physics=car.gameObject.scene.GetPhysicsScene();int grounded=0;var normal=Vector3.zero;var up=car.up;
             for(int i=0;i<4;i++)
             {
@@ -411,7 +449,7 @@ namespace MayhemVR
             {
                 r=new Remote();var go=new GameObject("Race car "+pose.id);go.layer=2;r.root=go.transform;r.root.SetPositionAndRotation(pose.car,pose.carQ);
                 r.body=go.AddComponent<Rigidbody>();r.body.isKinematic=true;r.body.interpolation=RigidbodyInterpolation.None;r.target=pose.car;r.targetQ=pose.carQ;r.changedAt=Time.unscaledTime;
-                var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);remotes[pose.id]=r;NameTag(r,pose.id);
+                var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);box.isTrigger=true;r.box=box;remotes[pose.id]=r;NameTag(r,pose.id);
                 r.engine=go.AddComponent<AudioSource>();r.engine.clip=EngineClip;r.engine.loop=true;r.engine.spatialBlend=1;r.engine.dopplerLevel=0;r.engine.rolloffMode=AudioRolloffMode.Logarithmic;r.engine.minDistance=4;r.engine.maxDistance=70;r.engine.spatialize=true;r.engine.time=Random.value*.9f;r.engine.Play();
             }
             if(r.model!=pose.carModel){var old=r.root.Find("Car model");if(old!=null)Destroy(old.gameObject);r.model=pose.carModel;BuildModel(r.root,pose.carModel,CarColour(pose.id),r.wheels,r.rest,r.front);}
