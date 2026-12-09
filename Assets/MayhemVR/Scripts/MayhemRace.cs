@@ -10,7 +10,7 @@ namespace MayhemVR
     {public int serial,kind;public ulong shooter=ulong.MaxValue,target=ulong.MaxValue;public Vector3 start,end;public float duration;}
     public static class MayhemRace
     {
-        public const int MaxCars=8,RocketDamage=4,MineDamage=3;
+        public const int MaxCars=8,RocketDamage=4,MineDamage=3,MaxCarried=3;
         public const float CheckpointStart=35,CheckpointBonus=11,FastestLapSeconds=300,FinishGrace=45,WreckSeconds=3;
         public static string Time(float seconds){if(seconds<=0)return "-:--.-";int m=Mathf.FloorToInt(seconds/60);float s=seconds-m*60;return m+":"+s.ToString("00.0");}
         public static string ItemName(int item)=>item==(int)WeaponKind.Rocket?"HOMING ROCKET":item==(int)WeaponKind.Mine?"MINE":"";
@@ -55,7 +55,7 @@ namespace MayhemVR
         }
         void InitRacer(MayhemFighter f)
         {
-            racers.Add(f.id);var t=Track;f.lap=0;f.place=Fighters.Count;f.raceItem=-1;f.checkpoint=0;f.lapStart=Elapsed;f.lastLap=f.bestLap=0;f.finishTime=-1;f.raceOut=false;
+            racers.Add(f.id);var t=Track;f.lap=0;f.place=Fighters.Count;f.raceRockets=f.raceMines=0;f.checkpoint=0;f.lapStart=Elapsed;f.lastLap=f.bestLap=0;f.finishTime=-1;f.raceOut=false;
             f.raceTimer=Mission==MayhemMission.CheckpointRush?MayhemRace.CheckpointStart:0;f.name=game.PlayerName(f.id);
             if(t!=null&&t.Valid){f.racePoint=t.Nearest(f.spawn,out _);f.raceTotal=t.Delta(0,f.racePoint);}
             // Joining a running elimination or battle race: you watch until the next race.
@@ -91,7 +91,7 @@ namespace MayhemVR
             }
             CheckRaceEnd();
         }
-        void KnockOut(MayhemFighter f,bool announce){if(f==null||f.raceOut)return;f.raceOut=true;f.raceItem=-1;knockedOutAt[f.id]=Elapsed;if(announce)Cue(MayhemFeedbackKind.Down,f.position,subject:f.id);}
+        void KnockOut(MayhemFighter f,bool announce){if(f==null||f.raceOut)return;f.raceOut=true;f.raceRockets=f.raceMines=0;knockedOutAt[f.id]=Elapsed;if(announce)Cue(MayhemFeedbackKind.Down,f.position,subject:f.id);}
         void TickRacePickups()
         {
             foreach(var prop in Props)
@@ -101,7 +101,7 @@ namespace MayhemVR
                 foreach(var f in Fighters.Values)
                 {
                     if(!f.Alive||f.raceOut)continue;var d=f.position-prop.position;if(d.x*d.x+d.z*d.z>3.4f*3.4f||Mathf.Abs(d.y)>4)continue;
-                    if(kind==MayhemPropKind.RaceItem){if(f.raceItem>=0)continue;f.raceItem=(int)(random.NextDouble()<.6?WeaponKind.Rocket:WeaponKind.Mine);Cue(MayhemFeedbackKind.Pickup,prop.position,f.id,amount:100+f.raceItem);prop.availableAfter=Elapsed+6;}
+                    if(kind==MayhemPropKind.RaceItem){if(f.raceRockets>=MayhemRace.MaxCarried&&f.raceMines>=MayhemRace.MaxCarried)continue;bool rocket=random.NextDouble()<.6;if(rocket&&f.raceRockets>=MayhemRace.MaxCarried)rocket=false;else if(!rocket&&f.raceMines>=MayhemRace.MaxCarried)rocket=true;if(rocket)f.raceRockets++;else f.raceMines++;Cue(MayhemFeedbackKind.Pickup,prop.position,f.id,amount:100+(int)(rocket?WeaponKind.Rocket:WeaponKind.Mine));prop.availableAfter=Elapsed+6;}
                     else if(kind==MayhemPropKind.RaceShield){if(f.shield>=f.maxShield)continue;f.shield=f.maxShield;Cue(MayhemFeedbackKind.Pickup,prop.position,f.id,amount:-2);prop.availableAfter=Elapsed+15;}
                     else{if(f.life>=f.maxLife)continue;f.life=f.maxLife;Cue(MayhemFeedbackKind.Pickup,prop.position,f.id,amount:-1);prop.availableAfter=Elapsed+15;}
                     prop.active=false;break;
@@ -130,11 +130,12 @@ namespace MayhemVR
                 else AddRaceShot(1,rocket.shooter,ulong.MaxValue,rocket.end,rocket.end,0);
             }
         }
-        /// <summary>A player pressed A or X: use the weapon they carry, once.</summary>
-        public void RaceFire(ulong id)
+        /// <summary>A player pressed A (rocket) or X (mine): use the weapon they carry, once.</summary>
+        public void RaceFire(ulong id,WeaponKind kind)
         {
-            var t=Track;if(!Race||t==null||!t.Valid||!CanSimulate||!Fighters.TryGetValue(id,out var f)||!f.Alive||f.raceOut||f.raceItem<0)return;
-            var kind=(WeaponKind)f.raceItem;f.raceItem=-1;var forward=t.Forward(f.racePoint);
+            var t=Track;if(!Race||t==null||!t.Valid||!CanSimulate||!Fighters.TryGetValue(id,out var f)||!f.Alive||f.raceOut)return;
+            if(kind==WeaponKind.Mine){if(f.raceMines<=0)return;f.raceMines--;}else{if(f.raceRockets<=0)return;f.raceRockets--;kind=WeaponKind.Rocket;}
+            var forward=t.Forward(f.racePoint);
             if(kind==WeaponKind.Mine)
             {
                 var spot=GroundAt(f.position-forward*4.5f)+Vector3.up*.12f;var mine=AddProp(MayhemPropKind.RaceMine,spot);mine.carrier=id;mine.availableAfter=Elapsed+.8f;mine.radius=Elapsed+60;return;
@@ -160,7 +161,7 @@ namespace MayhemVR
             if(!Fighters.TryGetValue(victim,out var f)||f.raceOut)return false;bool wasAlive=f.Alive;bool hit=DamagePlayer(victim,attacker,units);
             if(wasAlive&&!f.Alive)
             {
-                f.raceItem=-1;
+                f.raceRockets=f.raceMines=0;
                 if(Mission==MayhemMission.BattleRace){KnockOut(f,false);f.respawnAt=float.MaxValue;}
                 else{var t=Track;f.respawnAt=Time.unscaledTime+MayhemRace.WreckSeconds;f.spawn=t.Point(f.racePoint);f.spawnYaw=t.Yaw(f.racePoint);}
             }
@@ -222,8 +223,8 @@ namespace MayhemVR
         public IEnumerable<MayhemFighter> RaceFighters{get{if(Match!=null)return Match.Fighters.Values;return remote?.match?.fighters??Array.Empty<MayhemFighter>();}}
         public bool RaceTeams=>MayhemRules.TeamPlay(CurrentMission,true,false);
         public string PlayerName(ulong id)=>MayhemRaceBots.IsBot(id)?MayhemRaceBots.Name(id):multiplayer!=null?multiplayer.NameOf(id):"Player";
-        public void RaceFire(ulong id){if(IsAuthority&&IsFighting)Match?.RaceFire(id);}
-        public void RequestRaceFire(){if(!networkClient)RaceFire(LocalId);else multiplayer.SendRaceFire();}
+        public void RaceFire(ulong id,WeaponKind kind){if(IsAuthority&&IsFighting)Match?.RaceFire(id,kind);}
+        public void RequestRaceFire(WeaponKind kind){if(!networkClient)RaceFire(LocalId,kind);else multiplayer.SendRaceFire(kind);}
         public void FillRacePose(MayhemMultiplayer.PoseFrame pose){if(raceDriver!=null)raceDriver.Fill(pose);}
         public void ShowRacePose(MayhemMultiplayer.PoseFrame pose){if(raceDriver!=null)raceDriver.ShowRemote(pose);}
         public void RaceBlast(Vector3 point){Burst(point);PlayAt(downClip,point,.55f);}
@@ -248,8 +249,8 @@ namespace MayhemVR
             if(limit>0){float left=Mathf.Max(0,limit-RaceClock);shipCount.text=MayhemRace.Time(left)+" left";shipFill.fillAmount=Mathf.Clamp01(left/limit);return;}
             shipCount.text="LAP "+Mathf.Min(f.lap+1,Mathf.Max(1,laps))+" / "+laps;shipFill.fillAmount=Mathf.Clamp01((float)f.lap/Mathf.Max(1,laps));
         }
-        string RaceItemText(MayhemFighter f)=>f==null?"":f.raceItem>=0?MayhemRace.ItemName(f.raceItem)+" / A or X fires":"No weapon / drive through ? boxes";
-        string RacePickupText(int item)=>item==(int)WeaponKind.Rocket?"HOMING ROCKET! Press A or X":item==(int)WeaponKind.Mine?"MINE! Press A or X to drop it":"Weapon collected";
+        string RaceItemText(MayhemFighter f)=>f==null?"":f.raceRockets+f.raceMines>0?"ROCKETS "+f.raceRockets+" (A)   MINES "+f.raceMines+" (X)":"No weapon / drive through ? boxes";
+        string RacePickupText(int item)=>item==(int)WeaponKind.Rocket?"HOMING ROCKET! Press A to fire":item==(int)WeaponKind.Mine?"MINE! Press X to drop it behind you":"Weapon collected";
         string RaceStandingsSuffix()=>RaceActive?"\n\n"+(Match!=null?Match.Result:remote?.match?.result??""):"";
         string RaceStatusText()
         {
@@ -312,7 +313,7 @@ namespace MayhemVR
     // ---------------------------------------------------------------- Network
     public sealed partial class MayhemMultiplayer
     {
-        public void SendRaceFire(){if(Connected&&!IsHost)Send(0,new Message{kind="racefire"});else game.RaceFire(LocalId);}
+        public void SendRaceFire(WeaponKind weapon){if(Connected&&!IsHost)Send(0,new Message{kind=weapon==WeaponKind.Mine?"racemine":"racefire"});else game.RaceFire(LocalId,weapon);}
         public string NameOf(ulong id)
         {
             if(id==LocalId)return LocalDisplayName;

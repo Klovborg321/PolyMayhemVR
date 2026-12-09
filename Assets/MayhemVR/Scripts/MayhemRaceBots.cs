@@ -70,7 +70,7 @@ namespace MayhemVR
                     if(ahead>=0&&ahead<22){wanted=pad.offset;if(ahead<=1&&Mathf.Abs(bot.lane-pad.offset)<2.6f&&Elapsed>bot.boostUntil+1)bot.boostUntil=Elapsed+2.2f;break;}
                 }
                 // Weapon boxes when empty-handed.
-                if(f.raceItem<0)foreach(var box in t.ItemBoxes){int ahead=t.Delta(i,box.index);if(ahead>=0&&ahead<16){float best=float.MaxValue;foreach(var other in t.ItemBoxes)if(other.index==box.index&&Mathf.Abs(other.offset-bot.lane)<best){best=Mathf.Abs(other.offset-bot.lane);wanted=other.offset;}break;}}
+                if(f.raceRockets+f.raceMines<2)foreach(var box in t.ItemBoxes){int ahead=t.Delta(i,box.index);if(ahead>=0&&ahead<16){float best=float.MaxValue;foreach(var other in t.ItemBoxes)if(other.index==box.index&&Mathf.Abs(other.offset-bot.lane)<best){best=Mathf.Abs(other.offset-bot.lane);wanted=other.offset;}break;}}
                 // Traffic: move over when a car is just ahead, and back off after a bump.
                 foreach(var other in Fighters.Values)
                 {
@@ -82,7 +82,7 @@ namespace MayhemVR
                 float frac=bot.along-Mathf.Floor(bot.along);i=Mathf.FloorToInt(bot.along);
                 f.position=Vector3.Lerp(t.Lateral(i,bot.lane),t.Lateral(i+1,bot.lane),frac)+Vector3.up*.47f;
                 // Weapons: use what they pick up after a moment.
-                if(f.raceItem>=0){if(bot.fireAt<0)bot.fireAt=Elapsed+1.5f+(float)random.NextDouble()*4;else if(Elapsed>=bot.fireAt){bot.fireAt=-1;RaceFire(f.id);}}
+                if(f.raceRockets+f.raceMines>0){if(bot.fireAt<0)bot.fireAt=Elapsed+1.5f+(float)random.NextDouble()*4;else if(Elapsed>=bot.fireAt){bot.fireAt=-1;RaceFire(f.id,f.raceRockets>0&&(f.raceMines==0||random.NextDouble()<.6)?WeaponKind.Rocket:WeaponKind.Mine);}}
             }
         }
         /// <summary>A bot's car speed, for the engine sound and the wheels.</summary>

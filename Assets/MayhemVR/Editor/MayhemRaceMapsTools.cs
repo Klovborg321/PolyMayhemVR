@@ -236,7 +236,7 @@ namespace MayhemVR.Editor
      var rig=new GameObject("driver rig");made.Add(rig);var trackGo=new GameObject("track");made.Add(trackGo);var tr=trackGo.AddComponent<MayhemVR.MayhemRaceTrack>();tr.carPrefabs=new[]{prefab};
      var drv=rig.AddComponent<MayhemVR.MayhemRaceDriver>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;var type=typeof(MayhemVR.MayhemRaceDriver);
      type.GetField("car",flags).SetValue(drv,car);type.GetField("track",flags).SetValue(drv,tr);
-     type.GetMethod("BuildCabin",flags).Invoke(drv,new object[]{holder,new Color(.15f,.25f,.8f)});type.GetMethod("BuildWheel",flags).Invoke(drv,null);
+     type.GetMethod("BuildCabin",flags).Invoke(drv,new object[]{holder,new Color(.15f,.25f,.8f)});type.GetMethod("BuildWheel",flags).Invoke(drv,null);type.GetMethod("BuildMirror",flags).Invoke(drv,null);var mc=(Camera)type.GetField("mirrorCam",flags).GetValue(drv);mc.Render();
      sb.Append("[real cabin] ");
     }
     // Lift the test rig well above whatever scene is open, so its road and terrain don't cover the car.

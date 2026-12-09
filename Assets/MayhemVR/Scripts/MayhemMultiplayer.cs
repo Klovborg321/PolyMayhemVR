@@ -391,7 +391,7 @@ namespace MayhemVR
                         Broadcast(new Message{kind="pose",pose=pose},from);
                     }
                     else if(packet.kind=="paddle"&&game.IsFootball&&game.IsFighting&&Finite(packet.start)&&Finite(packet.direction)&&packet.direction.sqrMagnitude>.8f&&packet.direction.sqrMagnitude<1.2f&&players.TryGetValue(from,out var paddlePose)&&paddlePose.controlsActive&&Vector3.Distance(paddlePose.head,packet.start)<2.5f)game.Match?.Paddle(from,1,packet.start,packet.direction,Time.unscaledTime,true);
-                    else if(packet.kind=="racefire")game.RaceFire(from);
+                    else if(packet.kind=="racefire")game.RaceFire(from,WeaponKind.Rocket);else if(packet.kind=="racemine")game.RaceFire(from,WeaponKind.Mine);
                     else if(packet.kind=="seat")TakeSeat(from,packet.weapon);
                     else if(packet.kind=="shot") ProcessShot(from,packet);
                     else if(packet.kind=="equip")game.EquipActor(from,packet.weapon);

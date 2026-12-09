@@ -53,7 +53,7 @@ namespace MayhemVR
         public ulong id;public int team,shield=10,life=5,kills,deaths,owned=1,equipped,spawnVersion;
         public int maxShield=10,maxLife=5;
         // Racing: the host fills these in; clients read them from snapshots for the dashboard.
-        public string name="";public int lap,racePoint,raceTotal,place,raceItem=-1,checkpoint;public float lapStart,lastLap,bestLap,finishTime=-1,raceTimer;public bool raceOut;
+        public string name="";public int lap,racePoint,raceTotal,place,raceItem=-1,raceRockets,raceMines,checkpoint;public float lapStart,lastLap,bestLap,finishTime=-1,raceTimer;public bool raceOut;
         public int[] ammo={-1,0,0,0,0,0,0,0};
         public Vector3 position,spawn;public float spawnYaw,respawnAt,nextShield,paintRefillAt,invulnerableUntil;
         public bool Alive=>life>0;

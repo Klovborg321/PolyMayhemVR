@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.XR;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -10,7 +11,7 @@ namespace MayhemVR
 {
     /// <summary>
     /// The local player's race car: arcade physics, a steering wheel you grab (GRIP) and turn with your hands, gas on the right
-    /// trigger, brake / reverse on the left trigger, A or X to fire, B or Y to get back on the track. The VR rig rides
+    /// trigger, brake / reverse on the left trigger, A to fire rockets, X to drop mines, B or Y to get back on the track. The VR rig rides
     /// in the seat (yaw only, so slopes do not tilt your view). Also draws the other players' cars, the boost pads,
     /// rocket and mine effects, and the dashboard (place, lap, lap times, weapon, countdown and the controls hint).
     /// </summary>
@@ -59,7 +60,7 @@ namespace MayhemVR
             if(pads.Count==0)BuildPads();
             if(car==null){var f=game.LocalFighter;if(f!=null)Place(f.spawn,f.spawnYaw);else return;}
             game.Player.SetDrivingHands(true);
-            ReadControls();UpdateRemotes();UpdatePads();UpdateEffects();UpdateDash();AnimateCar();CheckStuck();
+            ReadControls();UpdateRemotes();UpdatePads();UpdateEffects();UpdateDash();AnimateCar();CheckStuck();if(mirrorCam!=null)mirrorCam.enabled=Time.frameCount%2==0;
         }
         void Teardown()
         {
@@ -69,7 +70,7 @@ namespace MayhemVR
             foreach(var e in effects)if(e.t!=null)Destroy(e.t.gameObject);effects.Clear();
             if(game!=null&&game.Player!=null)game.Player.SetDrivingHands(false);track=null;shownLap=-1;shownOut=shownFinish=greenShown=false;
         }
-        void OnDestroy(){Teardown();foreach(var m in materials.Values)Destroy(m);if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);}
+        void OnDestroy(){Teardown();if(mirrorTexture!=null){mirrorTexture.Release();Destroy(mirrorTexture);}foreach(var m in materials.Values)Destroy(m);if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);}
         /// <summary>Puts the car on the grid or back on the track (the host moved this player's spawn).</summary>
         public void Place(Vector3 ground,float yaw)
         {
@@ -88,7 +89,7 @@ namespace MayhemVR
                 body=go.AddComponent<Rigidbody>();body.mass=1000;body.linearDamping=0;body.angularDamping=1.5f;body.interpolation=RigidbodyInterpolation.Interpolate;body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
                 ownBox=go.AddComponent<BoxCollider>();var box=ownBox;box.size=BodySize;box.center=new Vector3(0,.15f,0);box.sharedMaterial=new PhysicsMaterial("Car body"){dynamicFriction=.05f,staticFriction=.05f,bounciness=.15f,frictionCombine=PhysicsMaterialCombine.Minimum};
                 body.centerOfMass=new Vector3(0,-.35f,0);
-                BuildWheel();BuildDash();
+                BuildWheel();BuildDash();BuildMirror();
                 engineSource=go.AddComponent<AudioSource>();engineSource.clip=EngineClip;engineSource.loop=true;engineSource.spatialBlend=0;engineSource.playOnAwake=false;engineSource.Play();
                 sfxSource=go.AddComponent<AudioSource>();sfxSource.spatialBlend=0;sfxSource.playOnAwake=false;
             }
@@ -252,6 +253,23 @@ namespace MayhemVR
             colour*=mat.HasProperty("_BaseColor")?mat.GetColor("_BaseColor"):Color.white;colour.a=1;
             paints[mat]=colour;return colour;
         }
+        Camera mirrorCam;RenderTexture mirrorTexture;
+        /// <summary>
+        /// Rear-view mirror at the top middle of the view. A small camera behind the car's tail looks back into a
+        /// low-res texture, redrawn every other frame to keep the Quest cost down; the picture is flipped like a mirror.
+        /// </summary>
+        void BuildMirror()
+        {
+            mirrorTexture=new RenderTexture(384,112,16){name="Rear-view mirror",antiAliasing=1};mirrorTexture.Create();
+            var camGo=new GameObject("Rear-view camera");camGo.transform.SetParent(car,false);camGo.transform.localPosition=new Vector3(0,1.35f,-2.9f);camGo.transform.localRotation=Quaternion.Euler(6,180,0);
+            mirrorCam=camGo.AddComponent<Camera>();mirrorCam.targetTexture=mirrorTexture;mirrorCam.stereoTargetEye=StereoTargetEyeMask.None;mirrorCam.fieldOfView=28;mirrorCam.nearClipPlane=.3f;mirrorCam.farClipPlane=160;mirrorCam.depth=-10;
+            mirrorCam.cullingMask&=~(1<<5);var extra=mirrorCam.GetUniversalAdditionalCameraData();if(extra!=null){extra.renderShadows=false;extra.renderPostProcessing=false;extra.antialiasing=UnityEngine.Rendering.Universal.AntialiasingMode.None;}
+            var mount=new GameObject("Mirror").transform;mount.SetParent(car,false);mount.localPosition=Seat+new Vector3(0,.24f,1.15f);mount.localRotation=Quaternion.Euler(-12,0,0);mount.gameObject.layer=2;
+            Box(mount,"Mirror frame",new Vector3(0,0,.012f),new Vector3(.44f,.14f,.02f),Lit(new Color(.07f,.07f,.08f),.4f));
+            var glass=GameObject.CreatePrimitive(PrimitiveType.Quad);glass.name="Mirror glass";glass.layer=2;glass.transform.SetParent(mount,false);glass.transform.localScale=new Vector3(.41f,.12f,1);
+            Discard(glass.GetComponent<Collider>());var r=glass.GetComponent<Renderer>();r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            var m=new Material(Shader.Find("Universal Render Pipeline/Unlit")??Shader.Find("Unlit/Texture"));m.mainTexture=mirrorTexture;m.SetTexture("_BaseMap",mirrorTexture);m.color=Color.white;m.SetTextureScale("_BaseMap",new Vector2(-1,1));m.SetTextureOffset("_BaseMap",new Vector2(1,0));m.mainTextureScale=new Vector2(-1,1);m.mainTextureOffset=new Vector2(1,0);r.sharedMaterial=m;
+        }
         void BuildWheel()
         {
             rim.Clear();rimState=-1;
@@ -297,10 +315,10 @@ namespace MayhemVR
         void ReadControls()
         {
             var f=game.LocalFighter;bool canDrive=game.RaceGreen&&f!=null&&f.Alive&&!f.raceOut;
-            float gas=0,stop=0,stickSteer=0;bool fire=false,reset=false;var player=game.Player;
+            float gas=0,stop=0,stickSteer=0;bool fire=false,reset=false,fireA=false,fireX=false;var player=game.Player;
             if(player.IsVR)
             {
-                gas=Trigger(false);stop=Trigger(true);fire=Primary(false)||Primary(true);reset=Secondary(false)||Secondary(true);
+                gas=Trigger(false);stop=Trigger(true);fireA=Primary(false);fireX=Primary(true);fire=fireA||fireX;reset=Secondary(false)||Secondary(true);
                 // Steering: grab the wheel rim with GRIP (one or both hands) and turn it like a real wheel. The rig is moved
                 // into the seat first, so the hands are measured against where the car is this frame, even at full speed.
                 SnapRig();
@@ -340,7 +358,13 @@ namespace MayhemVR
             }
             float s=wheelAngle/120f;steer=Mathf.Abs(wheelAngle)<3?0:Mathf.Clamp(s,-1,1);
             gasInput=gas;throttle=canDrive?gas:0;brake=canDrive?stop:0;parked=!canDrive;
-            if(fire&&!firePressed&&canDrive&&f.raceItem>=0){game.RequestRaceFire();player.PulseHand(-1,.4f,.1f);}
+            // A (right hand) shoots rockets forward, X (left hand) drops mines behind; the keyboard's fire key does either.
+            if(fire&&!firePressed&&canDrive)
+            {
+                bool keyboard=!fireA&&!fireX;bool mine=fireX||keyboard&&f.raceRockets==0;
+                if(mine?f.raceMines>0:f.raceRockets>0){game.RequestRaceFire(mine?WeaponKind.Mine:WeaponKind.Rocket);player.PulseHand(mine?0:1,.4f,.1f);}
+                else if(f.raceRockets+f.raceMines>0)Notice(mine?"NO MINES - A fires a rocket":"NO ROCKETS - X drops a mine",new Color(1,.85f,.2f),1.2f);
+            }
             firePressed=fire;
             if(reset&&!resetPressed&&canDrive)BackOnTrack();
             resetPressed=reset;
@@ -583,7 +607,7 @@ namespace MayhemVR
             // (countdown, GO!, LAP 2, WRONG WAY) that show for a moment and go away.
             dash=Panel("Race notices",Seat+new Vector3(0,-.1f,1.35f),new Vector2(900,170),0);dash.transform.localRotation=Quaternion.identity;dash.transform.localScale=Vector3.one*.0009f;
             dashNotice=DashText(dash.transform,"Notice",Vector2.zero,new Vector2(900,170),80,Color.white);dashNotice.gameObject.AddComponent<Outline>().effectColor=Color.black;
-            hud=Panel("Race HUD",Seat+new Vector3(0,.3f,1.6f),new Vector2(760,120),.4f);hud.transform.localRotation=Quaternion.Euler(-14,0,0);hud.transform.localScale=Vector3.one*.0008f;
+            hud=Panel("Race HUD",Seat+new Vector3(0,.5f,1.6f),new Vector2(760,120),.4f);hud.transform.localRotation=Quaternion.Euler(-14,0,0);hud.transform.localScale=Vector3.one*.0008f;
             hudLine=DashText(hud.transform,"HUD line",new Vector2(0,26),new Vector2(740,64),52,Color.white);hudLine.supportRichText=true;
             dashTimes=DashText(hud.transform,"Speed and lap times",new Vector2(0,-30),new Vector2(740,48),38,new Color(.8f,.95f,1));dashTimes.supportRichText=true;
             // Minimap, upper right: the road ahead turns as you turn (your car points up), other cars as orange dots.
@@ -594,7 +618,7 @@ namespace MayhemVR
             miniSelf=Dot(mini.transform,"You",22,new Color(.3f,1,.4f));miniSelf.localRotation=Quaternion.Euler(0,0,45);
             hint=Panel("Controls hint",Seat+new Vector3(0,-.04f,1f),new Vector2(1000,200),.7f);hint.transform.localRotation=Quaternion.Euler(25,0,0);hint.transform.localScale=Vector3.one*.0005f;
             hintText=DashText(hint.transform,"Controls",Vector2.zero,new Vector2(980,190),36,Color.white);
-            hintText.text="Hold GRIP on the wheel with both hands and turn it\nRIGHT TRIGGER = gas    LEFT TRIGGER = brake    A/X = fire    B/Y = back on track";
+            hintText.text="Hold GRIP on the wheel with both hands and turn it\nRIGHT TRIGGER = gas    LEFT TRIGGER = brake    A = rocket    X = mine    B/Y = back on track";
         }
         const int MiniDots=140;const float MiniMetresPerPixel=1.1f;static readonly Vector2 MiniSelfAt=new Vector2(0,-80);
         RectTransform Dot(Transform parent,string name,float size,Color color)
@@ -652,7 +676,7 @@ namespace MayhemVR
                 if(game.CurrentMission==MayhemMission.CheckpointRush&&f.raceTimer>lastTimer+1&&game.RaceGreen)Notice("+"+Mathf.RoundToInt(f.raceTimer-lastTimer)+" s",new Color(.4f,1,.5f),1.2f);
                 lastTimer=f.raceTimer;
                 string togo=game.CurrentMission==MayhemMission.CheckpointRush?"<color=#7CFF8A>"+Mathf.CeilToInt(f.raceTimer)+" s LEFT</color>":game.RaceTimeLimit>0?MayhemRace.Time(Mathf.Max(0,game.RaceTimeLimit-game.RaceClock))+" LEFT":f.finishTime>=0?"FINISHED":laps-f.lap<=1?"<color=#FFD54A>FINAL LAP</color>":(laps-f.lap)+" LAPS TO GO";
-                string weapon=f.raceItem>=0?"    <color=#FF77E6>"+MayhemRace.ItemName(f.raceItem).ToUpperInvariant()+"</color>":"";
+                string weapon=(f.raceRockets>0?"    <color=#FF77E6>ROCKET x"+f.raceRockets+"</color>":"")+(f.raceMines>0?"    <color=#FFA040>MINE x"+f.raceMines+"</color>":"");
                 hudLine.text="P"+f.place+"/"+cars+"    "+togo+weapon+(f.shield>0?"    <color=#66D9FF>SHIELD</color>":"")+(game.CurrentMission==MayhemMission.BattleRace?"    <color=#FF6B5E>LIFE "+f.life+"</color>":"");
             }
             if(countdown>=0&&countdown<=3){int c=Mathf.CeilToInt(countdown);if(c!=lastBeep&&c>=1){lastBeep=c;sfxSource?.PlayOneShot(MayhemSynth.Beep(false),.7f*game.EffectsVolume);}}
