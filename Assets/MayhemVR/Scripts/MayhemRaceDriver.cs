@@ -20,7 +20,7 @@ namespace MayhemVR
         const int Mask=~(1<<2);const float RideHeight=.42f;
         // Driver's eye inside the race car models: above the bonnet (which tops out at .84 here) and under the roof (1.27),
         // just behind the windscreen. The track's own seat is for the plain box car.
-        static readonly Vector3 PackSeat=new Vector3(0,.98f,-.4f);
+        static readonly Vector3 PackSeat=new Vector3(0,1.1f,-.4f);
         Vector3 Seat=>track.carPrefabs!=null&&track.carPrefabs.Length>0?PackSeat:track.seat;
         static readonly Vector3 BodySize=new Vector3(2.1f,.8f,4.7f);
         static readonly Vector2[] Corners={new Vector2(-.9f,-1.5f),new Vector2(.9f,-1.5f),new Vector2(-.9f,1.45f),new Vector2(.9f,1.45f)};
@@ -117,26 +117,105 @@ namespace MayhemVR
             // in view. The model is a hollow shell drawn from outside only, and its bonnet slopes away below the cowl, so
             // from the seat you'd look straight through to the wheels and bumper: a dashboard, door trims, roof lining and
             // windscreen pillars close it in like a real cabin.
-            if(parent==car&&model!=null)
-            {
-                var dark=new Color(.08f,.08f,.1f);var trim=new Color(.17f,.17f,.19f);var paint=Paint(model,colour);
-                Shape(holder,"Dashboard",PrimitiveType.Cube,new Vector3(0,.79f,.72f),new Vector3(1.95f,.18f,.9f),dark);
-                Shape(holder,"Dash top",PrimitiveType.Cube,new Vector3(0,.89f,.55f),new Vector3(1.7f,.03f,.5f),trim);
-                Shape(holder,"Cowl",PrimitiveType.Cube,new Vector3(0,.885f,1.05f),new Vector3(1.9f,.04f,.16f),paint);
-                Shape(holder,"Cabin floor",PrimitiveType.Cube,new Vector3(0,.02f,-.25f),new Vector3(1.95f,.04f,2.5f),dark);
-                Shape(holder,"Footwell",PrimitiveType.Cube,new Vector3(0,.36f,1.12f),new Vector3(1.95f,.72f,.06f),dark);
-                Shape(holder,"Roof lining",PrimitiveType.Cube,new Vector3(0,1.19f,-.45f),new Vector3(1.8f,.03f,.9f),trim);
-                foreach(int side in new[]{-1,1})
-                {
-                    Shape(holder,"Door trim",PrimitiveType.Cube,new Vector3(side*.97f,.38f,-.2f),new Vector3(.06f,.72f,2.2f),trim);
-                    Shape(holder,"Door sill",PrimitiveType.Cube,new Vector3(side*.93f,.75f,-.2f),new Vector3(.12f,.05f,2.2f),paint);
-                    Shape(holder,"Windscreen pillar",PrimitiveType.Cube,new Vector3(side*.86f,1.04f,.45f),new Vector3(.05f,.05f,.98f),dark).transform.localRotation=Quaternion.Euler(20,0,0);
-                }
-            }
+            if(parent==car&&model!=null)BuildCabin(holder,Paint(model,colour));
             // Coloured light bar so you can tell the cars (and teams) apart at a glance.
             Shape(holder,"Player light bar",PrimitiveType.Cube,new Vector3(0,1.33f,-.65f),new Vector3(.9f,.1f,.18f),colour);
             Shape(holder,"Player antenna",PrimitiveType.Cylinder,new Vector3(.5f,1.25f,-1.6f),new Vector3(.03f,.55f,.03f),new Color(.1f,.1f,.1f));
             Shape(holder,"Player pennant",PrimitiveType.Cube,new Vector3(.5f,1.72f,-1.75f),new Vector3(.02f,.22f,.3f),colour);
+        }
+        Transform speedNeedle,revNeedle;
+        readonly Dictionary<string,Material> litMaterials=new Dictionary<string,Material>();
+        /// <summary>A lit material (the cockpit needs shading; the rest of the race props are unlit).</summary>
+        Material Lit(Color c,float smooth,float metal=0,Color emission=default)
+        {
+            var key=c+"|"+smooth+"|"+metal+"|"+emission;if(litMaterials.TryGetValue(key,out var m))return m;
+            m=new Material(Shader.Find("Universal Render Pipeline/Lit")??Shader.Find("Standard")){enableInstancing=true};
+            m.SetColor("_BaseColor",c);m.color=c;m.SetFloat("_Smoothness",smooth);m.SetFloat("_Metallic",metal);
+            if(emission.maxColorComponent>0){m.EnableKeyword("_EMISSION");m.SetColor("_EmissionColor",emission);m.globalIlluminationFlags=MaterialGlobalIlluminationFlags.None;}
+            litMaterials[key]=m;return m;
+        }
+        Material RimMat(int state)=>state==2?Lit(new Color(.08f,.2f,.1f),.45f,0,new Color(.15f,.8f,.3f)):state==1?Lit(new Color(.2f,.16f,.05f),.45f,0,new Color(.6f,.45f,.08f)):Lit(new Color(.06f,.06f,.065f),.4f);
+        GameObject MeshShape(Transform parent,string name,Mesh mesh,Vector3 position,Quaternion rotation,Material material)
+        {
+            var go=new GameObject(name);go.layer=2;go.transform.SetParent(parent,false);go.transform.SetLocalPositionAndRotation(position,rotation);
+            go.AddComponent<MeshFilter>().sharedMesh=mesh;var r=go.AddComponent<MeshRenderer>();r.sharedMaterial=material;r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;return go;
+        }
+        static Mesh Torus(float radius,float tube,int around,int sides)
+        {
+            var v=new List<Vector3>();var n=new List<Vector3>();var t=new List<int>();
+            for(int i=0;i<=around;i++){float a=i*Mathf.PI*2/around;var c=new Vector3(Mathf.Cos(a),Mathf.Sin(a),0);
+                for(int j=0;j<=sides;j++){float b=j*Mathf.PI*2/sides;var dir=c*Mathf.Cos(b)+Vector3.forward*Mathf.Sin(b);v.Add(c*radius+dir*tube);n.Add(dir);}}
+            for(int i=0;i<around;i++)for(int j=0;j<sides;j++){int a0=i*(sides+1)+j,a1=a0+sides+1;t.AddRange(new[]{a0,a0+1,a1,a1,a0+1,a1+1});}
+            var m=new Mesh{name="Torus"};m.SetVertices(v);m.SetNormals(n);m.SetTriangles(t,0);m.RecalculateBounds();FixWinding(m);return m;
+        }
+        /// <summary>A shape swept sideways: the profile is (z,y) points; the ends curve back by wrap, like a wraparound dash.</summary>
+        static Mesh Loft(Vector2[] profile,float halfWidth,float wrap,int steps)
+        {
+            var v=new List<Vector3>();var t=new List<int>();int k=profile.Length;
+            for(int i=0;i<=steps;i++){float x=Mathf.Lerp(-halfWidth,halfWidth,i/(float)steps);float back=wrap*(x/halfWidth)*(x/halfWidth);foreach(var p in profile)v.Add(new Vector3(x,p.y,p.x-back));}
+            for(int i=0;i<steps;i++)for(int j=0;j<k-1;j++){int a0=i*k+j,a1=a0+k;t.AddRange(new[]{a0,a1,a0+1,a0+1,a1,a1+1});}
+            var m=new Mesh{name="Loft"};m.SetVertices(v);m.SetTriangles(t,0);m.RecalculateNormals();m.RecalculateBounds();return DoubleSided(m);
+        }
+        // Torus winding follows its normals; lofts are drawn from both sides (you see some of them from behind).
+        static void FixWinding(Mesh m){var v=m.vertices;var n=m.normals;var t=m.triangles;for(int i=0;i<t.Length;i+=3){var f=Vector3.Cross(v[t[i+1]]-v[t[i]],v[t[i+2]]-v[t[i]]);if(Vector3.Dot(f,n[t[i]])<0){(t[i+1],t[i+2])=(t[i+2],t[i+1]);}}m.triangles=t;}
+        static Mesh DoubleSided(Mesh m)
+        {
+            var v=m.vertices;var n=m.normals;var t=m.triangles;int c=v.Length;var v2=new Vector3[c*2];var n2=new Vector3[c*2];var t2=new int[t.Length*2];
+            for(int i=0;i<c;i++){v2[i]=v[i];v2[i+c]=v[i];n2[i]=n[i];n2[i+c]=-n[i];}
+            for(int i=0;i<t.Length;i+=3){t2[i]=t[i];t2[i+1]=t[i+1];t2[i+2]=t[i+2];t2[t.Length+i]=t[i]+c;t2[t.Length+i+1]=t[i+2]+c;t2[t.Length+i+2]=t[i+1]+c;}
+            m.vertices=v2;m.normals=n2;m.triangles=t2;m.RecalculateBounds();return m;
+        }
+        Material Box(Transform parent,string name,Vector3 position,Vector3 size,Material material,float pitch=0)
+        {
+            var go=Shape(parent,name,PrimitiveType.Cube,position,size,Color.white);go.transform.localRotation=Quaternion.Euler(pitch,0,0);go.GetComponent<Renderer>().sharedMaterial=material;return material;
+        }
+        /// <summary>
+        /// The inside of your own car. The pack model is a hollow shell drawn from outside only, so this adds what you'd
+        /// see from the seat: a low wraparound dash with a gauge binnacle (speed and revs needles), centre console, door
+        /// cards with painted tops, headliner, slim windscreen pillars and a mirror. Positions are in the car's frame and
+        /// fit the pack cars (windscreen base z 1.1 / y .87, roof inside 1.22).
+        /// </summary>
+        void BuildCabin(Transform holder,Color paint)
+        {
+            var plastic=Lit(new Color(.09f,.09f,.1f),.28f);var soft=Lit(new Color(.16f,.16f,.17f),.15f);var lining=Lit(new Color(.5f,.5f,.52f),.05f,0,new Color(.16f,.16f,.17f));
+            var painted=Lit(paint,.8f,.25f);var chrome=Lit(new Color(.8f,.8f,.82f),.9f,1);var carpet=Lit(new Color(.06f,.06f,.065f),0);
+            // Dash: rounded lip toward you, long low top running out to the windscreen.
+            MeshShape(holder,"Dashboard",Loft(new[]{new Vector2(.34f,.5f),new Vector2(.31f,.66f),new Vector2(.31f,.72f),new Vector2(.33f,.75f),new Vector2(.38f,.765f),new Vector2(.6f,.78f),new Vector2(.9f,.81f),new Vector2(1.08f,.86f),new Vector2(1.14f,.87f),new Vector2(1.16f,.6f)},.97f,.1f,24),Vector3.zero,Quaternion.identity,plastic);
+            MeshShape(holder,"Cowl",Loft(new[]{new Vector2(1.04f,.855f),new Vector2(1.1f,.872f),new Vector2(1.17f,.875f)},.95f,.1f,24),Vector3.zero,Quaternion.identity,painted);
+            // Gauge binnacle straight ahead, hooded, with two glowing dials.
+            var pod=new GameObject("Gauges").transform;pod.SetParent(holder,false);pod.localPosition=new Vector3(0,.91f,.52f);pod.localScale=Vector3.one*1.35f;pod.localRotation=Quaternion.Euler(-12,0,0);pod.gameObject.layer=2;
+            MeshShape(pod,"Binnacle",Loft(new[]{new Vector2(.02f,-.07f),new Vector2(0,-.06f),new Vector2(0,.06f),new Vector2(-.05f,.085f),new Vector2(-.04f,.1f),new Vector2(.06f,.1f),new Vector2(.14f,.06f),new Vector2(.14f,-.07f)},.21f,.04f,10),Vector3.zero,Quaternion.identity,plastic);
+            var face=Lit(new Color(.02f,.02f,.03f),.6f,0,new Color(.02f,.05f,.09f));var glow=Lit(new Color(.3f,.6f,1f),.5f,0,new Color(.35f,.75f,1.3f));var needleMat=Lit(new Color(1,.25f,.1f),.5f,0,new Color(1.6f,.35f,.1f));
+            foreach(int side in new[]{-1,1})
+            {
+                var dial=new GameObject(side<0?"Speedometer":"Rev counter").transform;dial.SetParent(pod,false);dial.localPosition=new Vector3(side*.09f,-.004f,-.004f);dial.localScale=Vector3.one*.78f;dial.gameObject.layer=2;
+                var disc=Shape(dial,"Face",PrimitiveType.Cylinder,Vector3.zero,new Vector3(.14f,.002f,.14f),Color.white);disc.transform.localRotation=Quaternion.Euler(90,0,0);disc.GetComponent<Renderer>().sharedMaterial=face;
+                MeshShape(dial,"Bezel",Torus(.072f,.006f,28,6),Vector3.zero,Quaternion.identity,chrome);
+                for(int i=0;i<=8;i++){float a=(120-i*30)*Mathf.Deg2Rad;var tick=Shape(dial,"Tick",PrimitiveType.Cube,new Vector3(Mathf.Sin(a)*-.055f,Mathf.Cos(a)*.055f,-.002f),new Vector3(.004f,.014f,.002f),Color.white);tick.transform.localRotation=Quaternion.Euler(0,0,(120-i*30));tick.GetComponent<Renderer>().sharedMaterial=i>=7&&side>0?needleMat:glow;}
+                var pivot=new GameObject("Needle").transform;pivot.SetParent(dial,false);pivot.localPosition=new Vector3(0,0,-.004f);pivot.gameObject.layer=2;
+                Shape(pivot,"Needle",PrimitiveType.Cube,new Vector3(0,.025f,0),new Vector3(.004f,.052f,.002f),Color.white).GetComponent<Renderer>().sharedMaterial=needleMat;
+                if(side<0)speedNeedle=pivot;else revNeedle=pivot;
+            }
+            // Centre console and the floor.
+            MeshShape(holder,"Console",Loft(new[]{new Vector2(-.45f,.02f),new Vector2(-.45f,.42f),new Vector2(-.4f,.46f),new Vector2(.2f,.5f),new Vector2(.33f,.66f),new Vector2(.36f,.6f),new Vector2(.36f,.02f)},.13f,0,2),Vector3.zero,Quaternion.identity,soft);
+            Box(holder,"Gear lever",new Vector3(0,.55f,-.05f),new Vector3(.025f,.14f,.025f),chrome);Box(holder,"Gear knob",new Vector3(0,.63f,-.05f),new Vector3(.05f,.05f,.05f),plastic);
+            Box(holder,"Cabin floor",new Vector3(0,.02f,-.25f),new Vector3(1.95f,.04f,2.5f),carpet);Box(holder,"Footwell",new Vector3(0,.33f,1.14f),new Vector3(1.95f,.62f,.05f),carpet);
+            // Door cards: padded trim, armrest, painted top rail with a chrome handle.
+            foreach(int side in new[]{-1,1})
+            {
+                Box(holder,"Door card",new Vector3(side*.975f,.38f,-.15f),new Vector3(.05f,.72f,2.3f),soft);
+                Box(holder,"Door rail",new Vector3(side*.95f,.755f,-.2f),new Vector3(.09f,.035f,2.1f),painted);
+                Box(holder,"Armrest",new Vector3(side*.92f,.55f,-.35f),new Vector3(.08f,.05f,.5f),plastic);
+                Box(holder,"Door handle",new Vector3(side*.93f,.63f,.12f),new Vector3(.02f,.025f,.12f),chrome);
+                // Slim windscreen pillar from the dash corner up to the roof.
+                var bottom=new Vector3(side*.9f,.87f,1.06f);var top=new Vector3(side*.82f,1.2f,.02f);var pillar=Shape(holder,"Windscreen pillar",PrimitiveType.Cylinder,(bottom+top)*.5f,new Vector3(.045f,(top-bottom).magnitude*.5f,.045f),Color.white);
+                pillar.transform.localRotation=Quaternion.FromToRotation(Vector3.up,top-bottom);pillar.GetComponent<Renderer>().sharedMaterial=plastic;
+            }
+            // Headliner and rear-view mirror.
+            MeshShape(holder,"Headliner",Loft(new[]{new Vector2(-1f,1.2f),new Vector2(-.5f,1.225f),new Vector2(-.2f,1.22f),new Vector2(-.12f,1.205f)},.9f,0,8),Vector3.zero,Quaternion.identity,lining);
+            Box(holder,"Mirror stalk",new Vector3(0,1.18f,-.1f),new Vector3(.02f,.06f,.02f),plastic);
+            var mirror=Shape(holder,"Rear-view mirror",PrimitiveType.Cube,new Vector3(0,1.135f,-.08f),new Vector3(.2f,.055f,.025f),Color.white);mirror.transform.localRotation=Quaternion.Euler(8,0,0);mirror.GetComponent<Renderer>().sharedMaterial=plastic;
+            Box(holder,"Mirror glass",new Vector3(0,1.135f,-.095f),new Vector3(.185f,.042f,.004f),Lit(new Color(.55f,.65f,.75f),.95f,1),8);
         }
         static readonly Dictionary<Material,Color> paints=new Dictionary<Material,Color>();
         /// <summary>The car body's main paint colour (from its texture), for the parts of the cabin that are painted metal.</summary>
@@ -160,12 +239,15 @@ namespace MayhemVR
         void BuildWheel()
         {
             rim.Clear();rimState=-1;
-            wheelFrame=new GameObject("Steering wheel").transform;wheelFrame.SetParent(car,false);wheelFrame.localPosition=Seat+new Vector3(0,-.27f,.42f);wheelFrame.localRotation=Quaternion.Euler(22,0,0);
+            wheelFrame=new GameObject("Steering wheel").transform;wheelFrame.SetParent(car,false);wheelFrame.localPosition=Seat+new Vector3(0,-.31f,.42f);wheelFrame.localRotation=Quaternion.Euler(22,0,0);
             wheelSpin=new GameObject("Turning part").transform;wheelSpin.SetParent(wheelFrame,false);
-            for(int i=0;i<20;i++){float a=i*Mathf.PI*2/20;var seg=Shape(wheelSpin,"Rim",PrimitiveType.Cylinder,new Vector3(Mathf.Cos(a)*.18f,Mathf.Sin(a)*.18f,0),new Vector3(.032f,.03f,.032f),new Color(.08f,.08f,.09f));seg.transform.localRotation=Quaternion.Euler(0,0,a*Mathf.Rad2Deg);rim.Add(seg.GetComponent<Renderer>());}
-            for(int i=0;i<3;i++){float a=(i*120-90)*Mathf.Deg2Rad;var spoke=Shape(wheelSpin,"Spoke",PrimitiveType.Cube,new Vector3(Mathf.Cos(a)*.09f,Mathf.Sin(a)*.09f,0),new Vector3(.17f,.025f,.02f),new Color(.25f,.27f,.3f));spoke.transform.localRotation=Quaternion.Euler(0,0,i*120-90);}
-            Shape(wheelSpin,"Hub",PrimitiveType.Cylinder,Vector3.zero,new Vector3(.08f,.02f,.08f),new Color(.9f,.7f,.1f)).transform.localRotation=Quaternion.Euler(90,0,0);
-            Shape(wheelFrame,"Column",PrimitiveType.Cylinder,new Vector3(0,0,.2f),new Vector3(.05f,.2f,.05f),new Color(.15f,.15f,.17f)).transform.localRotation=Quaternion.Euler(90,0,0);
+            // Leather rim (one smooth ring), three brushed spokes and a centre boss in the car's colour.
+            var rimGo=MeshShape(wheelSpin,"Rim",Torus(RimRadius,.019f,40,10),Vector3.zero,Quaternion.identity,RimMat(0));rim.Add(rimGo.GetComponent<Renderer>());
+            var metal=Lit(new Color(.55f,.57f,.6f),.75f,.8f);
+            for(int i=0;i<3;i++){float a=(i*120-90)*Mathf.Deg2Rad;var spoke=Shape(wheelSpin,"Spoke",PrimitiveType.Cube,new Vector3(Mathf.Cos(a)*.085f,Mathf.Sin(a)*.085f,.004f),new Vector3(.15f,.03f,.012f),Color.white);spoke.transform.localRotation=Quaternion.Euler(0,0,i*120-90);spoke.GetComponent<Renderer>().sharedMaterial=metal;}
+            var boss=Shape(wheelSpin,"Hub",PrimitiveType.Cylinder,new Vector3(0,0,.006f),new Vector3(.075f,.012f,.075f),Color.white);boss.transform.localRotation=Quaternion.Euler(90,0,0);boss.GetComponent<Renderer>().sharedMaterial=Lit(new Color(.1f,.1f,.11f),.5f);
+            var badge=Shape(wheelSpin,"Badge",PrimitiveType.Cylinder,new Vector3(0,0,-.002f),new Vector3(.035f,.004f,.035f),Color.white);badge.transform.localRotation=Quaternion.Euler(90,0,0);badge.GetComponent<Renderer>().sharedMaterial=Lit(new Color(.9f,.7f,.15f),.8f,.9f);
+            var column=Shape(wheelFrame,"Column",PrimitiveType.Cylinder,new Vector3(0,0,.17f),new Vector3(.055f,.16f,.055f),Color.white);column.transform.localRotation=Quaternion.Euler(90,0,0);column.GetComponent<Renderer>().sharedMaterial=Lit(new Color(.07f,.07f,.08f),.3f);
         }
         // ------------------------------------------------------------ Controls
         static float XrAxis(XRNode node,InputFeatureUsage<float> usage){var d=InputDevices.GetDeviceAtXRNode(node);return d.isValid&&d.TryGetFeatureValue(usage,out float v)?v:0;}
@@ -225,7 +307,7 @@ namespace MayhemVR
                 else wheelAngle=Mathf.MoveTowards(wheelAngle,0,90*Time.deltaTime); // let go: the wheel slowly centres itself
                 previousHeld=held;
                 // The rim lights up when a hand can grab it, and turns green while held.
-                int state=held!=0?2:near!=0?1:0;if(state!=rimState){rimState=state;var m=Mat(state==2?new Color(.2f,.75f,.3f):state==1?new Color(.85f,.7f,.15f):new Color(.08f,.08f,.09f));foreach(var r in rim)if(r!=null)r.sharedMaterial=m;}
+                int state=held!=0?2:near!=0?1:0;if(state!=rimState){rimState=state;var m=RimMat(state);foreach(var r in rim)if(r!=null)r.sharedMaterial=m;}
                 if(canDrive&&held==0&&Time.time-lastHands>4&&Mathf.Abs(speed)<3&&Time.time>=noticeUntil)Notice("GRAB THE WHEEL",new Color(1,.85f,.2f),1);
             }
             else
@@ -303,6 +385,7 @@ namespace MayhemVR
         }
         void AnimateCar()
         {
+            if(speedNeedle!=null){speedNeedle.localRotation=Quaternion.Euler(0,0,120-240*Mathf.Clamp01(Mathf.Abs(speed)/BoostSpeed));revNeedle.localRotation=Quaternion.Euler(0,0,120-240*rpm);}
             // Engine: revs follow the gas trigger (press and release on the grid to rev it) and climb with speed.
             float speedFrac=Mathf.Clamp01(Mathf.Abs(speed)/MaxSpeed);float wanted=Mathf.Clamp01(Mathf.Max(speedFrac*.8f+gasInput*.25f,gasInput*(parked?.95f:.55f)));
             rpm=Mathf.MoveTowards(rpm,wanted,(wanted>rpm?2.8f:1.4f)*Time.deltaTime);
@@ -458,13 +541,13 @@ namespace MayhemVR
             // One small HUD only, high in the view so the road stays clear: line 1 = place, laps, weapon, shield, life;
             // line 2 = speed and lap times. The "dashboard" is now just an invisible holder for short notices
             // (countdown, GO!, LAP 2, WRONG WAY) that show for a moment and go away.
-            dash=Panel("Race notices",Seat+new Vector3(0,.12f,1.6f),new Vector2(900,170),0);dash.transform.localRotation=Quaternion.identity;dash.transform.localScale=Vector3.one*.0009f;
+            dash=Panel("Race notices",Seat+new Vector3(0,-.1f,1.35f),new Vector2(900,170),0);dash.transform.localRotation=Quaternion.identity;dash.transform.localScale=Vector3.one*.0009f;
             dashNotice=DashText(dash.transform,"Notice",Vector2.zero,new Vector2(900,170),80,Color.white);dashNotice.gameObject.AddComponent<Outline>().effectColor=Color.black;
-            hud=Panel("Race HUD",Seat+new Vector3(0,.52f,1.5f),new Vector2(760,120),.4f);hud.transform.localRotation=Quaternion.Euler(-14,0,0);hud.transform.localScale=Vector3.one*.0008f;
+            hud=Panel("Race HUD",Seat+new Vector3(0,.3f,1.6f),new Vector2(760,120),.4f);hud.transform.localRotation=Quaternion.Euler(-14,0,0);hud.transform.localScale=Vector3.one*.0008f;
             hudLine=DashText(hud.transform,"HUD line",new Vector2(0,26),new Vector2(740,64),52,Color.white);hudLine.supportRichText=true;
             dashTimes=DashText(hud.transform,"Speed and lap times",new Vector2(0,-30),new Vector2(740,48),38,new Color(.8f,.95f,1));dashTimes.supportRichText=true;
             // Minimap, upper right: the road ahead turns as you turn (your car points up), other cars as orange dots.
-            mini=Panel("Race minimap",Seat+new Vector3(.6f,.28f,1.1f),new Vector2(260,260),.6f);mini.transform.localRotation=Quaternion.Euler(-10,28,0);mini.transform.localScale=Vector3.one*.0007f;
+            mini=Panel("Race minimap",Seat+new Vector3(.62f,.18f,1.2f),new Vector2(260,260),.6f);mini.transform.localRotation=Quaternion.Euler(-10,28,0);mini.transform.localScale=Vector3.one*.0007f;
             for(int i=0;i<MiniDots;i++)miniRoad.Add(Dot(mini.transform,"Road",9,new Color(.85f,.85f,.8f,.95f)));
             miniFinish=Dot(mini.transform,"Finish line",16,new Color(1,.85f,.2f));
             for(int i=0;i<MayhemRace.MaxCars;i++)miniCars.Add(Dot(mini.transform,"Car",18,new Color(1,.45f,.1f)));

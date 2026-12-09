@@ -48,7 +48,7 @@ namespace MayhemVR.Editor
       var data=AssetDatabase.LoadAssetAtPath<TerrainData>("Assets/MayhemVR/Race/Maps/"+map.key+" terrain.asset");
       foreach(var t in scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Terrain>(true))){sb.Append("before "+(t.terrainData?t.terrainData.name:"null")+"; ");t.terrainData=data;var c=t.GetComponent<TerrainCollider>();if(c)c.terrainData=data;sb.Append("after "+(t.terrainData?t.terrainData.name+" h "+t.SampleHeight(Vector3.zero):"null")+"; ");}
       UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene,true);return sb.ToString();}
-    case "cockpit":CockpitBoth=parts.Length>4&&parts[4]=="both";CockpitSide=parts.Length>4&&parts[4]=="side";CockpitCabin=parts.Length>4&&parts[4]=="cabin";return Cockpit(int.Parse(parts[1]),float.Parse(parts[2],System.Globalization.CultureInfo.InvariantCulture),float.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture));
+    case "cockpit":CockpitBoth=parts.Length>4&&parts[4]=="both";CockpitSide=parts.Length>4&&parts[4]=="side";CockpitCabin=parts.Length>4&&parts[4]=="cabin";CockpitReal=parts.Length>4&&parts[4]=="real";return Cockpit(int.Parse(parts[1]),float.Parse(parts[2],System.Globalization.CultureInfo.InvariantCulture),float.Parse(parts[3],System.Globalization.CultureInfo.InvariantCulture));
     case "necroscan":return NecroScan();
     case "chunks":return Chunks();
     case "buildfixes":return BuildFixes();
@@ -197,7 +197,7 @@ namespace MayhemVR.Editor
    return sb.ToString();
   }
   /// <summary>Driver's-eye picture of a pack car (same placement as the race driver) on a grey floor: Library/cockpit.png.</summary>
-  static bool CockpitBoth,CockpitSide,CockpitCabin;
+  static bool CockpitBoth,CockpitSide,CockpitCabin,CockpitReal;
   static string Cockpit(int index,float seatY,float seatZ)
   {
    var sb=new StringBuilder();var made=new System.Collections.Generic.List<GameObject>();
@@ -230,6 +230,15 @@ namespace MayhemVR.Editor
      Box(new Vector3(0,.79f,.72f),new Vector3(1.95f,.18f,.9f),0,.08f);Box(new Vector3(0,.89f,.55f),new Vector3(1.7f,.03f,.5f),0,.17f);Box(new Vector3(0,1.19f,-.45f),new Vector3(1.8f,.03f,.9f),0,.17f);
      Box(new Vector3(0,.02f,-.25f),new Vector3(1.95f,.04f,2.5f),0,.08f);Box(new Vector3(0,.36f,1.12f),new Vector3(1.95f,.72f,.06f),0,.08f);
      foreach(int side in new[]{-1,1}){Box(new Vector3(side*.97f,.46f,-.2f),new Vector3(.06f,.56f,2.2f),0,.17f);Box(new Vector3(side*.93f,.73f,-.2f),new Vector3(.12f,.04f,2.2f),0,.08f);Box(new Vector3(side*.86f,1.04f,.45f),new Vector3(.05f,.05f,.98f),20,.08f);}}
+    if(CockpitReal)
+    {
+     // The game's own cockpit: a driver component on a stand-in car, with a track that has the pack cars.
+     var rig=new GameObject("driver rig");made.Add(rig);var trackGo=new GameObject("track");made.Add(trackGo);var tr=trackGo.AddComponent<MayhemVR.MayhemRaceTrack>();tr.carPrefabs=new[]{prefab};
+     var drv=rig.AddComponent<MayhemVR.MayhemRaceDriver>();var flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Public;var type=typeof(MayhemVR.MayhemRaceDriver);
+     type.GetField("car",flags).SetValue(drv,car);type.GetField("track",flags).SetValue(drv,tr);
+     type.GetMethod("BuildCabin",flags).Invoke(drv,new object[]{holder,new Color(.15f,.25f,.8f)});type.GetMethod("BuildWheel",flags).Invoke(drv,null);
+     sb.Append("[real cabin] ");
+    }
     // Lift the test rig well above whatever scene is open, so its road and terrain don't cover the car.
     var lift=Vector3.up*400;car.position+=lift;floor.transform.position+=lift;cam.transform.position+=lift;
     var rt=new RenderTexture(1280,720,24);cam.targetTexture=rt;cam.Render();RenderTexture.active=rt;var tex=new Texture2D(1280,720,TextureFormat.RGB24,false);tex.ReadPixels(new Rect(0,0,1280,720),0,0);tex.Apply();RenderTexture.active=null;
