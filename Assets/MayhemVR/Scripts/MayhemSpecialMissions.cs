@@ -23,7 +23,7 @@ namespace MayhemVR
         void BeginSpecial()
         {
             Wave=WaveSpawned=WaveResolved=0;nextZombie=waveStarts=0;Goals[0]=Goals[1]=0;BallVelocity=Vector3.zero;ballResetUntil=0;
-            zombiePaths.Clear();zombieSteps.Clear();previousPaddles.Clear();paddleTimes.Clear();paddleReady.Clear();
+            zombiePaths.Clear();zombieRouteCache.Clear();ballProp=null;zombieSteps.Clear();previousPaddles.Clear();paddleTimes.Clear();paddleReady.Clear();
             if(Mission==MayhemMission.Football)
             {
                 AddProp(MayhemPropKind.Ball,world.FootballCenter+Vector3.up*2);
@@ -53,7 +53,8 @@ namespace MayhemVR
             if(Pvp&&world.HasPvpSpawns)return world.PvpPosition(team==1?1:0,index%4);
             return world.FootballCenter+world.FootballRotation*new Vector3((index%4-1.5f)*4,1.3f,team==1?world.FootballHalfSize.y*.62f:-world.FootballHalfSize.y*.62f);
         }
-        MayhemPropFrame Ball()=>Props.Find(p=>p.kind==(int)MayhemPropKind.Ball);
+        MayhemPropFrame ballProp;
+        MayhemPropFrame Ball(){if(ballProp==null||ballProp.kind!=(int)MayhemPropKind.Ball){ballProp=null;foreach(var p in Props)if(p.kind==(int)MayhemPropKind.Ball){ballProp=p;break;}}return ballProp;}
         public void Paddle(ulong player,int hand,Vector3 position,Vector3 forward,float now,bool press=false)
             =>Paddle(player,hand,position,Quaternion.LookRotation(forward),now,press);
         public void Paddle(ulong player,int hand,Vector3 position,Quaternion rotation,float now,bool press=false)
@@ -103,6 +104,7 @@ namespace MayhemVR
                     int count=game.gameObject.scene.GetPhysicsScene().SphereCast(ball.position,1,delta.normalized,ballHits,distance,~4,QueryTriggerInteraction.Ignore);
                     for(int h=0;h<count;h++)
                     {
+                        if(ballHits[h].distance>=nearest)continue; // only the nearest blocker matters: skip the hierarchy lookups for the rest
                         var target=ballHits[h].collider.GetComponentInParent<MayhemHitTarget>();
                         if(target!=null||ballHits[h].collider.GetComponentInParent<MayhemRaider>()!=null)continue;
                         if(ballHits[h].distance<nearest){nearest=ballHits[h].distance;normal=ballHits[h].normal;}
@@ -137,18 +139,31 @@ namespace MayhemVR
             {
                 int routeIndex=random.Next(world.ZombieRoutes.Count);if(world.ZombieRoutes.Count>1&&routeIndex==lastZombieRoute)routeIndex=(routeIndex+1+random.Next(world.ZombieRoutes.Count-1))%world.ZombieRoutes.Count;lastZombieRoute=routeIndex;
                 var route=world.ZombieRoutes[routeIndex];
-                int team=Pvp?WaveSpawned%2:-1;var building=Props.Find(p=>p.kind==(int)MayhemPropKind.DefenceBuilding&&p.team==team);
+                int team=Pvp?WaveSpawned%2:-1;var building=DefenceBuilding(team);
                 var path=route;
-                if(Pvp&&!world.HasDefenceFence){path=MayhemGroundPaths.Find(game.gameObject.scene.GetPhysicsScene(),world.CourseBounds,route[0],building.position,world.DefenceRadius-1);}
+                // PvP without a fence: one A* search per route and team, cached for the rest of the match (not per zombie).
+                if(Pvp&&!world.HasDefenceFence&&building!=null)
+                {
+                    var key=(routeIndex,team);
+                    if(!zombieRouteCache.TryGetValue(key,out path)){path=MayhemGroundPaths.Find(game.gameObject.scene.GetPhysicsScene(),world.CourseBounds,route[0],building.position,world.DefenceRadius-1);zombieRouteCache[key]=path;}
+                    if(path==null)
+                    {
+                        // This approach is blocked: try another route later; only fail when no route reaches this team's building.
+                        bool any=false;for(int r=0;r<world.ZombieRoutes.Count;r++)if(!zombieRouteCache.TryGetValue((r,team),out var known)||known!=null){any=true;break;}
+                        if(!any){Fail("A zombie approach route became blocked. Clear the roads or move the defence marker.");return;}
+                        nextZombie=Elapsed+.2f;goto Walk;
+                    }
+                }
                 if(path!=null)
                 {
                     var zombie=Props.Find(p=>p.kind==(int)MayhemPropKind.Zombie&&!p.active);
                     if(zombie==null)zombie=AddProp(MayhemPropKind.Zombie,path[0],-1,team);
                     zombie.position=path[0];zombie.team=team;zombie.health=3;zombie.active=true;zombiePaths[zombie.id]=path;zombieSteps[zombie.id]=1;zombieSpeeds[zombie.id]=.8f+(float)random.NextDouble()*.45f;WaveSpawned++;Spawned++;
                 }
-                else {Fail("A zombie approach route became blocked. Clear the roads or move the defence marker.");return;}
                 nextZombie=Elapsed+(.35f+(float)random.NextDouble()*1.25f)/EnemySpeed;
             }
+            Walk:
+            var buildingA=DefenceBuilding(Pvp?0:-1);var buildingB=Pvp?DefenceBuilding(1):buildingA;
             foreach(var zombie in Props)
             {
                 if(zombie.kind!=(int)MayhemPropKind.Zombie||!zombie.active||!zombiePaths.TryGetValue(zombie.id,out var path))continue;
@@ -156,7 +171,7 @@ namespace MayhemVR
                 float step=dt*(2.5f+Wave*.22f)*EnemySpeed*(zombieSpeeds.TryGetValue(zombie.id,out float pace)?pace:1);
                 zombie.position=Vector3.MoveTowards(zombie.position,goal,step);if(delta.sqrMagnitude>.01f)zombie.rotation=Quaternion.LookRotation(new Vector3(delta.x,0,delta.z));
                 if(Vector3.Distance(zombie.position,goal)<.08f){if(index<path.Count-1)zombieSteps[zombie.id]=index+1;else ZombieBreach(zombie);}
-                var building=Props.Find(p=>p.kind==(int)MayhemPropKind.DefenceBuilding&&p.team==zombie.team);
+                var building=zombie.team==1?buildingB:buildingA;
                 if(zombie.active&&building!=null&&(world.HasDefenceFence?world.InsideDefenceFence(zombie.position):Vector2.Distance(new Vector2(zombie.position.x,zombie.position.z),new Vector2(building.position.x,building.position.z))<world.DefenceRadius))ZombieBreach(zombie);
             }
             if(WaveSpawned==WaveSize&&WaveResolved==WaveSize)
@@ -169,6 +184,8 @@ namespace MayhemVR
                 else {Wave++;WaveSize=MayhemRules.ZombiesForPlayers(Fighters.Count);WaveSpawned=WaveResolved=0;Cue(MayhemFeedbackKind.Wave,world.DefenceCenter,amount:Wave);waveStarts=nextZombie=Elapsed+12;}
             }
         }
+        readonly Dictionary<(int,int),List<Vector3>> zombieRouteCache=new Dictionary<(int,int),List<Vector3>>();
+        MayhemPropFrame DefenceBuilding(int team){foreach(var p in Props)if(p.kind==(int)MayhemPropKind.DefenceBuilding&&p.team==team)return p;return null;}
         void ZombieBreach(MayhemPropFrame zombie)
         {
             if(!zombie.active)return;zombie.active=false;WaveResolved++;Cue(MayhemFeedbackKind.Breach,zombie.position);
