@@ -324,6 +324,7 @@ namespace MayhemVR
                 environment=Child("Level Environment").AddComponent<CityEnvironment>();
             }
             stage=FindAnyObjectByType<MayhemStage>();
+            if(stage!=null&&stage.playAreaSize.x>0&&stage.playAreaSize.y>0)cityBounds=new Bounds(new Vector3(stage.playAreaCenter.x,cityBounds.center.y,stage.playAreaCenter.z),new Vector3(stage.playAreaSize.x,cityBounds.size.y,stage.playAreaSize.y));
             if(missionWorld!=null)missionWorld.ReadDefenceLayout(stage);
             
             if(player!=null)

@@ -13,6 +13,7 @@ namespace MayhemVR
         [Header("PvP spawn locations")]
         [Tooltip("Blue team spawn anchor. Point its forward arrow into the course. Convoy uses A for escorts.")]public Transform pvpSpawnA;
         [Tooltip("Red team spawn anchor. Convoy uses B for attackers and swaps teams for round two.")]public Transform pvpSpawnB;
+        [Tooltip("Optional playable area (inside the walls). Zero size uses the extent of every mesh in the scene.")] public Vector3 playAreaCenter;public Vector2 playAreaSize;
         [Tooltip("Random chooses a different mission on replay.")] public MayhemMission mission=MayhemMission.Random;
         public MayhemMission[] availableMissions={MayhemMission.Invasion,MayhemMission.HiddenFlag,MayhemMission.Sabotage,MayhemMission.Convoy};
         [Tooltip("Optional checked hiding spots; runtime also finds concealed positions.")] public Transform[] hidingSpots;

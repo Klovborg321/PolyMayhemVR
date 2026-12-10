@@ -212,7 +212,7 @@ namespace MayhemVR {
    boardName.text="YOUR NAME: "+LocalDisplayName+"   (change)";
    if(g!=null)
    {
-    detailPicture.texture=MayhemArcade.Picture(g);detailTitle.text=g.title;detailBlurb.text=g.blurb;
+    int shownMap=mapList.Count==1?mapList[0]:arcadeMap>0&&arcadeMap<=mapList.Count?mapList[arcadeMap-1]:-1;detailPicture.texture=shownMap>0?MayhemArcade.MapPicture(game.CourseScene(shownMap),g.colour):MayhemArcade.Picture(g);detailTitle.text=g.title;detailBlurb.text=g.blurb;
     detailModeHeading.gameObject.SetActive(g.variants.Length>1);
     for(int i=0;i<variantButtons.Count;i++){bool exists=i<g.variants.Length&&g.variants.Length>1;variantButtons[i].transform.parent.gameObject.SetActive(exists);if(exists){var option=g.variants[i];variantButtons[i].text=option.label;Tint(variantButtons[i],i==arcadeVariant);}}
     detailMap.text="MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   (tap to pick)":"");detailMap.transform.parent.GetComponent<BoxCollider>().enabled=ArcadeMaps(v).Count>1;

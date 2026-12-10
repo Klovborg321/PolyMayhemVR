@@ -166,7 +166,7 @@ namespace MayhemVR
             Application.onBeforeRender += BeforeRender;
         }
         public void Teleport(Vector3 position,float facing)
-        {stageFloorHeight=position.y-hoverHeight;transform.SetPositionAndRotation(position,Quaternion.Euler(0,facing,0));yaw=facing;pitch=0;if(groundedOnly)SnapToGround();}
+        {stageFloorHeight=position.y-hoverHeight;hasSafeGround=false;transform.SetPositionAndRotation(position,Quaternion.Euler(0,facing,0));yaw=facing;pitch=0;if(groundedOnly)SnapToGround();}
         public void SetFlightFloor(float altitude){stageFloorHeight=altitude-hoverHeight;}
         public void ResetPose()
         {
