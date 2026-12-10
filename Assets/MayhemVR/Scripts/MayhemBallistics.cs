@@ -58,6 +58,9 @@ namespace MayhemVR
                 if(victim!=null&&targets.Add(victim))victim.Hit(shooter,weapon,start);
             }
         }
+        // Shared buffers: Fire runs on the main thread only, so one hit array and comparer serve every pellet (no per-shot garbage).
+        static readonly RaycastHit[] FireHits=new RaycastHit[512];
+        static readonly Comparer<RaycastHit> ByDistance=Comparer<RaycastHit>.Create((a,b)=>a.distance.CompareTo(b.distance));
         public static ShotResult Fire(Vector3 start, Vector3 forward, WeaponKind weapon, bool damage)
             => Fire(start,forward,weapon,damage,Physics.defaultPhysicsScene);
         public static ShotResult Fire(Vector3 start, Vector3 forward, WeaponKind weapon, bool damage, PhysicsScene world,ulong shooter=0)
@@ -69,7 +72,7 @@ namespace MayhemVR
             var result = new ShotResult { Ends = new Vector3[pellets] };
             var touched = new HashSet<MayhemSegment>();
             var touchedPilots=new HashSet<MayhemRaider>();var touchedTargets=new HashSet<MayhemHitTarget>();
-            var hits=new RaycastHit[512];
+            var hits=FireHits;
             forward.Normalize();
             var basis = Quaternion.LookRotation(forward);
             for (int i = 0; i < pellets; i++)
@@ -83,7 +86,7 @@ namespace MayhemVR
                 if(weapon==WeaponKind.Paint)direction=(forward+basis*(Vector3)(UnityEngine.Random.insideUnitCircle*.05f)).normalized;
                 result.Ends[i] = start + direction * range;
                 int hitCount=world.SphereCast(start,Radius(weapon),direction,hits,range,~4,QueryTriggerInteraction.Ignore);
-                Array.Sort(hits,0,hitCount,Comparer<RaycastHit>.Create((a,b)=>a.distance.CompareTo(b.distance)));
+                Array.Sort(hits,0,hitCount,ByDistance);
                 int penetrated = 0;
                 for(int h=0;h<hitCount;h++)
                 {

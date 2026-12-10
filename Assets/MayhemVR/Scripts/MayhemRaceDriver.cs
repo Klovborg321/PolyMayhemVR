@@ -70,7 +70,7 @@ namespace MayhemVR
             foreach(var e in effects)if(e.t!=null)Destroy(e.t.gameObject);effects.Clear();
             if(game!=null&&game.Player!=null)game.Player.SetDrivingHands(false);track=null;shownLap=-1;shownOut=shownFinish=greenShown=false;
         }
-        void OnDestroy(){Teardown();if(mirrorTexture!=null){mirrorTexture.Release();Destroy(mirrorTexture);}foreach(var m in materials.Values)Destroy(m);if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);}
+        void OnDestroy(){Teardown();if(mirrorTexture!=null){mirrorTexture.Release();Destroy(mirrorTexture);}if(mirrorMaterial!=null)Destroy(mirrorMaterial);foreach(var m in materials.Values)Destroy(m);if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);}
         /// <summary>Puts the car on the grid or back on the track (the host moved this player's spawn).</summary>
         public void Place(Vector3 ground,float yaw)
         {
@@ -272,13 +272,14 @@ namespace MayhemVR
             colour*=mat.HasProperty("_BaseColor")?mat.GetColor("_BaseColor"):Color.white;colour.a=1;
             paints[mat]=colour;return colour;
         }
-        Camera mirrorCam;RenderTexture mirrorTexture;
+        Camera mirrorCam;RenderTexture mirrorTexture;Material mirrorMaterial;
         /// <summary>
         /// Rear-view mirror at the top middle of the view. A small camera behind the car's tail looks back into a
         /// low-res texture, redrawn every other frame to keep the Quest cost down; the picture is flipped like a mirror.
         /// </summary>
         void BuildMirror()
         {
+            if(mirrorTexture!=null){if(mirrorCam!=null)mirrorCam.targetTexture=null;mirrorTexture.Release();Destroy(mirrorTexture);} // one per race car built, not one per race
             mirrorTexture=new RenderTexture(384,112,16){name="Rear-view mirror",antiAliasing=1};mirrorTexture.Create();
             var camGo=new GameObject("Rear-view camera");camGo.transform.SetParent(car,false);camGo.transform.localPosition=new Vector3(0,1.35f,-2.9f);camGo.transform.localRotation=Quaternion.Euler(6,180,0);
             mirrorCam=camGo.AddComponent<Camera>();mirrorCam.targetTexture=mirrorTexture;mirrorCam.stereoTargetEye=StereoTargetEyeMask.None;mirrorCam.fieldOfView=28;mirrorCam.nearClipPlane=.3f;mirrorCam.farClipPlane=160;mirrorCam.depth=-10;
@@ -287,7 +288,7 @@ namespace MayhemVR
             Box(mount,"Mirror frame",new Vector3(0,0,.012f),new Vector3(.44f,.14f,.02f),Lit(new Color(.07f,.07f,.08f),.4f));
             var glass=GameObject.CreatePrimitive(PrimitiveType.Quad);glass.name="Mirror glass";glass.layer=2;glass.transform.SetParent(mount,false);glass.transform.localScale=new Vector3(.41f,.12f,1);
             Discard(glass.GetComponent<Collider>());var r=glass.GetComponent<Renderer>();r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            var m=new Material(Shader.Find("Universal Render Pipeline/Unlit")??Shader.Find("Unlit/Texture"));m.mainTexture=mirrorTexture;m.SetTexture("_BaseMap",mirrorTexture);m.color=Color.white;m.SetTextureScale("_BaseMap",new Vector2(-1,1));m.SetTextureOffset("_BaseMap",new Vector2(1,0));m.mainTextureScale=new Vector2(-1,1);m.mainTextureOffset=new Vector2(1,0);r.sharedMaterial=m;
+            if(mirrorMaterial!=null)Destroy(mirrorMaterial);var m=mirrorMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit")??Shader.Find("Unlit/Texture"));m.mainTexture=mirrorTexture;m.SetTexture("_BaseMap",mirrorTexture);m.color=Color.white;m.SetTextureScale("_BaseMap",new Vector2(-1,1));m.SetTextureOffset("_BaseMap",new Vector2(1,0));m.mainTextureScale=new Vector2(-1,1);m.mainTextureOffset=new Vector2(1,0);r.sharedMaterial=m;
         }
         void BuildWheel()
         {

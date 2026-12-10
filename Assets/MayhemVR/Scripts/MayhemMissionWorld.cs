@@ -181,15 +181,15 @@ namespace MayhemVR
                 }
                 else{travel=Vector3.Distance(visual.position,prop.position);visual.position=prop.position;visual.rotation=prop.rotation;}
                 if(prop.kind==(int)MayhemPropKind.Truck&&travel<3)foreach(Transform child in visual)if(child.name=="Wheel")child.Rotate(Vector3.up,travel*90,Space.Self);
-                var label=visual.GetComponentInChildren<TextMesh>(true);if(label!=null&&game!=null&&game.Player!=null){label.gameObject.SetActive(Vector3.Distance(game.Player.BodyPosition,prop.position)<7);label.transform.rotation=Quaternion.LookRotation(label.transform.position-game.Player.View.position);}
-                if(prop.kind==(int)MayhemPropKind.Flag){var cloth=visual.Find("Rippling flag");if(cloth!=null)cloth.localRotation=Quaternion.Euler(0,Mathf.Sin(Time.time*3)*8,0);var beam=visual.Find(CarriedFlagBeam);if(beam!=null){bool carried=prop.carrier!=ulong.MaxValue||prop.alienCarrier>=0;if(beam.gameObject.activeSelf!=carried)beam.gameObject.SetActive(carried);if(carried){beam.rotation=Quaternion.identity;beam.localPosition=Quaternion.Inverse(visual.rotation)*Vector3.up*BeamHeight*.5f;}}}
-                AnimateThemeProp(visual,prop);AnimateRaceProp(visual,prop);
+                var parts=PartsOf(visual);var label=parts.label;if(label!=null&&game!=null&&game.Player!=null){label.gameObject.SetActive(Vector3.Distance(game.Player.BodyPosition,prop.position)<7);label.transform.rotation=Quaternion.LookRotation(label.transform.position-game.Player.View.position);}
+                if(prop.kind==(int)MayhemPropKind.Flag){var cloth=parts.cloth;if(cloth!=null)cloth.localRotation=Quaternion.Euler(0,Mathf.Sin(Time.time*3)*8,0);var beam=parts.beam;if(beam!=null){bool carried=prop.carrier!=ulong.MaxValue||prop.alienCarrier>=0;if(beam.gameObject.activeSelf!=carried)beam.gameObject.SetActive(carried);if(carried){beam.rotation=Quaternion.identity;beam.localPosition=Quaternion.Inverse(visual.rotation)*Vector3.up*BeamHeight*.5f;}}}
+                AnimateThemeProp(visual,prop);AnimateRaceProp(visual,prop,parts);
                 bool near=(MayhemPropKind)prop.kind!=MayhemPropKind.Weapon||(game!=null&&game.Player!=null&&Vector3.Distance(game.Player.BodyPosition,prop.position)<24);
                 visual.gameObject.SetActive(prop.active&&near);
-                var target=visual.GetComponent<MayhemHitTarget>();if(target!=null){target.index=prop.id;target.team=prop.team;}
+                var target=parts.target;if(target!=null){target.index=prop.id;target.team=prop.team;}
             }
             removedProps.Clear();foreach(var pair in visuals)if(!live.Contains(pair.Key))removedProps.Add(pair.Key);
-            foreach(var id in removedProps){MayhemSwarm.DestroyOwned(visuals[id].gameObject);visuals.Remove(id);replicaTargets.Remove(id);}
+            foreach(var id in removedProps){parts.Remove(visuals[id]);MayhemSwarm.DestroyOwned(visuals[id].gameObject);visuals.Remove(id);replicaTargets.Remove(id);}
             if(!isReplica)replicaTargets.Clear();
         }
         struct ReplicaTarget{public Vector3 Position;public Quaternion Rotation;public float Received;public MayhemPropFrame Prop;}
@@ -214,7 +214,7 @@ namespace MayhemVR
                 }
                 else visual.position=Vector3.Lerp(visual.position,target.Position,blend);
                 visual.rotation=Quaternion.Slerp(visual.rotation,target.Rotation,blend);
-                if(visual.gameObject.activeSelf){AnimateThemeProp(visual,target.Prop);AnimateRaceProp(visual,target.Prop);}
+                if(visual.gameObject.activeSelf){AnimateThemeProp(visual,target.Prop);AnimateRaceProp(visual,target.Prop,PartsOf(visual));}
             }
         }
         const string CarriedFlagBeam="Carried flag beam";const float BeamHeight=80;
@@ -303,7 +303,17 @@ namespace MayhemVR
             if(footballCourt!=null){footballCourt.Restore();MayhemSwarm.DestroyOwned(footballCourt.gameObject);}
             var go=new GameObject("Open football playfield collision");go.transform.SetParent(transform,false);footballCourt=go.AddComponent<MayhemFootballCourt>();footballCourt.Build(stage,FootballCenter,FootballRotation,FootballHalfSize,FootballGoalHalfWidth,FootballGoalHeight);
         }
-        public void Clear(){if(footballCourt!=null){footballCourt.Restore();MayhemSwarm.DestroyOwned(footballCourt.gameObject);footballCourt=null;}foreach(var visual in visuals.Values)if(visual!=null)MayhemSwarm.DestroyOwned(visual.gameObject);visuals.Clear();replicaTargets.Clear();HidingSpots.Clear();OuterSpots.Clear();Route.Clear();SpawnPoints.Clear();ZombieRoutes.Clear();}
+        // Per-visual parts looked up once instead of Find / GetComponent for every prop every frame (Quest CPU).
+        sealed class VisualParts{public TextMesh label;public Transform cloth,beam,spin,mineLight;public MayhemHitTarget target;public TextMesh[] faceLabels;}
+        readonly Dictionary<Transform,VisualParts> parts=new Dictionary<Transform,VisualParts>();
+        VisualParts PartsOf(Transform visual)
+        {
+            if(parts.TryGetValue(visual,out var p))return p;
+            var faces=new List<TextMesh>();foreach(var t in visual.GetComponentsInChildren<TextMesh>(true))if(t.transform.parent==visual)faces.Add(t);
+            p=new VisualParts{label=visual.GetComponentInChildren<TextMesh>(true),cloth=visual.Find("Rippling flag"),beam=visual.Find(CarriedFlagBeam),spin=visual.Find("Race spin"),mineLight=visual.Find("Mine light"),target=visual.GetComponent<MayhemHitTarget>(),faceLabels=faces.ToArray()};
+            parts[visual]=p;return p;
+        }
+        public void Clear(){parts.Clear();if(footballCourt!=null){footballCourt.Restore();MayhemSwarm.DestroyOwned(footballCourt.gameObject);footballCourt=null;}foreach(var visual in visuals.Values)if(visual!=null)MayhemSwarm.DestroyOwned(visual.gameObject);visuals.Clear();replicaTargets.Clear();HidingSpots.Clear();OuterSpots.Clear();Route.Clear();SpawnPoints.Clear();ZombieRoutes.Clear();}
         void OnDestroy(){Clear();pickupModels?.Dispose();foreach(var material in materials.Values)MayhemSwarm.DestroyOwned(material);foreach(var mesh in meshes)MayhemSwarm.DestroyOwned(mesh);}
     }
 }

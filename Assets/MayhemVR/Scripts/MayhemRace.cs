@@ -304,12 +304,12 @@ namespace MayhemVR
             }
             return true;
         }
-        void AnimateRaceProp(Transform visual,MayhemPropFrame prop)
+        void AnimateRaceProp(Transform visual,MayhemPropFrame prop,VisualParts parts)
         {
             var kind=(MayhemPropKind)prop.kind;if(!RaceKind(kind))return;
-            if(kind==MayhemPropKind.RaceMine){var light=visual.Find("Mine light");if(light!=null)light.gameObject.SetActive(Mathf.Repeat(Time.time*2.5f,1)<.5f);return;}
-            var spin=visual.Find("Race spin");if(spin!=null){spin.localRotation=Quaternion.Euler(0,Time.time*90,0);spin.localPosition=Vector3.up*Mathf.Sin(Time.time*2.2f+prop.id)*.12f;}
-            foreach(var label in visual.GetComponentsInChildren<TextMesh>())if(label.transform.parent==visual&&game!=null&&game.Player!=null)label.transform.rotation=Quaternion.LookRotation(label.transform.position-game.Player.View.position);
+            if(kind==MayhemPropKind.RaceMine){var light=parts.mineLight;if(light!=null)light.gameObject.SetActive(Mathf.Repeat(Time.time*2.5f,1)<.5f);return;}
+            var spin=parts.spin;if(spin!=null){spin.localRotation=Quaternion.Euler(0,Time.time*90,0);spin.localPosition=Vector3.up*Mathf.Sin(Time.time*2.2f+prop.id)*.12f;}
+            if(game!=null&&game.Player!=null)foreach(var label in parts.faceLabels)if(label.gameObject.activeInHierarchy)label.transform.rotation=Quaternion.LookRotation(label.transform.position-game.Player.View.position);
         }
     }
     // ---------------------------------------------------------------- Network
