@@ -144,7 +144,7 @@ namespace MayhemVR
             if(alreadyPaid&&frame.match.complete)resultMessage+="\nYour reward: +"+stagePrize+" credits\nThe host can replay before the countdown ends.";
         }
         public void RestartCoopRun(){if(!networkClient)StartRun(true);}
-        public bool StartSelectedSession(bool solo=false){if(stageLoading){MenuError="Please wait for the course to finish loading.";return false;}if(!PlanSession(solo))return false;sessionSolo=solo;networkClient=false;StartRun(true);return true;}
+        public bool StartSelectedSession(bool solo=false){if(stageLoading){MenuError="Please wait for the course to finish loading.";return false;}if(!PlanSession(solo))return false;ResetSeries();sessionSolo=solo;networkClient=false;StartRun(true);return true;}
         void StartRun(bool fromFirstStage=false)
         {
             StopLobbyPractice();explosives.Clear();runId++;earnedCredits=score=0;level=1;paidReward=false;lastSpawn=-1;remote=null;
@@ -232,7 +232,7 @@ namespace MayhemVR
                     if(Match.Complete||Match.Failed||Match.SwapPending)
                     {
                         explosives.Clear();phase=Match.Failed?Phase.GameOver:Phase.Cleared;phaseUntil=Time.unscaledTime+5;resultMessage=Match.Result;replayUntil=Match.SwapPending?0:Time.unscaledTime+MayhemSessionSettings.ReplaySeconds;
-                        PayRewardIfNeeded(Match.Complete,Match.Winner,Match.TeamDeathmatch,Match.Mission);
+                        PayRewardIfNeeded(Match.Complete,Match.Winner,Match.TeamDeathmatch,Match.Mission);if(!Match.SwapPending)CountSeriesRound();
                     }
                 }
                 missionWorld.Synchronize(Match.Props,false);

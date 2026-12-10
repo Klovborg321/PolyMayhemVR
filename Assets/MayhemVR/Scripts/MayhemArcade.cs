@@ -84,6 +84,9 @@ namespace MayhemVR {
   static readonly int[] LapChoices={0,1,2,3,4,5,7,10};
   static bool LapRace(MayhemArcadeVariant v)=>v!=null&&MayhemRules.IsRace(v.mission)&&v.mission!=MayhemMission.FastestLap&&v.mission!=MayhemMission.CheckpointRush;
   void CycleLaps(){if(!CanConfigure)return;int i=System.Array.IndexOf(LapChoices,game.Session.raceLaps);game.Session.raceLaps=LapChoices[(i+1)%LapChoices.Length];ArcadeChanged();}
+  static readonly int[] WinChoices={1,2,3,4,5,7,10};
+  // Round wins that end the game (everyone back to the lobby); every game has it, like laps for races.
+  void CycleWins(){if(!CanConfigure)return;int i=System.Array.IndexOf(WinChoices,game.Session.RoundsToWin);game.Session.roundsToWin=WinChoices[(i+1)%WinChoices.Length];ArcadeChanged();}
   void CycleDifficulty(){if(!CanConfigure)return;game.Session.difficulty=(MayhemDifficulty)(((int)game.Session.difficulty+1)%3);ArcadeChanged();}
   void ArcadeChanged(){if(PickedGame!=null)ApplyArcadeChoice(false);game.ClearMenuError();if(IsHost){NormalizeSeats();PublishLobby();}nextTabRefresh=0;}
   void PlayArcadeSolo()
@@ -139,7 +142,7 @@ namespace MayhemVR {
   // ---------------------------------------------------------------- board UI
   GameObject boardPanel,detailPanel,lobbyNoRoom;readonly List<Text> tileLabels=new List<Text>();readonly List<RawImage> tilePictures=new List<RawImage>();int boardPage;GameObject boardPrevious,boardNext;
   RawImage detailPicture;GameObject mapPanel,mapPrevious,mapNext;Text mapHeading;readonly List<Text> mapLabels=new List<Text>();readonly List<RawImage> mapPictures=new List<RawImage>();int mapBoardPage;const int MapsPerPage=6;
-  Text joinHeading,joinHost,detailModeHeading,detailTitle,detailBlurb,detailMap,detailDifficulty,detailLaps,detailSolo,detailOnline,detailFind,boardName;readonly List<Text> variantButtons=new List<Text>();
+  Text joinHeading,joinHost,detailModeHeading,detailTitle,detailBlurb,detailMap,detailDifficulty,detailLaps,detailWins,detailSolo,detailOnline,detailFind,boardName;readonly List<Text> variantButtons=new List<Text>();
   readonly List<Text> spotButtons=new List<Text>();Text lobbyBench,lobbyMode,lobbyMap,lobbyDifficulty;
   const int TilesPerPage=6;
   RawImage Picture(Text button,float inset,float bottom)
@@ -169,7 +172,7 @@ namespace MayhemVR {
    detailBlurb=Caption("Game blurb","",330,124,580,84,24);
    detailModeHeading=Caption("Ways heading","MODE",330,56,580,34,22);
    for(int i=0;i<6;i++){int option=i;variantButtons.Add(Control("",190+i%2*285,-4-i/2*58,275,50,()=>{if(!CanConfigure||PickedGame==null||option>=PickedGame.variants.Length)return;int before=arcadeMap>0?ArcadeMaps(PickedVariant)[Mathf.Min(arcadeMap,ArcadeMaps(PickedVariant).Count)-1]:0;arcadeVariant=option;int keep=ArcadeMaps(PickedVariant).IndexOf(before);arcadeMap=keep>=0?keep+1:0;ArcadeChanged();},22));}
-   detailMap=Control("",-300,-146,572,52,OpenMapBoard,24);detailDifficulty=Control("",330,-176,572,50,CycleDifficulty,22);detailLaps=Control("",-300,-198,572,44,CycleLaps,22);
+   detailMap=Control("",-300,-146,572,52,OpenMapBoard,24);detailDifficulty=Control("",190,-176,275,50,CycleDifficulty,22);detailWins=Control("",475,-176,275,50,CycleWins,22);detailLaps=Control("",-300,-198,572,44,CycleLaps,22);
    detailSolo=Control("PLAY SOLO",-200,-270,420,96,PlayArcadeSolo,36);detailOnline=Control("PLAY ONLINE",260,-270,420,96,PlayArcadeOnline,36);detailFind=detailOnline;
    Control("< BACK",-530,-270,150,96,()=>{arcadeDetail=false;},26);
    // Map board: one picture tile per map the chosen game can be played on, plus a random pick.
@@ -219,7 +222,7 @@ namespace MayhemVR {
     detailModeHeading.gameObject.SetActive(g.variants.Length>1);
     for(int i=0;i<variantButtons.Count;i++){bool exists=i<g.variants.Length&&g.variants.Length>1;variantButtons[i].transform.parent.gameObject.SetActive(exists);if(exists){var option=g.variants[i];variantButtons[i].text=option.label;Tint(variantButtons[i],i==arcadeVariant);}}
     detailMap.text="MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   (tap to pick)":"");detailMap.transform.parent.GetComponent<BoxCollider>().enabled=ArcadeMaps(v).Count>1;
-    detailDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);detailLaps.transform.parent.gameObject.SetActive(LapRace(v));detailLaps.text="LAPS: "+(game.Session.raceLaps>0?game.Session.raceLaps.ToString():"TRACK DEFAULT")+"   (tap to change)";detailDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
+    detailDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);detailLaps.transform.parent.gameObject.SetActive(LapRace(v));detailLaps.text="LAPS: "+(game.Session.raceLaps>0?game.Session.raceLaps.ToString():"TRACK DEFAULT")+"   (tap to change)";detailDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();detailWins.text="FIRST TO "+game.Session.RoundsToWin+(game.Session.RoundsToWin==1?" WIN":" WINS");
     bool solo=!Connected&&v!=null&&v.Solo;detailSolo.transform.parent.gameObject.SetActive(solo);
     detailOnline.text=Connected?(IsHost?"PLAY IN MY LOBBY":"YOU ARE IN A LOBBY"):"PLAY ONLINE";detailOnline.transform.parent.GetComponent<RectTransform>().anchoredPosition=new Vector2(solo?260:30,-270);
    }

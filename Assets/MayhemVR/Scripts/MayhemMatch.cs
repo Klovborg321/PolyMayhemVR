@@ -19,7 +19,7 @@ namespace MayhemVR
         public MayhemMission Mission {get;private set;}public MayhemRoomMode Mode {get;private set;}
         public bool TeamDeathmatch {get;private set;}public int Round {get;private set;}=1;
         public bool Complete {get;private set;}public bool Failed {get;private set;}public bool SwapPending {get;private set;}
-        public string Result {get;private set;}="";public int Winner {get;private set;}=-1;
+        public string Result {get;private set;}="";public string SeriesNote="";public int Winner {get;private set;}=-1;
         public int Spawned {get;private set;}public int Destroyed {get;private set;}
         public float Elapsed {get;private set;}public float TruckProgress {get;private set;}
         public bool ShieldFree=>Mission==MayhemMission.Deathmatch||Mission==MayhemMission.HiddenFlag;
@@ -321,7 +321,7 @@ namespace MayhemVR
         int LiveGenerators()=>Pvp?Mathf.Min(CountGenerators(0),CountGenerators(1)):CountGenerators(-1);
         void Win(int winner,string result){if(Complete||Failed)return;Winner=winner;Result=(Pvp&&winner>=0?(TeamMode?(winner==0?"BLUE TEAM":"RED TEAM"):game.PlayerName((ulong)winner).ToUpperInvariant())+" WINS!\n":"")+result;Complete=true;Cue(MayhemFeedbackKind.Finish,Vector3.zero,amount:winner);}
         void Fail(string result){if(Complete||Failed)return;Failed=true;Result=result;Cue(MayhemFeedbackKind.Finish,Vector3.zero,amount:int.MinValue);}
-        public MayhemMatchFrame Capture(float now)=>new MayhemMatchFrame{mission=(int)Mission,mode=(int)Mode,teamDeathmatch=TeamDeathmatch,round=Round,spawned=Spawned,destroyed=Destroyed,winner=Winner,difficulty=(int)Difficulty,wave=Wave,waveSize=WaveSize,goalCount=Goal,waveSpawned=WaveSpawned,waveResolved=WaveResolved,goals=(int[])Goals.Clone(),ballVelocity=BallVelocity,complete=Complete,failed=Failed,swapPending=SwapPending,clock=now,elapsed=Elapsed,truckProgress=TruckProgress,result=Result,feedback=Feedback,fighters=new List<MayhemFighter>(Fighters.Values).ToArray(),props=Props.ToArray(),flagEvents=flagEvents.ToArray(),raceShots=RaceShotFrame(),raceLaps=RaceLaps,raceLimit=RaceTimeLimit,route=Mission==MayhemMission.Convoy?world.Route.ToArray():null};
+        public MayhemMatchFrame Capture(float now)=>new MayhemMatchFrame{mission=(int)Mission,mode=(int)Mode,teamDeathmatch=TeamDeathmatch,round=Round,spawned=Spawned,destroyed=Destroyed,winner=Winner,difficulty=(int)Difficulty,wave=Wave,waveSize=WaveSize,goalCount=Goal,waveSpawned=WaveSpawned,waveResolved=WaveResolved,goals=(int[])Goals.Clone(),ballVelocity=BallVelocity,complete=Complete,failed=Failed,swapPending=SwapPending,clock=now,elapsed=Elapsed,truckProgress=TruckProgress,result=Result+SeriesNote,feedback=Feedback,fighters=new List<MayhemFighter>(Fighters.Values).ToArray(),props=Props.ToArray(),flagEvents=flagEvents.ToArray(),raceShots=RaceShotFrame(),raceLaps=RaceLaps,raceLimit=RaceTimeLimit,route=Mission==MayhemMission.Convoy?world.Route.ToArray():null};
         /// <summary>Snapshot for clients: only feedback/flag events newer than the last broadcast (snapshots are reliable,
         /// so every client already has the older ones), and the static convoy route only when asked for.</summary>
         public MayhemMatchFrame CaptureNetwork(float now,int feedbackAfter,int flagAfter,bool includeRoute)

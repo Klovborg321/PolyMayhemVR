@@ -5,7 +5,9 @@ namespace MayhemVR
     [Serializable]public sealed class MayhemLobbyFrame
     {public int expected=2;public ulong[] joined,ready;public string[] names;public bool listed=true;public int difficulty,course;public bool[] themes,courses;public int[] modes,courseThemes,courseModes,courseOrder;
     // Arcade lobby: the picked game, its way to play and map (0 = random), and who stands on each spot of the board.
-    public string arcade;public int variant,map;public ulong[] seats;}
+    public string arcade;public int variant,map;public ulong[] seats;
+    // Host's race laps (0 = track default) and round wins to end the game (0 from an older host = default).
+    public int laps,wins;}
     public sealed class MayhemRoomState
     {
         public int Expected=2;

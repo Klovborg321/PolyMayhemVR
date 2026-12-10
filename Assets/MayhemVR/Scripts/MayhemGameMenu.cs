@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -26,7 +27,7 @@ namespace MayhemVR
         }
         public void ReturnToMenu()
         {
-            StopLobbyPractice();explosives?.Clear();returnMenuRequested=true;++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;networkClient=false;lastSpawn=-1;
+            ResetSeries();StopLobbyPractice();explosives?.Clear();returnMenuRequested=true;++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;networkClient=false;lastSpawn=-1;
             phase=Phase.Menu;replayUntil=0;readySince=preparingSince=-1;menuClosedFor="";player.MovementEnabled=player.ShootingEnabled=false;player.SetPaddleMode(false);ResetFlagAlerts();
             // The host keeps the room: everyone goes back to the room lobby together (clients follow the Menu frame).
             // A client leaving mid-round, or solo play, closes the connection as before.
@@ -49,6 +50,25 @@ namespace MayhemVR
             var random=new System.Random(Guid.NewGuid().GetHashCode());var chosen=themes[random.Next(themes.Count)];var choice=(chosen,courseChoice);
             SelectedMission=chosen;SelectedMode=CourseMissionMode(courseChoice,chosen);plannedCourse=choice.Item2;MenuError="";returnMenuRequested=false;return true;
         }
+        // Round wins this game (since START). Key: a team, a player, the bots, or (co-op) the squad / the enemy.
+        readonly Dictionary<string,int> seriesWins=new Dictionary<string,int>();readonly Dictionary<string,string> seriesNames=new Dictionary<string,string>();int seriesRun=-1;
+        void ResetSeries(){seriesWins.Clear();seriesNames.Clear();seriesRun=-1;}
+        /// <summary>Called once when a round ends (authority): adds the round's win and puts the standing in the result text.</summary>
+        void CountSeriesRound()
+        {
+            if(Match==null||seriesRun==runId||!(Match.Complete||Match.Failed))return;seriesRun=runId;
+            string key,name;int w=Match.Winner;
+            if(!Match.Pvp&&!MayhemRules.IsRace(Match.Mission)){if(Match.Complete){key="squad";name="Your squad";}else{key="enemy";name="The enemy";}}
+            else if(Match.TeamMode){if(w<0||w>1)return;key="team"+w;name=w==0?"Blue team":"Red team";}
+            else if(w==-2){key="bots";name="The bots";}
+            else if(w>=0){key="p"+w;name=PlayerName((ulong)w);}
+            else return;
+            seriesWins[key]=(seriesWins.TryGetValue(key,out int n)?n:0)+1;seriesNames[key]=name;
+            var standing=new System.Text.StringBuilder("\nFirst to ").Append(Session.RoundsToWin).Append(": ");
+            bool first=true;foreach(var e in seriesWins.OrderByDescending(e=>e.Value)){if(!first)standing.Append(",  ");first=false;standing.Append(seriesNames[e.Key]).Append(' ').Append(e.Value);}
+            Match.SeriesNote=standing.ToString();resultMessage+=Match.SeriesNote;
+        }
+        bool SeriesOver(out string champion){champion="";foreach(var e in seriesWins)if(e.Value>=Session.RoundsToWin){champion=seriesNames[e.Key];return true;}return false;}
         void TickResultFlow(float now)
         {
             if(!ResultsActive)return;
@@ -57,7 +77,12 @@ namespace MayhemVR
             if(replayUntil<=0)replayUntil=now+MayhemSessionSettings.ReplaySeconds;
             if(IsAuthority&&now>=replayUntil)
             {
-                if(Match!=null&&(Match.Complete||Match.Failed)){multiplayer.ArcadeNextRound();if(PlanRound(sessionSolo,true))StartRun(true);else ReturnToMenu();}
+                if(Match!=null&&(Match.Complete||Match.Failed))
+                {
+                    // Someone reached the round wins set for this game: everyone back to the lobby together.
+                    if(SeriesOver(out var champion)){ReturnToMenu();multiplayer.ShowStatus(champion+" won the game, first to "+Session.RoundsToWin+".");return;}
+                    multiplayer.ArcadeNextRound();if(PlanRound(sessionSolo,true))StartRun(true);else ReturnToMenu();
+                }
                 else ReturnToMenu();
             }
         }
