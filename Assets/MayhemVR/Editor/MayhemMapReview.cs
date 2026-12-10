@@ -24,6 +24,30 @@ namespace MayhemVR.Editor
    if(args.Length>0&&args[0]=="ground")return With(Resolve(args[1]),false,scene=>{var sb=new StringBuilder();foreach(var e in args.Skip(2)){var xz=e.Split(',');var at=new Vector3(float.Parse(xz[0]),500,float.Parse(xz[1]));
     if(Physics.Raycast(at,Vector3.down,out var h,1000,~0,QueryTriggerInteraction.Ignore)){var r=h.collider.GetComponent<Renderer>();sb.AppendLine(e+": "+h.collider.name+" y "+h.point.y.ToString("F2")+" mat "+(r!=null&&r.sharedMaterial!=null?r.sharedMaterial.name:"-"));}else sb.AppendLine(e+": nothing");}return sb.ToString();});
    if(args.Length>0&&args[0]=="dress")return Dress(Resolve(args[1]),args[2]=="dry",args[3],float.Parse(args[4],System.Globalization.CultureInfo.InvariantCulture),args.Skip(5).ToArray());
+   if(args.Length>0&&args[0]=="cover")return With(Resolve(args[1]),false,scene=>Cover(scene));
+   if(args.Length>0&&args[0]=="mounds")return With(Resolve(args[1]),true,scene=>{
+    // Grave mounds lie flat on the ground (only the grave's turn, not its lean), sunk 2 cm, so neither end floats.
+    var field=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Transform>(true)).FirstOrDefault(t=>t.name=="Gravestone field");if(field==null)return "no field";
+    var mine=new HashSet<Collider>(field.GetComponentsInChildren<Collider>());int n=0;float worst=0;
+    foreach(var m in field.GetComponentsInChildren<Transform>(true).Where(t=>t.name=="Grave mound"))
+    {
+     var g=m.parent;m.rotation=Quaternion.Euler(0,g.eulerAngles.y,0);float low=float.MaxValue;var c=m.position;var half=new Vector3(m.lossyScale.x*.5f,0,m.lossyScale.z*.5f);
+     foreach(var o in new[]{Vector3.zero,new Vector3(half.x,0,half.z),new Vector3(-half.x,0,half.z),new Vector3(half.x,0,-half.z),new Vector3(-half.x,0,-half.z)})
+     {var w=c+m.rotation*o;float top=float.MinValue;foreach(var h in Physics.RaycastAll(w+Vector3.up*10,Vector3.down,30,~0,QueryTriggerInteraction.Ignore))if(!mine.Contains(h.collider))top=Mathf.Max(top,h.point.y);if(top>float.MinValue)low=Mathf.Min(low,top);}
+     if(low==float.MaxValue)continue;float before=m.position.y-m.lossyScale.y*.5f;worst=Mathf.Max(worst,Mathf.Abs(before-low));
+     m.position=new Vector3(c.x,low-.02f+m.lossyScale.y*.5f,c.z);n++;
+    }
+    return n+" mounds laid flat; the largest move was "+worst.ToString("F2")+" m";});
+   if(args.Length>0&&args[0]=="fillcover")return FillCover(Resolve(args[1]),args[2]=="dry",float.Parse(args[3],System.Globalization.CultureInfo.InvariantCulture),args.Skip(4).ToArray());
+   if(args.Length>0&&args[0]=="drop")return With(Resolve(args[1]),true,scene=>{var n=string.Join(" ",args.Skip(2));var g=scene.GetRootGameObjects().FirstOrDefault(r=>r.name==n);if(g==null)return "no "+n;int c=g.transform.childCount;UnityEngine.Object.DestroyImmediate(g);return "removed "+n+" ("+c+" props)";});
+   if(args.Length>0&&args[0]=="prune")return With(Resolve(args[1]),args[2]=="go",scene=>{
+    // Removes props of a generated group that stand on sloping or ledge ground (same test as fillcover's Flat).
+    var n=string.Join(" ",args.Skip(3));var g=scene.GetRootGameObjects().FirstOrDefault(r=>r.name==n);if(g==null)return "no "+n;var sb=new StringBuilder();
+    var kids=g.transform.Cast<Transform>().ToList();foreach(var t in kids){var own=new HashSet<Collider>(t.GetComponentsInChildren<Collider>());foreach(var c in own)c.enabled=false;}Physics.SyncTransforms();
+    foreach(var t in kids){var p=t.position;bool bad=false;for(int k=0;k<8&&!bad;k++){var d=Quaternion.Euler(0,k*45,0)*Vector3.forward*3.5f;if(!Physics.Raycast(p+d+Vector3.up*30,Vector3.down,out var h,60,~0,QueryTriggerInteraction.Ignore)||Mathf.Abs(h.point.y-p.y)>.4f)bad=true;}
+     if(bad){sb.AppendLine("  remove "+t.name+" @"+p.ToString("F0"));if(args[2]=="go")UnityEngine.Object.DestroyImmediate(t.gameObject);}}
+    foreach(var t in g.transform.Cast<Transform>())foreach(var c in t.GetComponentsInChildren<Collider>())c.enabled=true;
+    return sb.ToString();});
    if(args.Length>0&&args[0]=="look")return Look(Resolve(args[1]),args.Skip(2).ToArray());
    string key=args.Length>0?args[0]:"all",tag=args.Length>1?args[1]:"now";var sb=new StringBuilder();
    var paths=key=="all"?Stages().ToList():new List<string>{Resolve(key)};
@@ -200,13 +224,16 @@ namespace MayhemVR.Editor
    var roots=scene.GetRootGameObjects();var stage=roots.SelectMany(r=>r.GetComponentsInChildren<MayhemStage>(true)).FirstOrDefault();
    var placed=roots.SelectMany(r=>r.GetComponentsInChildren<Transform>(true)).Where(x=>PrefabUtility.IsOutermostPrefabInstanceRoot(x.gameObject)).ToList();
    var sources=new List<(GameObject src,int w)>();var sb=new StringBuilder();
-   foreach(var pk in picks){var q=pk.Split('*');var inst=placed.FirstOrDefault(x=>x.name.Trim()==q[0]);var src=inst!=null?PrefabUtility.GetCorrespondingObjectFromSource(inst.gameObject):null;if(src==null){sb.AppendLine("  no prefab "+q[0]);continue;}sources.Add((src,q.Length>1?int.Parse(q[1]):1));}
+   foreach(var pk in picks){var q=pk.Split('*');var inst=placed.FirstOrDefault(x=>x.name.Trim()==q[0]);var src=inst!=null?PrefabUtility.GetCorrespondingObjectFromSource(inst.gameObject):null;if(src==null){var guid=AssetDatabase.FindAssets(q[0]+" t:Prefab").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(pp=>Path.GetFileNameWithoutExtension(pp)==q[0]);if(guid!=null)src=AssetDatabase.LoadAssetAtPath<GameObject>(guid);}if(src!=null&&dry){var rs=src.GetComponentsInChildren<Renderer>();if(rs.Length>0){var bb=rs[0].bounds;foreach(var r in rs)bb.Encapsulate(r.bounds);int tri=src.GetComponentsInChildren<MeshFilter>().Where(m=>m.sharedMesh!=null).Sum(m=>(int)m.sharedMesh.GetIndexCount(0)/3);sb.AppendLine("  "+q[0]+" size "+bb.size.ToString("F1")+" renderers "+rs.Length+" tris "+tri);}}if(src==null){sb.AppendLine("  no prefab "+q[0]);continue;}sources.Add((src,q.Length>1?int.Parse(q[1]):1));}
    if(sources.Count==0)return sb.ToString();int total=sources.Sum(x=>x.w);
    var renderers=roots.SelectMany(r=>r.GetComponentsInChildren<Renderer>(false)).Where(r=>r.enabled).ToList();
    var standing=renderers.Where(r=>r.bounds.size.y>.6f&&r.bounds.size.x<60&&r.bounds.size.z<60).Select(r=>r.bounds).ToList();
    var ground=renderers.Where(r=>r.sharedMaterial!=null&&r.sharedMaterial.name.ToLowerInvariant().Contains(surface.ToLowerInvariant())).Select(r=>r.bounds).ToList();
    if(ground.Count==0)return "no ground with "+surface;
    var all=ground[0];foreach(var g in ground)all.Encapsulate(g);
+   // Never outside the play area (a ground sheet can reach past the walls).
+   var pa=PlayArea(stage,renderers);if(stage!=null&&stage.playAreaSize==Vector2.zero&&path.Contains("Stage_18"))pa=new Bounds(new Vector3(0,0,-10),new Vector3(268,1000,284));
+   pa.Expand(new Vector3(-8,0,-8));all.SetMinMax(Vector3.Max(all.min,new Vector3(pa.min.x,all.min.y,pa.min.z)),Vector3.Min(all.max,new Vector3(pa.max.x,all.max.y,pa.max.z)));
    var spawns=new List<Vector3>();if(stage!=null)foreach(var f in new[]{"playerSpawn","pvpSpawnA","pvpSpawnB"}){var fi=stage.GetType().GetField(f);if(fi?.GetValue(stage) is Transform st&&st!=null)spawns.Add(st.position);}
    var rnd=new System.Random(4242);var group=dry?null:new GameObject("Extra cover - dressed");if(group!=null)SceneManager.MoveGameObjectToScene(group,scene);
    int made=0,count=0;var kinds=new Dictionary<string,int>();
@@ -227,6 +254,72 @@ namespace MayhemVR.Editor
     standing.Add(new Bounds(h.point,new Vector3(4,4,4)));made++;
    }
    return Path.GetFileNameWithoutExtension(path)+(dry?" DRY":"")+": "+count+" spots on "+surface+" ("+string.Join(", ",kinds.Select(k=>k.Key+" x"+k.Value))+"), placed "+made+"\n"+sb;
+  });
+  /// <summary>"cover STAGE": 5 m grid of real cover ('#' = something 1.2 m+ tall and 0.7 m+ wide standing on the ground
+  /// within the cell, '.' = open ground, ' ' = no ground, 'S' spawn) plus the prefab kinds with their size.</summary>
+  static string Cover(Scene scene)
+  {
+   var roots=scene.GetRootGameObjects();var stage=roots.SelectMany(r=>r.GetComponentsInChildren<MayhemStage>(true)).FirstOrDefault();
+   var renderers=roots.SelectMany(r=>r.GetComponentsInChildren<Renderer>(false)).Where(r=>r.enabled&&!(r is ParticleSystemRenderer)).ToList();
+   var area=PlayArea(stage,renderers);var sb=new StringBuilder();
+   float GroundAt(float x,float z){return Physics.Raycast(new Vector3(x,area.max.y+300,z),Vector3.down,out var h,1500,~0,QueryTriggerInteraction.Ignore)&&h.collider.gameObject.scene==scene?h.point.y:float.NaN;}
+   var cover=new List<Bounds>();
+   foreach(var r in renderers){var b=r.bounds;if(b.size.x>40||b.size.z>40||b.size.y<1.2f||Mathf.Max(b.size.x,b.size.z)<.7f)continue;cover.Add(b);}
+   var spawnPts=new List<Vector3>();if(stage!=null)foreach(var f in new[]{"playerSpawn","pvpSpawnA","pvpSpawnB"}){var fi=stage.GetType().GetField(f);if(fi?.GetValue(stage) is Transform st&&st!=null)spawnPts.Add(st.position);}
+   int open=0,cells=0;
+   for(float z=area.max.z-2.5f;z>area.min.z;z-=5){for(float x=area.min.x+2.5f;x<area.max.x;x+=5)
+   {
+    float g=GroundAt(x,z);char ch;
+    if(spawnPts.Any(sp=>Mathf.Abs(sp.x-x)<2.5f&&Mathf.Abs(sp.z-z)<2.5f))ch='S';
+    else if(float.IsNaN(g))ch=' ';
+    else{cells++;var cell=new Bounds(new Vector3(x,g+.6f,z),new Vector3(5,1.2f,5));ch=cover.Any(b=>b.Intersects(cell)&&b.min.y<g+.8f)?'#':'.';if(ch=='.')open++;}
+    sb.Append(ch);
+   }sb.AppendLine(" z="+z.ToString("F0"));}
+   sb.Insert(0,"cover grid 5 m, x from "+(area.min.x+2.5f).ToString("F0")+": open "+open+"/"+cells+"\n");
+   var kinds=new Dictionary<string,(int n,Vector3 size)>();
+   foreach(var t in roots.SelectMany(x=>x.GetComponentsInChildren<Transform>(false)))if(PrefabUtility.IsOutermostPrefabInstanceRoot(t.gameObject)){var rs=t.GetComponentsInChildren<Renderer>();if(rs.Length==0)continue;var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);var n=t.name.Trim();kinds[n]=kinds.TryGetValue(n,out var k)?(k.n+1,k.size):(1,b.size);}
+   sb.AppendLine("kinds: "+string.Join("; ",kinds.OrderByDescending(k=>k.Value.n).Select(k=>k.Key+" x"+k.Value.n+" "+k.Value.size.ToString("F1"))));
+   return sb.ToString();
+  }
+  /// <summary>"fillcover STAGE dry|go MAXGAP Prefab*w ...": until no open ground (5 m cells) is more than MAXGAP from
+  /// 1.2 m+ cover, puts one prop on the open cell farthest from cover. Skips spawns (9 m), the gravestone field, the edge (6 m).</summary>
+  static string FillCover(string path,bool dry,float maxGap,string[] picks)=>With(path,!dry,scene=>
+  {
+   var roots=scene.GetRootGameObjects();var stage=roots.SelectMany(r=>r.GetComponentsInChildren<MayhemStage>(true)).FirstOrDefault();
+   var renderers=roots.SelectMany(r=>r.GetComponentsInChildren<Renderer>(false)).Where(r=>r.enabled&&!(r is ParticleSystemRenderer)).ToList();
+   var area=PlayArea(stage,renderers);var sb=new StringBuilder();var rnd=new System.Random(77);
+   var sources=new List<(GameObject src,int w)>();
+   foreach(var pk in picks){var q=pk.Split('*');var pp=AssetDatabase.FindAssets(q[0]+" t:Prefab").Select(AssetDatabase.GUIDToAssetPath).FirstOrDefault(x=>Path.GetFileNameWithoutExtension(x)==q[0]);var src=pp!=null?AssetDatabase.LoadAssetAtPath<GameObject>(pp):null;if(src==null){sb.AppendLine("  no prefab "+q[0]);continue;}sources.Add((src,q.Length>1?int.Parse(q[1]):1));}
+   if(sources.Count==0)return sb.ToString();int total=sources.Sum(x=>x.w);
+   var cover=renderers.Select(r=>r.bounds).Where(b=>!(b.size.x>40||b.size.z>40||b.size.y<1.2f||Mathf.Max(b.size.x,b.size.z)<.7f)).ToList();
+   var noGo=roots.SelectMany(r=>r.GetComponentsInChildren<Transform>(true)).Where(t=>t.name=="Gravestone field").Select(t=>{var rs=t.GetComponentsInChildren<Renderer>();var b=rs[0].bounds;foreach(var r in rs)b.Encapsulate(r.bounds);b.Expand(new Vector3(4,0,4));return b;}).ToList();
+   var spawns=new List<Vector3>();if(stage!=null)foreach(var f in new[]{"playerSpawn","pvpSpawnA","pvpSpawnB"}){var fi=stage.GetType().GetField(f);if(fi?.GetValue(stage) is Transform st&&st!=null)spawns.Add(st.position);}
+   var cells=new List<(Vector3 p,bool covered)>();
+   for(float z=area.max.z-2.5f;z>area.min.z;z-=5)for(float x=area.min.x+2.5f;x<area.max.x;x+=5)
+   {
+    if(!Physics.Raycast(new Vector3(x,area.max.y+300,z),Vector3.down,out var h,1500,~0,QueryTriggerInteraction.Ignore)||h.collider.gameObject.scene!=scene)continue;
+    var g=h.point;var cell=new Bounds(g+Vector3.up*.6f,new Vector3(5,1.2f,5));cells.Add((g,cover.Any(b=>b.Intersects(cell)&&b.min.y<g.y+.8f)));
+   }
+   // Level ground 3.5 m around (no slopes, ledges or roots): every sample within 0.35 m of the centre.
+   bool Flat(Vector3 g){for(int k=0;k<8;k++){var d=Quaternion.Euler(0,k*45,0)*Vector3.forward*3.5f;if(!Physics.Raycast(g+d+Vector3.up*30,Vector3.down,out var h,60,~0,QueryTriggerInteraction.Ignore)||Mathf.Abs(h.point.y-g.y)>.35f)return false;}return true;}
+   bool Edge(Vector3 g){foreach(var d in new[]{Vector3.left,Vector3.right,Vector3.forward,Vector3.back})if(!Physics.Raycast(g+d*6+Vector3.up*40,Vector3.down,80,~0,QueryTriggerInteraction.Ignore))return true;return false;}
+   var covered=cells.Where(c=>c.covered).Select(c=>c.p).ToList();
+   var open=cells.Where(c=>!c.covered&&!noGo.Any(b=>b.Contains(new Vector3(c.p.x,b.center.y,c.p.z)))).Select(c=>c.p).ToList();
+   float Dist(Vector3 p){float d=float.MaxValue;foreach(var c in covered){float e=(c.x-p.x)*(c.x-p.x)+(c.z-p.z)*(c.z-p.z);if(e<d)d=e;}return Mathf.Sqrt(d);}
+   var group=dry?null:new GameObject("Extra cover - gaps over "+maxGap+" m");if(group!=null)SceneManager.MoveGameObjectToScene(group,scene);
+   int made=0;var kinds=new Dictionary<string,int>();var skipped=new HashSet<Vector3>();
+   for(int guard=0;guard<400;guard++)
+   {
+    Vector3 best=default;float bd=maxGap;foreach(var p in open){if(skipped.Contains(p))continue;float d=Dist(p);if(d>bd){bd=d;best=p;}}
+    if(bd<=maxGap)break;
+    if(spawns.Any(s=>Vector2.Distance(new Vector2(s.x,s.z),new Vector2(best.x,best.z))<9)||Edge(best)||!Flat(best)){skipped.Add(best);continue;}
+    int roll=rnd.Next(total);var pick=sources[0].src;foreach(var sr in sources){if(roll<sr.w){pick=sr.src;break;}roll-=sr.w;}
+    kinds[pick.name]=kinds.TryGetValue(pick.name,out int c)?c+1:1;made++;
+    if(!dry){var go=(GameObject)PrefabUtility.InstantiatePrefab(pick,scene);go.transform.SetParent(group.transform,true);go.transform.SetPositionAndRotation(best+Vector3.down*.05f,Quaternion.Euler(0,rnd.Next(360),0));}
+    covered.Add(best);
+   }
+   int left=open.Count(p=>Dist(p)>maxGap);
+   return Path.GetFileNameWithoutExtension(path)+(dry?" DRY":"")+": placed "+made+" ("+string.Join(", ",kinds.Select(k=>k.Key+" x"+k.Value))+"); open cells still over "+maxGap+" m from cover: "+left+" (spawn/edge spots)\n"+sb;
   });
   /// <summary>"look STAGE x,y,z x,y,z ... [dist]": up to 9 close-ups (each from 4 directions would be too many: one per point, from the south-west, eye 1.6 m over the ground) in Library/look.jpg.</summary>
   static string Look(string path,string[] points)=>With(path,false,scene=>
