@@ -27,7 +27,7 @@ namespace MayhemVR
         static readonly Vector2[] Corners={new Vector2(-.9f,-1.5f),new Vector2(.9f,-1.5f),new Vector2(-.9f,1.45f),new Vector2(.9f,1.45f)};
         MayhemGame game;MayhemRaceTrack track;
         Rigidbody body;Transform car,wheelSpin,wheelFrame;readonly List<Transform> carWheels=new List<Transform>();readonly List<Quaternion> wheelRest=new List<Quaternion>();readonly List<bool> wheelFront=new List<bool>();
-        int modelIndex=-1;float steer,wheelAngle,throttle,brake,boostUntil,padCooldown,wheelSpinAngle,speed,upsideSince,lastHands=-99;readonly bool[] holding=new bool[2];float previousHandAngle;int previousHeld;readonly List<Renderer> rim=new List<Renderer>();int rimState=-1;
+        int modelIndex=-1;float steer,wheelAngle,throttle,brake,boostUntil,padCooldown,wheelSpinAngle,speed,upsideSince,lastHands=-99;readonly bool[] holding=new bool[2];readonly Transform[] controlHands=new Transform[2];readonly bool[] controlGrips=new bool[2];float previousHandAngle;int previousHeld;readonly List<Renderer> rim=new List<Renderer>();int rimState=-1;
         
         Vector3 headCalibration;float yawCalibration;AudioSource engineSource,sfxSource;float rpm,gasInput,lastBeep=-1,crashAt;Vector3 lastVelocity;bool parked=true,calibrate=true,firePressed,resetPressed,greenShown;
         Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
@@ -346,19 +346,19 @@ namespace MayhemVR
                 // Steering: grab the wheel rim with GRIP (one or both hands) and turn it like a real wheel. The rig is moved
                 // into the seat first, so the hands are measured against where the car is this frame, even at full speed.
                 SnapRig();
-                var hands=new[]{player.LeftSelector,player.RightSelector};bool[] grips={Grip(true),Grip(false)};int near=0;
+                controlHands[0]=player.LeftSelector;controlHands[1]=player.RightSelector;controlGrips[0]=Grip(true);controlGrips[1]=Grip(false);int near=0;
                 for(int h=0;h<2;h++)
                 {
-                    var v=wheelFrame.InverseTransformPoint(hands[h].position);float toRim=Mathf.Sqrt(Mathf.Pow(new Vector2(v.x,v.y).magnitude-RimRadius,2)+v.z*v.z);
-                    bool close=hands[h].gameObject.activeInHierarchy&&toRim<.16f;if(close)near|=1<<h;
-                    if(!grips[h])holding[h]=false;else if(!holding[h]&&close){holding[h]=true;player.PulseHand(h,.35f,.06f);}
+                    var v=wheelFrame.InverseTransformPoint(controlHands[h].position);float toRim=Mathf.Sqrt(Mathf.Pow(new Vector2(v.x,v.y).magnitude-RimRadius,2)+v.z*v.z);
+                    bool close=controlHands[h].gameObject.activeInHierarchy&&toRim<.16f;if(close)near|=1<<h;
+                    if(!controlGrips[h])holding[h]=false;else if(!holding[h]&&close){holding[h]=true;player.PulseHand(h,.35f,.06f);}
                 }
                 int held=(holding[0]?1:0)+(holding[1]?2:0);
                 if(held!=0)
                 {
                     lastHands=Time.time;
-                    Vector3 a=wheelFrame.InverseTransformPoint(hands[0].position),b=wheelFrame.InverseTransformPoint(hands[1].position);
-                    float angle=held==3?Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg:HandAngle(hands[held==1?0:1].position);
+                    Vector3 a=wheelFrame.InverseTransformPoint(controlHands[0].position),b=wheelFrame.InverseTransformPoint(controlHands[1].position);
+                    float angle=held==3?Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg:HandAngle(controlHands[held==1?0:1].position);
                     if(held==previousHeld)wheelAngle=Mathf.Clamp(wheelAngle-Mathf.DeltaAngle(previousHandAngle,angle),-WheelLock,WheelLock);
                     previousHandAngle=angle;
                 }

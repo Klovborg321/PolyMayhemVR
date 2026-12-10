@@ -7,18 +7,34 @@ namespace MayhemVR
         bool groundedOnly,groundGravityMove,groundWalkAttempted,ladderDescending,jumping;
         float fallSpeed,ladderDistance,ladderCooldown;
         MayhemLadder climbingLadder;Vector3 lastPhysicalFeet,lastSafeGround;bool hasSafeGround;
-        // Trapped detection: the player pushes the stick in at least three different directions for 7 s and stays within
-        // a metre of where they started (fell between obstacles). Walking into one wall on purpose doesn't count.
-        Vector3 trapOrigin;float trapTime;int trapDirections;
+        // Trapped detection: movement is requested for 7 s without the feet actually moving, within a metre of where
+        // they started, with at least three directions physically blocked (wedged between obstacles). Pushing one wall and
+        // turning, or simply walking along scenery, does not count.
+        Vector3 trapOrigin,trapInput;float trapTime;int trapDirections;
         public event System.Action Trapped;
-        void TrackTrapped(Vector3 delta,float dt)
+        void TrackTrapped(Vector3 delta,float dt,bool moved)
         {
-            if(delta.sqrMagnitude<.000001f||!MovementEnabled){trapTime=Mathf.Max(0,trapTime-dt*.5f);return;}
+            if(moved||delta.sqrMagnitude<.000001f||!MovementEnabled){trapTime=Mathf.Max(0,trapTime-dt*.5f);if(moved)trapDirections=0;return;}
             var feet=GroundFeet;if(trapTime<=0){trapOrigin=feet;trapDirections=0;}
             var flat=new Vector2(feet.x-trapOrigin.x,feet.z-trapOrigin.z);if(flat.sqrMagnitude>1){trapTime=0;return;}
-            int sector=Mathf.FloorToInt(Mathf.Repeat(Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg+22.5f,360)/45);trapDirections|=1<<sector;
-            trapTime+=dt;int count=0;for(int i=0;i<8;i++)if((trapDirections&(1<<i))!=0)count++;
+            // Count actual blocked directions, not where the stick points: turning while pushing one wall must not
+            // look like being wedged in.
+            trapDirections=BlockedSectors();trapTime+=dt;int count=0;for(int i=0;i<8;i++)if((trapDirections&(1<<i))!=0)count++;
             if(trapTime>7&&count>=3){trapTime=0;Trapped?.Invoke();}
+        }
+        int BlockedSectors()
+        {
+            var physics=gameObject.scene.GetPhysicsScene();var origin=GroundFeet+Vector3.up*.9f;int blocked=0;
+            for(int i=0;i<8;i++)
+            {
+                var direction=Quaternion.Euler(0,i*45f,0)*Vector3.forward;
+                if(!physics.Raycast(origin,direction,out var hit,1.1f,~4,QueryTriggerInteraction.Ignore))continue;
+                if(hit.collider.transform.IsChildOf(transform))continue;
+                var target=hit.collider.GetComponentInParent<MayhemHitTarget>();
+                if(target!=null&&target.isPlayer)continue;
+                blocked|=1<<i;
+            }
+            return blocked;
         }
         Vector3 GroundFeet=>view!=null?new Vector3(view.position.x,transform.position.y,view.position.z):transform.position;
         readonly RaycastHit[] groundHits=new RaycastHit[64];
@@ -43,7 +59,7 @@ namespace MayhemVR
         {if(GroundAt(GroundFeet,1.5f,5,out float floor)){var p=transform.position;p.y=floor+.05f;transform.position=p;}fallSpeed=0;jumping=false;climbingLadder=null;}
         Vector3 GroundDelta(Vector3 delta)
         {
-            delta.y=0;groundWalkAttempted|=delta.sqrMagnitude>.000001f;TrackTrapped(delta,Time.deltaTime);
+            delta.y=0;groundWalkAttempted|=delta.sqrMagnitude>.000001f;trapInput=delta;
             if(climbingLadder!=null)return Vector3.zero;
             // Map edge: no ground at all below the next step (open edge, hole in the floor) works as an invisible wall.
             if(delta.sqrMagnitude>.000001f&&!GroundAt(GroundFeet+delta.normalized*Mathf.Max(.3f,delta.magnitude),2,40,out _))return Vector3.zero;
@@ -55,9 +71,10 @@ namespace MayhemVR
         public bool TryJump(){if(!groundedOnly||!MovementEnabled||LocomotionBlocked||(SelectorMode&&!MenuLocomotion)||jumping||climbingLadder!=null)return false;if(!GroundAt(GroundFeet,.18f,.22f,out float floor)||Mathf.Abs(GroundFeet.y-floor-.05f)>.12f)return false;fallSpeed=-5.6f;jumping=true;groundWalkAttempted=false;return true;}
         public void TickGroundedMovement(float dt)
         {
-            if(!groundedOnly||!MovementEnabled||LocomotionBlocked){groundWalkAttempted=false;return;}
+            if(!groundedOnly||!MovementEnabled||LocomotionBlocked){groundWalkAttempted=false;trapInput=Vector3.zero;trapTime=0;return;}
             ladderCooldown=Mathf.Max(0,ladderCooldown-dt);
             var feet=GroundFeet;bool physicalStep=new Vector2(feet.x-lastPhysicalFeet.x,feet.z-lastPhysicalFeet.z).sqrMagnitude>.0064f;
+            TrackTrapped(trapInput,dt,physicalStep);trapInput=Vector3.zero;
             if(physicalStep)lastPhysicalFeet=feet;
             if(!jumping&&climbingLadder==null&&(groundWalkAttempted||physicalStep)&&ladderCooldown<=0)
             {climbingLadder=MayhemLadder.Find(feet,out ladderDescending);ladderDistance=0;}

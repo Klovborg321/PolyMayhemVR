@@ -57,6 +57,7 @@ namespace MayhemVR
                 }
                 var target=root.gameObject.AddComponent<MayhemHitTarget>();target.game=game;target.index=prop.id;target.team=prop.team;
                 var collider=root.gameObject.AddComponent<CapsuleCollider>();collider.height=2.3f;collider.radius=.43f;collider.center=Vector3.up*1.15f;
+                MayhemRaiders.Kinematic(root.gameObject); // walkers move every tick; don't rebuild static colliders
                 return true;
             }
             if(kind==MayhemPropKind.DefenceBuilding)
@@ -85,23 +86,23 @@ namespace MayhemVR
             }
             return false;
         }
-        void AnimateThemeProp(Transform root,MayhemPropFrame prop)
+        void AnimateThemeProp(Transform root,MayhemPropFrame prop,VisualParts parts)
         {
             if(prop.kind==(int)MayhemPropKind.Goal&&prop.team==1)
             {
-                var keeper=root.Find("Robot keeper paddle");if(keeper!=null)
+                var keeper=parts.keeper;if(keeper!=null)
                 {
                     Transform ball=null;foreach(var visual in visuals.Values)if(visual.name.StartsWith("Ball ",System.StringComparison.Ordinal)){ball=visual;break;}
-                    if(ball!=null){var local=root.InverseTransformPoint(ball.position);keeper.localPosition=new Vector3(Mathf.Clamp(local.x,-5,5),Mathf.Clamp(local.y,2,5),-1);var eyes=root.Find("Robot keeper eyes");if(eyes!=null)eyes.localPosition=keeper.localPosition+new Vector3(0,.8f,-.2f);}
+                    if(ball!=null){var local=root.InverseTransformPoint(ball.position);keeper.localPosition=new Vector3(Mathf.Clamp(local.x,-5,5),Mathf.Clamp(local.y,2,5),-1);var eyes=parts.keeperEyes;if(eyes!=null)eyes.localPosition=keeper.localPosition+new Vector3(0,.8f,-.2f);}
                 }
             }
             if(prop.kind==(int)MayhemPropKind.Zombie)
             {
-                var left=root.Find("Left zombie leg");var right=root.Find("Right zombie leg");float stride=Mathf.Sin(Time.time*7+prop.id)*25;
+                var left=parts.leftLeg;var right=parts.rightLeg;float stride=Mathf.Sin(Time.time*7+prop.id)*25;
                 if(left!=null)left.localRotation=Quaternion.Euler(stride,0,0);if(right!=null)right.localRotation=Quaternion.Euler(-stride,0,0);
             }
             if(prop.kind==(int)MayhemPropKind.DefenceBuilding)
-            {var bar=root.Find("Building health");if(bar!=null)bar.localScale=new Vector3(10*Mathf.Clamp01(prop.health/100f),.45f,.35f);}
+            {var bar=parts.healthBar;if(bar!=null)bar.localScale=new Vector3(10*Mathf.Clamp01(prop.health/100f),.45f,.35f);}
         }
     }
 }

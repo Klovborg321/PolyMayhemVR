@@ -17,9 +17,9 @@ namespace MayhemVR
                 foreach(var root in stage.gameObject.scene.GetRootGameObjects())foreach(var mesh in root.GetComponentsInChildren<MeshCollider>())
                 {
                     if(!mesh.enabled||mesh.transform.IsChildOf(transform)||mesh.GetComponent<MeshRenderer>()==null)continue;
-                    // Only colliders reaching into a goal mouth (between the posts, up to a few metres behind the line);
-                    // the rest of the stadium keeps its collision.
-                    var b=mesh.bounds;bool mouth=false;
+                    // Only small net/stand parts reaching into a goal mouth. A large ground or stand mesh has an AABB
+                    // that also crosses the mouth volume; disabling it would remove collision for the whole pitch.
+                    var b=mesh.bounds;if(b.size.x>40f||b.size.z>40f||b.size.y>30f)continue;bool mouth=false;
                     for(int end=-1;end<=1&&!mouth;end+=2)
                     {
                         var mouthCenter=transform.TransformPoint(new Vector3(0,goalHeight*.5f,end*(half.y+2.5f)));

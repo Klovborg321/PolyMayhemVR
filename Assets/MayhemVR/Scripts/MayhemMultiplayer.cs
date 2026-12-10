@@ -46,6 +46,7 @@ namespace MayhemVR
             public bool claims;public int[] raiders,segments,props;public ulong[] victims;
         }
         readonly Dictionary<ulong,PoseFrame> players=new Dictionary<ulong,PoseFrame>();
+        readonly List<ulong> snapshotIds=new List<ulong>();ulong[] snapshotIdArray=Array.Empty<ulong>();string[] snapshotNameArray=Array.Empty<string>();
         readonly Dictionary<(ulong,int),float> nextShot=new Dictionary<(ulong,int),float>();
         readonly Dictionary<(ulong,int),MayhemLaserCycle> lasers=new Dictionary<(ulong,int),MayhemLaserCycle>();
         string lobbyId="";float nextHeartbeat;
@@ -132,7 +133,7 @@ namespace MayhemVR
                     lobbyId=reserved;code=chosenCode;nextHeartbeat=Time.unscaledTime+15;nextDirectoryUpdate=Time.unscaledTime+5;
                 }catch(Exception){if(!string.IsNullOrEmpty(enteredCode))throw;Debug.LogWarning("Public room listing unavailable; generated Relay code still works.");}
                 transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation,"dtls"));
-                manager.NetworkConfig.ConnectionData=Encoding.UTF8.GetBytes(Protocol);ClearSeats();
+                manager.NetworkConfig.ConnectionData=Encoding.UTF8.GetBytes(Protocol);ClearSeats();approvedAt.Clear();
                 if(!manager.StartHost()) throw new InvalidOperationException("Could not start host.");
                 Register();roomCode=code;status="Hosting / code "+code;game.Player.LocalDamageEnabled=true;
                 room.Clear();game.EnterRoomLobby(false);SelectMenuTab(PlayTab);SetMenu(true);PublishLobby();voiceStatus="Connecting room voice...";
@@ -197,11 +198,18 @@ namespace MayhemVR
             {
                 MayhemVoice.SetMuted(true);MayhemVoice.Leave();micMuted=true;voiceWanted=false;voiceStatus="Voice off";
                 if(manager!=null) manager.Shutdown();
-                room.Clear();ClearSeats();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();lastPose.Clear();roomCode="";ReleaseDirectory();
+                room.Clear();ClearSeats();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();lastPose.Clear();approvedAt.Clear();lastWorldJson=lastLobbyJson=null;lastWorldSent=lastLobbySent=0f;roomCode="";ReleaseDirectory();
                 if(game!=null&&game.Player!=null) { game.Player.ClearPeers();game.Player.LocalDamageEnabled=true;if(resume)game.SetNetworkClient(false); }
                 status="Solo / room closed";
             }
             finally { closing=false; }
+        }
+        /// <summary>Drops the previous match's peer/pose/beam state but keeps the room, code, seats, names and voice.</summary>
+        public void ClearMatchState()
+        {
+            players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();lastPose.Clear();
+            lastWorldJson=null;lastLobbyJson=null;lastWorldSent=lastLobbySent=0f;
+            if(game!=null&&game.Player!=null)game.Player.ClearPeers();
         }
         // Voice: everyone in a room joins voice automatically with the mic muted, so they can listen straight away.
         // MIC ON / OFF only toggles the microphone. In matches the channel is positional (voices come from avatars),
@@ -349,21 +357,40 @@ namespace MayhemVR
             target.GetComponentsInChildren(false,boundsColliders);foreach(var collider in boundsColliders)if(collider.enabled&&!collider.isTrigger){if(!any){bounds=collider.bounds;any=true;}else bounds.Encapsulate(collider.bounds);}
             return bounds;
         }
-        // Host movement check: inside the course (with a margin) and no faster than a boosted race car between poses.
-        // A respawn (new spawnVersion) may jump anywhere; a refused jump is accepted after 1.5 s so an honest teleport
-        // (UNSTUCK, ladders, lag spikes) can't desync a player for good.
-        readonly Dictionary<ulong,(Vector3 head,float time,int spawn,float refusedSince)> lastPose=new Dictionary<ulong,(Vector3,float,int,float)>();
-        const float MaxPoseSpeed=80;
+        // Host movement check. Movement is a leaky budget: up to 80 m/s on average (a boosted race car) with at most
+        // 12 m banked, so a late burst of poses passes but a warp does not. The only jumps accepted outside the budget are
+        // to the host's spawn point after a host-confirmed respawn (or UNSTUCK), a small fall-rescue step, and a
+        // back-on-track reset to the current race point. Arbitrary old positions are never accepted.
+        sealed class MoveTrack{public Vector3 head;public float time,budget=8,lastRecovery;public int spawn=-1;}
+        readonly Dictionary<ulong,MoveTrack> lastPose=new Dictionary<ulong,MoveTrack>();
+        const float MaxPoseSpeed=70,MaxPoseBank=8;
         bool PoseMovePlausible(ulong id,PoseFrame pose)
         {
             float now=Time.unscaledTime;
-            if(game.IsFighting){var b=game.CourseBounds;if(pose.head.x<b.min.x-15||pose.head.x>b.max.x+15||pose.head.z<b.min.z-15||pose.head.z>b.max.z+15||pose.head.y<b.min.y-60||pose.head.y>b.max.y+200)return false;}
-            if(!lastPose.TryGetValue(id,out var last)||last.spawn!=pose.spawnVersion){lastPose[id]=(pose.head,now,pose.spawnVersion,-1);return true;}
-            float dt=Mathf.Max(.025f,now-last.time);
-            if(Vector3.Distance(pose.head,last.head)<=MaxPoseSpeed*dt+2){lastPose[id]=(pose.head,now,pose.spawnVersion,-1);return true;}
-            if(last.refusedSince<0){lastPose[id]=(last.head,last.time,last.spawn,now);return false;}
-            if(now-last.refusedSince<1.5f)return false;
-            lastPose[id]=(pose.head,now,pose.spawnVersion,-1);return true;
+            if(game.Match==null){lastPose.Remove(id);return true;}
+            if(!game.Match.Fighters.TryGetValue(id,out var fighter)){lastPose.Remove(id);return false;}
+            var b=game.CourseBounds;if(pose.head.x<b.min.x-15||pose.head.x>b.max.x+15||pose.head.z<b.min.z-15||pose.head.z>b.max.z+15||pose.head.y<b.min.y-60||pose.head.y>b.max.y+200)return false;
+            if(pose.spawnVersion!=fighter.spawnVersion)return false; // stale or forged: the host's MovePlayer ignores it too
+            // The first pose is measured from the host's spawn, not trusted as a baseline: otherwise a client could
+            // teleport freely on its first packet after joining or after the checker reset.
+            if(!lastPose.TryGetValue(id,out var track)){track=new MoveTrack{head=fighter.spawn,time=now,spawn=fighter.spawnVersion};lastPose[id]=track;}
+            float dt=Mathf.Max(0,now-track.time);track.time=now;float maxSpeed=game.RaceActive?MaxPoseSpeed:30f;
+            track.budget=Mathf.Min(MaxPoseBank,track.budget+maxSpeed*dt);
+            float moved=Vector3.Distance(pose.head,track.head);
+            bool respawned=track.spawn!=fighter.spawnVersion;track.spawn=fighter.spawnVersion;
+            if(respawned){track.head=fighter.spawn;track.budget=MaxPoseBank;track.lastRecovery=0;moved=Vector3.Distance(pose.head,track.head);}
+            bool ok=moved<=track.budget;
+            if(!ok&&Vector3.Distance(pose.head,fighter.spawn)<8f)ok=true;
+            // A fall rescue may move the player a few metres to the last safe ground. Small and rate-limited, not a
+            // general warp: the old "any position stood on in the last 30 s" rule let a client use waypoints.
+            if(!ok&&!game.RaceActive&&moved<15f&&now-track.lastRecovery>=5f){ok=true;track.lastRecovery=now;}
+            // Back on track after a crash: only from an off-road last position, to a track point level with the host's
+            // authoritative race progress (not one further ahead), so this cannot be used to warp up the field.
+            if(!ok&&game.RaceActive&&now-track.lastRecovery>=2f){var t=game.RaceTrack;if(t!=null&&t.Valid){t.Nearest(track.head,out float previousOff);if(previousOff>t.roadWidth*.5f+4f){int index=t.Nearest(pose.head,out float off);int along=t.Delta(fighter.racePoint,index);if(off<t.roadWidth*.5f+4f&&along>=-10&&along<=0&&moved<50f){ok=true;track.lastRecovery=now;}}}}
+            if(!ok)return false;
+            if(moved<=track.budget)track.budget-=moved;else track.budget=0;
+            track.head=pose.head;
+            return true;
         }
         readonly HashSet<MayhemRaider> claimPilots=new HashSet<MayhemRaider>();readonly HashSet<MayhemHitTarget> claimTargets=new HashSet<MayhemHitTarget>();readonly HashSet<MayhemSegment> claimSegments=new HashSet<MayhemSegment>();
         bool PlayerWasOnRay(PhysicsScene world,ulong id,Vector3 start,Vector3 direction,float reach,float radius)
@@ -414,7 +441,7 @@ namespace MayhemVR
                         var pose=packet.pose;if(!Finite(pose.head)||!Finite(pose.left)||!Finite(pose.right)||Vector3.Distance(pose.head,pose.left)>3||Vector3.Distance(pose.head,pose.right)>3)return;
                         var bounds=game.Player.MovementBounds;if(game.Player.RestrictMovementToBounds&&(pose.head.x<bounds.min.x-3||pose.head.x>bounds.max.x+3||pose.head.z<bounds.min.z-3||pose.head.z>bounds.max.z+3))return;
                         if(!PoseMovePlausible(from,pose))return;
-                        pose.id=from;pose.weapon=Mathf.Clamp(pose.weapon,0,MayhemRules.WeaponCount-1);game.MoveActor(from,pose.head-Vector3.up*.45f,pose.spawnVersion);players[from]=pose;RecordHead(from,pose.head);ShowPose(pose);if(pose.controlsActive)game.SubmitPaddles(from,pose.left,pose.leftQ,pose.right,pose.rightQ,pose.leftVisible);
+                        pose.id=from;pose.weapon=Mathf.Clamp(pose.weapon,0,MayhemRules.WeaponCount-1);game.MoveActor(from,pose.head-Vector3.up*.45f,pose.spawnVersion);players[from]=pose;if(!game.AtMainMenu)RecordHead(from,pose.head);ShowPose(pose);if(pose.controlsActive)game.SubmitPaddles(from,pose.left,pose.leftQ,pose.right,pose.rightQ,pose.leftVisible);
                         // Relay straight away (20 Hz, unreliable) instead of waiting for the 8 Hz world snapshot.
                         Broadcast(new Message{kind="pose",pose=pose},from);
                     }
@@ -438,7 +465,7 @@ namespace MayhemVR
                     }
                     else if(packet.kind=="pose"&&packet.pose!=null&&packet.pose.id!=manager.LocalClientId&&Finite(packet.pose.head)&&Finite(packet.pose.left)&&Finite(packet.pose.right))
                     {packet.pose.weapon=Mathf.Clamp(packet.pose.weapon,0,MayhemRules.WeaponCount-1);players[packet.pose.id]=packet.pose;ShowPose(packet.pose);}
-                    else if(packet.kind=="shotfx")
+                    else if(packet.kind=="shotfx"&&!game.AtMainMenu)
                     {
                         if(packet.actor!=manager.LocalClientId){game.RemoteShotSound(packet.start);game.Player.ShowNetworkShot(packet.start,packet.end,(WeaponKind)Mathf.Clamp(packet.weapon,0,MayhemRules.WeaponCount-1),packet.actor,packet.hand);}
                         else if(packet.hit)game.Player.ConfirmNetworkHit(packet.end,packet.hand);
@@ -447,7 +474,7 @@ namespace MayhemVR
             }
             catch(Exception error) { if(Time.unscaledTime>=nextBadPacketLog){nextBadPacketLog=Time.unscaledTime+5;Debug.LogWarning("Co-op packet from "+from+" ignored: "+error.Message);} }
         }
-        void ShowPose(PoseFrame pose) { game.Player.UpdatePeer(pose.id,pose.head,pose.headQ,pose.left,pose.leftQ,pose.right,pose.rightQ,(WeaponKind)pose.weapon,pose.leftVisible);game.ShowRacePose(pose); }
+        void ShowPose(PoseFrame pose) { if(game==null||game.AtMainMenu)return;game.Player.UpdatePeer(pose.id,pose.head,pose.headQ,pose.left,pose.leftQ,pose.right,pose.rightQ,(WeaponKind)pose.weapon,pose.leftVisible);game.ShowRacePose(pose); }
         const int MaxPacketBytes=60000;float nextOversizeLog,nextBadPacketLog;
         // Serialise and compress a message once, then send the same bytes to every recipient.
         byte[] Pack(Message packet)
@@ -521,9 +548,14 @@ namespace MayhemVR
                 if(!IsHost&&game.IsFootball&&game.IsFighting&&!game.Player.IsVR&&!game.Player.InputBlocked&&Mouse.current!=null&&Mouse.current.leftButton.wasPressedThisFrame)Send(0,new Message{kind="paddle",start=game.Player.RightSelector.position,direction=game.Player.RightSelector.forward,hand=1});
 #endif
                 if(Time.unscaledTime>=nextPoseSend)
-                { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();var message=new Message{kind="pose",pose=pose};if(IsHost){players[manager.LocalClientId]=pose;RecordHead(manager.LocalClientId,pose.head);Broadcast(message);}else Send(0,message); }
+                { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();var message=new Message{kind="pose",pose=pose};if(IsHost){players[manager.LocalClientId]=pose;if(!game.AtMainMenu)RecordHead(manager.LocalClientId,pose.head);Broadcast(message);}else Send(0,message); }
                 if(IsHost&&Time.unscaledTime>=nextSnapshot)
-                { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();if(manager.ConnectedClientsIds.Count>1){var ids=new List<ulong>(players.Keys).ToArray();var names=new string[ids.Length];for(int i=0;i<ids.Length;i++)names[i]=NameOf(ids[i]);var world=new Message{kind="world",world=game.CaptureNetworkFrame(),playerIds=ids,playerNames=names};
+                { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();if(manager.ConnectedClientsIds.Count>1){
+                    snapshotIds.Clear();foreach(var id in players.Keys)snapshotIds.Add(id);int idCount=snapshotIds.Count;
+                    if(snapshotIdArray.Length!=idCount)snapshotIdArray=new ulong[idCount];
+                    if(snapshotNameArray.Length!=idCount)snapshotNameArray=new string[idCount];
+                    for(int i=0;i<idCount;i++){snapshotIdArray[i]=snapshotIds[i];snapshotNameArray[i]=NameOf(snapshotIds[i]);}
+                    var world=new Message{kind="world",world=game.CaptureNetworkFrame(),playerIds=snapshotIdArray,playerNames=snapshotNameArray};
                     // In the lobby the world frame barely changes: send it only when it does (or once a second), not 8 times a second.
                     if(game.AtMainMenu)BroadcastIfChanged(world,ref lastWorldJson,ref lastWorldSent,1);else{lastWorldJson=null;Broadcast(world);}} }
             }

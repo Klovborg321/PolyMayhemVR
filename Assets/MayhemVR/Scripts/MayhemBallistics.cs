@@ -49,7 +49,7 @@ namespace MayhemVR
         }
         public static void Splash(PhysicsScene world,Vector3 point,WeaponKind weapon,ulong shooter,Vector3 start,HashSet<MayhemRaider> pilots,HashSet<MayhemHitTarget> targets)
         {
-            var nearby=new Collider[64];int n=world.OverlapSphere(point,4f,nearby,~4,QueryTriggerInteraction.Ignore);
+            var nearby=SplashNearby;int n=world.OverlapSphere(point,4f,nearby,~4,QueryTriggerInteraction.Ignore);
             for(int j=0;j<n;j++)
             {
                 var ship=nearby[j].GetComponentInParent<MayhemRaider>();var victim=nearby[j].GetComponentInParent<MayhemHitTarget>();
@@ -58,8 +58,13 @@ namespace MayhemVR
                 if(victim!=null&&targets.Add(victim))victim.Hit(shooter,weapon,start);
             }
         }
-        // Shared buffers: Fire runs on the main thread only, so one hit array and comparer serve every pellet (no per-shot garbage).
+        // Shared buffers: Fire runs on the main thread only, so one hit array, comparer, touch sets and splash buffer
+        // serve every pellet. Callers consume the returned ShotResult synchronously before the next shot.
         static readonly RaycastHit[] FireHits=new RaycastHit[512];
+        static readonly Collider[] SplashNearby=new Collider[64];
+        static readonly HashSet<MayhemSegment> FireSegments=new HashSet<MayhemSegment>();
+        static readonly HashSet<MayhemRaider> FirePilots=new HashSet<MayhemRaider>();
+        static readonly HashSet<MayhemHitTarget> FireTargets=new HashSet<MayhemHitTarget>();
         static readonly Comparer<RaycastHit> ByDistance=Comparer<RaycastHit>.Create((a,b)=>a.distance.CompareTo(b.distance));
         public static ShotResult Fire(Vector3 start, Vector3 forward, WeaponKind weapon, bool damage)
             => Fire(start,forward,weapon,damage,Physics.defaultPhysicsScene);
@@ -70,8 +75,8 @@ namespace MayhemVR
             int pellets = weapon == WeaponKind.Scatter ? 11 : 1;
             float range=Reach(weapon);
             var result = new ShotResult { Ends = new Vector3[pellets] };
-            var touched = new HashSet<MayhemSegment>();
-            var touchedPilots=new HashSet<MayhemRaider>();var touchedTargets=new HashSet<MayhemHitTarget>();
+            var touched=FireSegments;var touchedPilots=FirePilots;var touchedTargets=FireTargets;
+            touched.Clear();touchedPilots.Clear();touchedTargets.Clear();
             var hits=FireHits;
             forward.Normalize();
             var basis = Quaternion.LookRotation(forward);

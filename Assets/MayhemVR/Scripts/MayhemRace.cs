@@ -70,6 +70,10 @@ namespace MayhemVR
                 f.nextShield=float.MaxValue;f.name=game.PlayerName(f.id);
                 if(!f.Alive||f.raceOut)continue;
                 int index=t.Nearest(f.position,f.racePoint,25,60,out float distance);
+                // Host-authored rescue: a car that fell far off the road is put back on the track at its current
+                // progress point (the client follows the spawnVersion change). This is not driven by a client claim.
+                var reset=t.Point(f.racePoint);
+                if(distance>80f||f.position.y<reset.y-10f){f.spawn=reset;f.spawnYaw=t.Yaw(f.racePoint);f.position=reset+Vector3.up*.1f;f.spawnVersion++;continue;}
                 // Progress only on (or near) the road, and never faster than a boosted car could drive along the track:
                 // cutting across the infield or warping ahead doesn't skip track points.
                 if(distance>45){int far=t.Nearest(f.position,out float farDistance);if(farDistance<distance){int back=t.Delta(f.racePoint,far);if(back<0){f.raceTotal+=back;}f.racePoint=far;index=-1;}}

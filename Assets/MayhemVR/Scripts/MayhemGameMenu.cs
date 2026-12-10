@@ -27,7 +27,7 @@ namespace MayhemVR
         public void ReturnToMenu()
         {
             StopLobbyPractice();explosives?.Clear();returnMenuRequested=true;++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;networkClient=false;lastSpawn=-1;
-            phase=Phase.Menu;replayUntil=0;player.MovementEnabled=player.ShootingEnabled=false;player.SetPaddleMode(false);ResetFlagAlerts();
+            phase=Phase.Menu;replayUntil=0;readySince=preparingSince=-1;menuClosedFor="";player.MovementEnabled=player.ShootingEnabled=false;player.SetPaddleMode(false);ResetFlagAlerts();
             // The host keeps the room: everyone goes back to the room lobby together (clients follow the Menu frame).
             // A client leaving mid-round, or solo play, closes the connection as before.
             bool party=multiplayer.IsHost;
@@ -72,7 +72,8 @@ namespace MayhemVR
         }
         public void EnterRoomLobby(bool client)
         {
-            if(Match!=null||phase!=Phase.Menu){++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;}
+            readySince=preparingSince=-1;menuClosedFor="";
+            if(Match!=null||phase!=Phase.Menu){++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;multiplayer.ClearMatchState();explosives?.Clear();}
             networkClient=client;returnMenuRequested=false;phase=Phase.Menu;player.MovementEnabled=player.ShootingEnabled=false;
             if(!multiplayer.MenuOpen)multiplayer.ShowMenu();
         }

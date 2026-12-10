@@ -112,7 +112,7 @@ namespace MayhemVR
         public void SetNetworkClient(bool value)
         {
             networkClient=value;lastSpawn=-1;Match?.Dispose();Match=null;
-            if(value){StopLobbyPractice();explosives?.Clear();returnMenuRequested=false;++prepareVersion;raiders.Clear();clientFeedback.Clear();clientFlagEvents.Clear();clientRoute=null;player.ShootingEnabled=false;phase=Phase.Preparing;}else{ReturnToMenu();}
+            if(value){StopLobbyPractice();explosives?.Clear();returnMenuRequested=false;++prepareVersion;raiders.Clear();clientFeedback.Clear();clientFlagEvents.Clear();clientRoute=null;readySince=preparingSince=-1;player.ShootingEnabled=false;phase=Phase.Preparing;}else{ReturnToMenu();}
         }
         // Clients close the menu once when a new course / round starts, not on every network frame: closing it 8 times a
         // second made the pause menu (RESUME / BACK TO LOBBY) impossible to use for anyone who joined a room.
