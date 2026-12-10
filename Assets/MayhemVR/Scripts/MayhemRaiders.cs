@@ -166,6 +166,7 @@ namespace MayhemVR
             foreach(var pilot in simulationPilots)
             {
                 var actor=pilot.Actor;
+                if(pilot.BurnUntil<=simulationClock&&painted.Remove(actor.Id))ClearPaint(actor);
                 if(pilot.BurnUntil>simulationClock&&simulationClock>=pilot.NextBurn){pilot.NextBurn=simulationClock+.3f;if(Damage(actor,1,pilot.PaintOwner)&&actor.Health<=0)continue;}
                 Vector3 position=actor.transform.position;
                 if(simulationClock>=pilot.NextSight)
@@ -252,8 +253,11 @@ namespace MayhemVR
         internal void Coat(MayhemRaider actor,ulong shooter)
         {
             if(!pilots.TryGetValue(actor.Id,out var pilot))return;pilot.BurnUntil=simulationClock+1.6f;pilot.NextBurn=simulationClock+.3f;pilot.PaintOwner=shooter;
-            TintPaint(actor);
+            TintPaint(actor);painted.Add(actor.Id);
         }
+        // Paint wears off with the burn: drop the magenta tint again (host and clients).
+        readonly HashSet<int> painted=new HashSet<int>();
+        static void ClearPaint(MayhemRaider actor){foreach(var renderer in actor.GetComponentsInChildren<Renderer>())if(renderer.name.Contains("hull")||renderer.name.Contains("fin"))renderer.SetPropertyBlock(null);}
         static void TintPaint(MayhemRaider actor)
         {
             foreach(var renderer in actor.GetComponentsInChildren<Renderer>())if(renderer.name.Contains("hull")||renderer.name.Contains("fin")){var block=new MaterialPropertyBlock();block.SetColor("_BaseColor",Color.magenta);block.SetColor("_Color",Color.magenta);renderer.SetPropertyBlock(block);}
@@ -287,7 +291,7 @@ namespace MayhemVR
             {
                 live.Add(item.id);
                 if(!pilots.TryGetValue(item.id,out var pilot)){pilot=CreatePilot(item.id,item.position);pilots.Add(item.id,pilot);}
-                if(item.paint>0)TintPaint(pilot.Actor);
+                if(item.paint>0){if(painted.Add(item.id))TintPaint(pilot.Actor);}else if(painted.Remove(item.id))ClearPaint(pilot.Actor);
                 pilot.TargetPosition=item.position;pilot.TargetRotation=item.rotation;pilot.Actor.SetHealth(item.hp);
                 pilot.Actor.Muzzle.localScale=Vector3.one*(.18f+(item.charge>0?1-item.charge/.35f:0)*.2f);
             }
@@ -304,7 +308,7 @@ namespace MayhemVR
         }
         public void Clear()
         {
-            foreach(var pilot in pilots.Values)if(pilot.Actor!=null){pilot.Actor.gameObject.SetActive(false);MayhemSwarm.DestroyOwned(pilot.Actor.gameObject);}
+            painted.Clear();foreach(var pilot in pilots.Values)if(pilot.Actor!=null){pilot.Actor.gameObject.SetActive(false);MayhemSwarm.DestroyOwned(pilot.Actor.gameObject);}
             simulationClock=0;pilots.Clear();foreach(var id in new List<int>(bullets.Keys))RemoveBullet(id);replica=false;
         }
         static Mesh CreateHoop()

@@ -45,7 +45,7 @@ namespace MayhemVR {
    unstuckSolo=Control("UNSTUCK",0,-10,560,80,Unstuck,30).transform.parent.gameObject;
    expectedText=Caption("Expected","",0,0,10,10,10);expectedText.gameObject.SetActive(false);
    lobbyNoRoom=NewPanel("No lobby yet");pageParent=lobbyNoRoom.transform;Caption("No lobby","You are not in an online lobby yet.",0,150,1160,60,34);Caption("No lobby hint","Pick a game on GAMES, then OPEN ONLINE LOBBY to host one,\nor FIND LOBBIES to join friends playing it.",0,55,1160,110,28);pageParent=offlinePanel.transform;
-   publicText=Control("",-310,-130,560,82,()=>publicRoom=!publicRoom);Control("SET ROOM CODE",310,-130,560,82,()=>OpenCode(true));
+   publicText=Control("",-310,-130,560,82,()=>{if(CanConfigure){publicRoom=!publicRoom;PublishLobby();}});Control("SET ROOM CODE",310,-130,560,82,()=>OpenCode(true));
    codeText=Caption("Room code","",-310,-246,560,72,28);nameButton=Control("",310,-246,560,72,OpenName,28);
    pageParent=tabPages[PlayTab].transform;onlinePanel=NewPanel("Joined party");pageParent=onlinePanel.transform;
    partyHeading=Caption("Party","",0,180,1160,56,30);

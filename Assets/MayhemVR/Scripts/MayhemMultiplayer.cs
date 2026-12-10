@@ -445,10 +445,10 @@ namespace MayhemVR
                     }
                 }
             }
-            catch(Exception error) { Debug.LogWarning("Co-op packet ignored: "+error.Message); }
+            catch(Exception error) { if(Time.unscaledTime>=nextBadPacketLog){nextBadPacketLog=Time.unscaledTime+5;Debug.LogWarning("Co-op packet from "+from+" ignored: "+error.Message);} }
         }
         void ShowPose(PoseFrame pose) { game.Player.UpdatePeer(pose.id,pose.head,pose.headQ,pose.left,pose.leftQ,pose.right,pose.rightQ,(WeaponKind)pose.weapon,pose.leftVisible);game.ShowRacePose(pose); }
-        const int MaxPacketBytes=60000;float nextOversizeLog;
+        const int MaxPacketBytes=60000;float nextOversizeLog,nextBadPacketLog;
         // Serialise and compress a message once, then send the same bytes to every recipient.
         byte[] Pack(Message packet)
         {

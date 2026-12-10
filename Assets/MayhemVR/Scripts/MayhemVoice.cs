@@ -235,6 +235,7 @@ namespace MayhemVR
                     loggedAs = me; echoLoggedIn = false;
                 }
                 if (v != version) return false;   // (left / joined somewhere else meanwhile)
+                Apply();   // apply the mic mute now, before the join: otherwise the first channel briefly hears an open mic
                 string name = ChannelFor(room, positional);
                 if (channel != null && channel != name) { Active = false; await VivoxService.Instance.LeaveChannelAsync(channel); channel = null; ForgetPeers(); }
                 if(channel!=null && !VivoxService.Instance.ActiveChannels.ContainsKey(channel)){channel=null;ForgetPeers();}
@@ -305,7 +306,7 @@ namespace MayhemVR
         {
             if (!peers.TryGetValue(who, out var p) || p == null) return;
             try { if (value) p.MutePlayerLocally(); else p.UnmutePlayerLocally(); } catch (Exception) { }
-            if (value) MayhemVoiceActivity.ForgetSpeaking(who);
+            if (value) { MayhemVoiceActivity.ForgetSpeaking(who); Talking?.Invoke(who, false); }
             else ReportPeerSpeaking(who, p);
         }
 
@@ -370,7 +371,7 @@ namespace MayhemVR
             Action speech = () =>
             {
                 if (peers.TryGetValue(id, out var current) && current == p && p.ChannelName == channel)
-                { peerDetected[id] = p.SpeechDetected; ReportPeerSpeaking(id, p); Talking?.Invoke(id, p.SpeechDetected); }
+                { peerDetected[id] = p.SpeechDetected; ReportPeerSpeaking(id, p); Talking?.Invoke(id, IsSpeaking(id)); }
             };
             peerSpeech[id] = speech;
             p.ParticipantSpeechDetected += speech;

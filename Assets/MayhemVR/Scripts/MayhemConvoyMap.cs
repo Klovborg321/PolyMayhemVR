@@ -37,6 +37,7 @@ namespace MayhemVR
     {
         MayhemGame game;Canvas canvas;MayhemConvoyMapGraphic graphic;Text distanceText;
         readonly List<MayhemMapContact> contacts=new List<MayhemMapContact>();readonly List<Bounds> buildings=new List<Bounds>();
+        int shownDistance=-1,shownHull=-1;
         string scenePath="";float nextSample;MayhemMission currentMission;
         public void Initialize(MayhemGame owner)
         {
@@ -49,6 +50,8 @@ namespace MayhemVR
             Label(root.transform,"CONVOY / NORTH UP",new Vector2(0,166),new Vector2(320,26),20);
             Label(root.transform,"<color=#4BFFBA>YOU</color>  <color=#46B9FF>ALLY</color>  <color=#FF6268>ENEMY</color>  <color=#FFC34B>TRUCK</color>",new Vector2(0,-164),new Vector2(330,26),14);
             distanceText=Label(root.transform,"200 m view",new Vector2(0,-188),new Vector2(330,24),15);
+            // HUD layer (5) like the rest of the VR HUD, so the sniper scope camera doesn't render the map.
+            foreach(var t in root.GetComponentsInChildren<Transform>(true))t.gameObject.layer=5;
             root.SetActive(false);
         }
         static Text Label(Transform parent,string label,Vector2 position,Vector2 size,int fontSize)
@@ -84,7 +87,7 @@ namespace MayhemVR
             }
             graphic.SetMap(truck.position,truck.rotation.eulerAngles.y,state.route,buildings,contacts,Time.unscaledTime);
             int distance=Mathf.RoundToInt(new Vector2(game.Player.BodyPosition.x-truck.position.x,game.Player.BodyPosition.z-truck.position.z).magnitude);
-            distanceText.text="200 m view / Truck "+distance+" m  /  Hull "+truck.health+"%";
+            int hull=Mathf.RoundToInt(truck.health);if(distance!=shownDistance||hull!=shownHull){shownDistance=distance;shownHull=hull;distanceText.text="200 m view / Truck "+distance+" m  /  Hull "+hull+"%";}
         }
         void ScanBuildings()
         {

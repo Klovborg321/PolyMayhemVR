@@ -31,10 +31,12 @@ namespace MayhemVR
             foreach(Transform child in go.transform)child.gameObject.layer=5;go.SetActive(false);
         }
         void Notice(string text,Color color){feedbackCaption.text=text;feedbackCaption.color=color;captionUntil=Time.unscaledTime+1.4f;}
+        float lastHurtAlpha=-1;
         void ProcessFeedback()
         {
             IReadOnlyList<MayhemFeedbackEvent> entries=Match!=null?Match.FeedbackEntries:networkClient?clientFeedback:null;float clock=IsAuthority?Time.unscaledTime:remote?.match?.clock??Time.unscaledTime;
-            if(entries!=null)for(int eventIndex=0;eventIndex<entries.Count;eventIndex++)
+            // Entries are in serial order: nothing new since last frame means nothing to scan.
+            if(entries!=null&&entries.Count>0&&entries[entries.Count-1].serial>feedbackCursor)for(int eventIndex=0;eventIndex<entries.Count;eventIndex++)
             {
                 var entry=entries[eventIndex];
                 if(entry.serial<=feedbackCursor)continue;feedbackCursor=entry.serial;if(clock-entry.time>3)continue;
@@ -61,7 +63,7 @@ namespace MayhemVR
                 }
             }
             feedbackCanvas.gameObject.SetActive(player.IsVR&&!AtMainMenu&&!ResultsActive);feedbackDot.gameObject.SetActive(Time.unscaledTime<dotUntil);feedbackCaption.gameObject.SetActive(Time.unscaledTime<captionUntil);
-            float alpha=Mathf.Clamp01((hurtUntil-Time.unscaledTime)/.23f)*.55f;foreach(var edge in hurtEdges)edge.color=new Color(1,.08f,.04f,alpha);
+            float alpha=Mathf.Clamp01((hurtUntil-Time.unscaledTime)/.23f)*.55f;if(alpha!=lastHurtAlpha){lastHurtAlpha=alpha;foreach(var edge in hurtEdges)edge.color=new Color(1,.08f,.04f,alpha);}
         }
         void DrawDesktopFeedback(float width,float height)
         {

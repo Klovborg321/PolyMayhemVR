@@ -45,7 +45,7 @@ namespace MayhemVR
             if(Fighters.TryGetValue(id,out var fighter))return fighter;
             if(Fighters.Count>=Capacity)throw new InvalidOperationException(Race?"The race grid is full ("+MayhemRace.MaxCars+" cars).":"Room is full (eight players).");
             int a=0,b=0;foreach(var p in Fighters.Values)if(p.team==0)a++;else b++;
-            int free=0;while(Pvp&&!TeamMode&&new List<MayhemFighter>(Fighters.Values).Exists(p=>p.team==free))free++;
+            int free=0;if(Pvp&&!TeamMode){var used=new HashSet<int>();foreach(var p in Fighters.Values)used.Add(p.team);while(used.Contains(free))free++;}
             // A team picked on the arcade lobby board wins over automatic balancing.
             int picked=game.Multiplayer!=null?game.Multiplayer.SeatTeam(id):-1;int team=TeamMode?(picked>=0?picked:(a<=b?0:1)):Pvp?free:0;
             fighter=new MayhemFighter{id=id,team=team,spawn=SpawnFor(team,id),spawnYaw=SpawnYawFor(team),spawnVersion=1,nextShield=Time.unscaledTime+20,invulnerableUntil=Time.unscaledTime+2};fighter.position=fighter.spawn+Vector3.up*1.2f;ConfigureVitals(fighter);Fighters[id]=fighter;
@@ -71,7 +71,7 @@ namespace MayhemVR
         public bool AuthorizeShot(ulong id,WeaponKind gun,float now)=>Fighters.TryGetValue(id,out var p)&&CanSimulate&&p.Consume(gun,now);
         public void Begin()
         {
-            ClearFeedback();begun=false;aliens.Clear();aliens.ConfigureGroundMode(world.CourseBounds,world.CourseFloor,Mission==MayhemMission.HiddenFlag&&!Pvp);Props.Clear();flagEvents.Clear();flagSerial=0;guardReturns.Clear();burns.Clear();burnOwners.Clear();nextId=1;Spawned=Destroyed=0;Elapsed=TruckProgress=truckDistance=0;truckSegment=ambush=spawnSector=0;nextSpawn=0;
+            ClearFeedback();begun=false;routeLengthPoints=-1;aliens.Clear();aliens.ConfigureGroundMode(world.CourseBounds,world.CourseFloor,Mission==MayhemMission.HiddenFlag&&!Pvp);Props.Clear();flagEvents.Clear();flagSerial=0;guardReturns.Clear();burns.Clear();burnOwners.Clear();nextId=1;Spawned=Destroyed=0;Elapsed=TruckProgress=truckDistance=0;truckSegment=ambush=spawnSector=0;nextSpawn=0;
             foreach(var p in Fighters.Values){ConfigureVitals(p);p.spawn=SpawnFor(p.team,p.id);p.spawnYaw=SpawnYawFor(p.team);p.position=p.spawn+Vector3.up*1.2f;p.spawnVersion++;p.nextShield=Time.unscaledTime+20;p.invulnerableUntil=Time.unscaledTime+3;}
             if(Race){BeginRace();begun=true;return;}
             pickupCopies=MayhemRules.PickupCopies(world.CourseArea,Fighters.Count);
@@ -196,7 +196,7 @@ namespace MayhemVR
             if(Mission==MayhemMission.HiddenFlag){TickFlagAlienPopulation();return;}
             if(Elapsed<nextSpawn)return;nextSpawn=Elapsed+2.5f/EnemySpeed;
             if(Mission==MayhemMission.Invasion){if(Spawned<20&&aliens.Count<6){if(SpawnAlien(InvasionCenter()))Spawned++;}}
-            else if(Mission==MayhemMission.Sabotage){var generators=Props.FindAll(p=>p.kind==(int)MayhemPropKind.Generator);while(Spawned<8&&aliens.Count<8){if(!SpawnAlien(generators[Spawned%generators.Count].position))break;Spawned++;}}
+            else if(Mission==MayhemMission.Sabotage){var generators=Props.FindAll(p=>p.kind==(int)MayhemPropKind.Generator&&p.active&&p.health>0);while(generators.Count>0&&Spawned<8&&aliens.Count<8){if(!SpawnAlien(generators[Spawned%generators.Count].position))break;Spawned++;}}
             else if(Mission==MayhemMission.Convoy&&Spawned<3){if(SpawnAlien(Truck().position)){Spawned++;}}
         }
         Vector3 InvasionCenter(){var alive=new List<MayhemFighter>();foreach(var fighter in Fighters.Values)if(fighter.Alive)alive.Add(fighter);return alive.Count>0?alive[random.Next(alive.Count)].position:world.BaseA;}
@@ -276,10 +276,12 @@ namespace MayhemVR
             if(flagEvents.Count>16)flagEvents.RemoveAt(0);
         }
         void Burn(bool player,ulong actor,int prop,ulong owner){var key=(player,actor,prop);burns[key]=Time.unscaledTime+1.6f;burnOwners[key]=owner;}
+        readonly List<(bool,ulong,int)> burnKeys=new List<(bool,ulong,int)>();
         void TickBurns(float now)
         {
             if(now<nextBurn)return;nextBurn=now+.4f;
-            foreach(var key in new List<(bool,ulong,int)>(burns.Keys))
+            burnKeys.Clear();burnKeys.AddRange(burns.Keys);
+            foreach(var key in burnKeys)
             {
                 if(now>=burns[key]){burns.Remove(key);burnOwners.Remove(key);continue;}
                 if(key.Item1)DamagePlayer(key.Item2,burnOwners[key],1);
@@ -287,6 +289,7 @@ namespace MayhemVR
             }
         }
         MayhemPropFrame Truck()=>Props.Find(p=>(MayhemPropKind)p.kind==MayhemPropKind.Truck);
+        float routeLength;int routeLengthPoints=-1;object routeLengthOf;
         void TickTruck(float dt)
         {
             var truck=Truck();if(truck==null||world.Route.Count<2)return;
@@ -299,7 +302,8 @@ namespace MayhemVR
                 if(distance<.03f){truckSegment++;continue;}
                 float travel=Mathf.Min(step,distance);truck.position+=delta/distance*travel;truck.rotation=Quaternion.RotateTowards(truck.rotation,Quaternion.LookRotation(delta),dt*50);step-=travel;truckDistance+=travel;
             }
-            float total=0;for(int i=1;i<world.Route.Count;i++)total+=Vector3.Distance(world.Route[i-1],world.Route[i]);TruckProgress=Mathf.Clamp01(truckDistance/Mathf.Max(1,total));
+            if(routeLengthPoints!=world.Route.Count||routeLengthOf!=world.Route){routeLengthPoints=world.Route.Count;routeLengthOf=world.Route;routeLength=0;for(int i=1;i<world.Route.Count;i++)routeLength+=Vector3.Distance(world.Route[i-1],world.Route[i]);}
+            float total=routeLength;TruckProgress=Mathf.Clamp01(truckDistance/Mathf.Max(1,total));
             if(truckSegment>=world.Route.Count-1)FinishConvoyRound(true);
         }
         void FinishConvoyRound(bool delivered)

@@ -25,7 +25,7 @@ namespace MayhemVR
         public MayhemRoomMode SelectedMode=MayhemRoomMode.Cooperative;
         public MayhemMission SelectedMission=MayhemMission.Random;
         public bool TeamDeathmatch;public int SelectedCourse=0;
-        float readySince=-1,preparingSince=-1;public Bounds CourseBounds=>cityBounds;Bounds cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));Color stageBackground;CameraClearFlags stageClearFlags;
+        float readySince=-1,preparingSince=-1,nextAutoEquip;public Bounds CourseBounds=>cityBounds;Bounds cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));Color stageBackground;CameraClearFlags stageClearFlags;
         bool built,useSceneEnvironment,networkClient,stageLoading,paidReward;int prepareVersion,lastSpawn=-1;
         int level=1,score,credits,best,runId,earnedCredits,stagePrize;float phaseUntil,remoteReceivedAt;
         Phase phase;string resultMessage="",loadingPath="";GameFrame remote,pendingFrame;
@@ -49,7 +49,7 @@ namespace MayhemVR
         public bool ResultsActive=>phase==Phase.Cleared||phase==Phase.Won||phase==Phase.GameOver||phase==Phase.Stopped;
         public bool IsFighting=>phase==Phase.Fighting&&!stageLoading&&(networkClient||Match!=null&&Match.CanSimulate);
         public int ActiveShips=>raiders!=null?raiders.Count:0;
-        public int ShipsRemaining=>Match!=null?Mathf.Max(0,20-Match.Destroyed):remote?.match!=null?Mathf.Max(0,20-remote.match.destroyed):20;
+        public int ShipsRemaining=>Match!=null?Mathf.Max(0,ShipsPerStage-Match.Destroyed):remote?.match!=null?Mathf.Max(0,ShipsPerStage-remote.match.destroyed):ShipsPerStage;
         public bool IsConvoyMission=>networkClient?remote?.match!=null&&(MayhemMission)remote.match.mission==MayhemMission.Convoy:Match!=null&&Match.Mission==MayhemMission.Convoy;
         public MayhemMatchFrame ConvoyMapState=>networkClient?remote?.match:Match!=null&&Match.Mission==MayhemMission.Convoy?Match.Capture(Time.unscaledTime):null;
         public MayhemRaiders.Frame ConvoyMapEnemies=>networkClient?remote?.raiders:raiders?.CaptureNetworkFrame();
@@ -132,12 +132,13 @@ namespace MayhemVR
             if(frame.loading||frame.match==null){player.ShootingEnabled=false;phase=Phase.Preparing;CloseMenuOnce(frame);return;}
             if(frame.match.fighters==null||frame.match.fighters.Length>MayhemSessionSettings.MaxPlayers||frame.match.props==null||frame.match.props.Length>160||frame.raiders==null)return;
             StopLobbyPractice();CloseMenuOnce(frame);
-            if(level!=frame.level||remote?.run!=frame.run){missionWorld.Clear();raiders.Clear();lastSpawn=-1;paidReward=false;stagePrize=0;ResetFlagAlerts();clientFeedback.Clear();clientFlagEvents.Clear();clientRoute=null;}
+            bool newRun=level!=frame.level||remote?.run!=frame.run; // before remote is replaced below
+            if(newRun){missionWorld.Clear();raiders.Clear();lastSpawn=-1;paidReward=false;stagePrize=0;ResetFlagAlerts();clientFeedback.Clear();clientFlagEvents.Clear();clientRoute=null;}
             AccumulateNetworkEvents(frame.match);
             explosives.Apply(frame.explosives);replayUntil=frame.replayRemaining>0?Time.unscaledTime+frame.replayRemaining:0;remote=frame;remoteReceivedAt=Time.unscaledTime;level=frame.level;Session.difficulty=(MayhemDifficulty)Mathf.Clamp(frame.match.difficulty,0,2);score=frame.score;resultMessage=frame.match.complete?(frame.match.result??""):(frame.result??"");
             if(Enum.TryParse(frame.phase,out Phase state))phase=state;SelectedMode=(MayhemRoomMode)frame.match.mode;
             multiplayer.ReportStageReady(ActiveScenePath,frame.run);
-            if((MayhemMission)frame.match.mission==MayhemMission.Football&&(remote?.run!=frame.run||missionWorld.transform.Find("Open football playfield collision")==null)){missionWorld.FootballCenter=stage.footballCenter.position;missionWorld.FootballRotation=stage.footballCenter.rotation;missionWorld.FootballHalfSize=stage.footballHalfSize;missionWorld.BuildFootballCourt(stage);}
+            if((MayhemMission)frame.match.mission==MayhemMission.Football&&stage!=null&&stage.footballCenter!=null&&(newRun||missionWorld.transform.Find("Open football playfield collision")==null)){missionWorld.FootballCenter=stage.footballCenter.position;missionWorld.FootballRotation=stage.footballCenter.rotation;missionWorld.FootballHalfSize=stage.footballHalfSize;missionWorld.BuildFootballCourt(stage);}
             raiders.ApplyNetworkFrame(frame.raiders);missionWorld.SetReplicaBallVelocity(frame.match.ballVelocity);missionWorld.Synchronize(frame.match.props,true);
             bool alreadyPaid=paidReward;PayRewardIfNeeded(frame.match.complete,frame.match.winner,frame.match.teamDeathmatch,(MayhemMission)frame.match.mission);
             if(alreadyPaid&&frame.match.complete)resultMessage+="\nYour reward: +"+stagePrize+" credits\nThe host can replay before the countdown ends.";
@@ -173,7 +174,7 @@ namespace MayhemVR
             if(chosen==MayhemMission.Random)
             {var previous=(MayhemMission)PlayerPrefs.GetInt("Alien.LastMission."+ActiveScenePath,-1);chosen=MayhemRules.ChooseMission(seed,previous,available.ToArray());}
             if((chosen==MayhemMission.Football||chosen==MayhemMission.Zombies)&&MayhemSessionSettings.NamedTheme(ActiveScenePath)==chosen&&!available.Contains(chosen))available.Add(chosen);
-            if(!Session.Allows(chosen)||!CurrentCourseRule.Allows(chosen))available.Remove(chosen);
+            if(!Session.Allows(chosen)||!CurrentCourseRule.Allows(chosen)){phase=Phase.GameOver;resultMessage="That game is not allowed on this course. Pick another one.";yield break;}
             if(!available.Contains(chosen)){phase=Phase.GameOver;resultMessage="This course needs "+(chosen==MayhemMission.Convoy?"a clear truck route":"hidden outskirts flag locations")+". Add markers on Mayhem Stage, then replay.";yield break;}
             if(chosen==MayhemMission.Football)missionWorld.BuildFootballCourt(stage);
             PlayerPrefs.SetInt("Alien.LastMission."+ActiveScenePath,(int)chosen);
@@ -243,7 +244,7 @@ namespace MayhemVR
             if(fighter!=null)
             {
                 if(lastSpawn!=fighter.spawnVersion){if(RaceActive)raceDriver.Place(fighter.spawn,fighter.spawnYaw);else{player.Teleport(fighter.spawn,fighter.spawnYaw);player.SetFlightFloor(cityBounds.min.y+.65f);}lastSpawn=fighter.spawnVersion;}
-                if(fighter.ammo[fighter.equipped]==0&&fighter.equipped!=(int)WeaponKind.Paint){fighter.equipped=0;multiplayer.RequestEquip(0);}
+                if(fighter.ammo[fighter.equipped]==0&&fighter.equipped!=(int)WeaponKind.Paint){fighter.equipped=0;if(Time.unscaledTime>=nextAutoEquip){nextAutoEquip=Time.unscaledTime+.5f;multiplayer.RequestEquip(0);}}
                 player.EquippedWeapon=(WeaponKind)Mathf.Clamp(fighter.equipped,0,MayhemRules.WeaponCount-1);
             }
             player.MovementEnabled=!RaceActive&&phase==Phase.Fighting&&fighter!=null&&fighter.Alive;

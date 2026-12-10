@@ -313,7 +313,7 @@ namespace MayhemVR
             p=new VisualParts{label=visual.GetComponentInChildren<TextMesh>(true),cloth=visual.Find("Rippling flag"),beam=visual.Find(CarriedFlagBeam),spin=visual.Find("Race spin"),mineLight=visual.Find("Mine light"),target=visual.GetComponent<MayhemHitTarget>(),faceLabels=faces.ToArray()};
             parts[visual]=p;return p;
         }
-        public void Clear(){parts.Clear();if(footballCourt!=null){footballCourt.Restore();MayhemSwarm.DestroyOwned(footballCourt.gameObject);footballCourt=null;}foreach(var visual in visuals.Values)if(visual!=null)MayhemSwarm.DestroyOwned(visual.gameObject);visuals.Clear();replicaTargets.Clear();HidingSpots.Clear();OuterSpots.Clear();Route.Clear();SpawnPoints.Clear();ZombieRoutes.Clear();}
+        public void Clear(){parts.Clear();if(footballCourt!=null){footballCourt.Restore();MayhemSwarm.DestroyOwned(footballCourt.gameObject);footballCourt=null;}foreach(var visual in visuals.Values)if(visual!=null)MayhemSwarm.DestroyOwned(visual.gameObject);visuals.Clear();foreach(var mesh in meshes)MayhemSwarm.DestroyOwned(mesh);meshes.Clear();replicaTargets.Clear();HidingSpots.Clear();OuterSpots.Clear();Route.Clear();SpawnPoints.Clear();ZombieRoutes.Clear();}
         void OnDestroy(){Clear();pickupModels?.Dispose();foreach(var material in materials.Values)MayhemSwarm.DestroyOwned(material);foreach(var mesh in meshes)MayhemSwarm.DestroyOwned(mesh);}
     }
 }

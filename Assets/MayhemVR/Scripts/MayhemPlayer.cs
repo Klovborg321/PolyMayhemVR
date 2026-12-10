@@ -729,7 +729,7 @@ namespace MayhemVR
                 if(MayhemBallistics.BodyDistance(start,direction,reach,peer.Head.position,out _)<=radius+MayhemBallistics.BodyRadius)into.Add(pair.Key);
             }
         }
-        public void RemovePeer(ulong id) { if(peers.TryGetValue(id,out var peer)) { MayhemSwarm.DestroyOwned(peer.Root.gameObject);peers.Remove(id); } }
+        public void RemovePeer(ulong id) { if(peers.TryGetValue(id,out var peer)) { MayhemSwarm.DestroyOwned(peer.Root.gameObject);peers.Remove(id); } for(int hand=0;hand<2;hand++)if(networkBeams.TryGetValue((id,hand),out var beam)){if(beam.Line!=null)MayhemSwarm.DestroyOwned(beam.Line.gameObject);networkBeams.Remove((id,hand));} }
         void InterpolatePeers()
         {
             float renderTime=Time.unscaledTime-PeerInterpolationDelay;
@@ -747,7 +747,7 @@ namespace MayhemVR
                 peer.Body.SetPositionAndRotation(peer.Head.position+Vector3.down*.5f,Quaternion.Euler(0,peer.Head.rotation.eulerAngles.y,0));
             }
         }
-        public void ClearPeers() { foreach(var peer in peers.Values) if(peer.Root!=null) MayhemSwarm.DestroyOwned(peer.Root.gameObject);peers.Clear(); }
+        public void ClearPeers() { foreach(var peer in peers.Values) if(peer.Root!=null) MayhemSwarm.DestroyOwned(peer.Root.gameObject);peers.Clear();foreach(var beam in networkBeams.Values)if(beam.Line!=null)MayhemSwarm.DestroyOwned(beam.Line.gameObject);networkBeams.Clear(); }
         public void ShowNetworkShot(Vector3 start,Vector3 end,WeaponKind kind,ulong actor=ulong.MaxValue,int hand=1)
         {
             if(kind!=WeaponKind.Rail){LaunchBolt(start,end,kind);return;}
