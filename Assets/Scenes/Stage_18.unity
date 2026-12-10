@@ -3357,6 +3357,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -5073,6 +5077,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 629189853071471210, guid: df67c344126af214f920717018c17eca, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4719582551448428670, guid: df67c344126af214f920717018c17eca, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7384789797468950272, guid: df67c344126af214f920717018c17eca, type: 3}
@@ -8944,6 +8952,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -10464,6 +10476,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 518507604}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -10950,6 +10970,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -10968,6 +10992,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1202043650}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -11668,6 +11700,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3754395102932504594, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -13390,6 +13430,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -13710,6 +13758,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6647197261104023485, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8034382420545799062, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8957572982270177156, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
@@ -14090,6 +14142,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -14152,7 +14208,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -16619,7 +16683,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -17849,6 +17921,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 198181861}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -18089,6 +18165,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1136359997516909468, guid: 1434182759a66f749a11573ce173a00c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -18961,7 +19041,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -20128,6 +20216,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 8034382420545799062, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 8957572982270177156, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_Candle_02b_PRE
@@ -21184,7 +21276,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -21250,7 +21350,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -22370,6 +22478,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 198181861}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -22444,6 +22556,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: -137.5
@@ -22487,6 +22603,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -23094,7 +23214,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -24088,6 +24216,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 198181861}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -25300,7 +25432,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -25721,6 +25861,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -25739,6 +25887,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 713251014}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 41.667828
@@ -25782,6 +25934,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -26041,6 +26197,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3754395102932504594, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -29153,6 +29317,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: -98
@@ -29196,6 +29364,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -30061,6 +30233,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3754395102932504594, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -34515,6 +34695,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -35050,6 +35238,10 @@ PrefabInstance:
       value: EA_Pumpkin_Candle_02a_PRE
       objectReference: {fileID: 0}
     - target: {fileID: 6540651612725539596, guid: 23c2153f848e63d4796f03e4ef869258, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6848342648571416297, guid: 23c2153f848e63d4796f03e4ef869258, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -35828,6 +36020,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3754395102932504594, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -36874,6 +37074,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 137.67885
@@ -36917,6 +37121,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -38636,6 +38844,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -40135,6 +40351,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 28
@@ -40178,6 +40398,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -40325,6 +40549,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6647197261104023485, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8034382420545799062, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8957572982270177156, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
@@ -40976,6 +41204,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 518507604}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -42210,6 +42446,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3754395102932504594, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -43941,6 +44185,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -45597,6 +45849,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1202043650}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -51748,7 +52008,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -53449,6 +53717,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 518507604}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -53903,6 +54179,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 137.5
@@ -53946,6 +54226,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -61104,6 +61388,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1202043650}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -61290,6 +61582,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 713251014}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: -84.452354
@@ -61333,6 +61629,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -61750,7 +62050,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -66374,6 +66682,10 @@ PrefabInstance:
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6848342648571416297, guid: 23c2153f848e63d4796f03e4ef869258, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -66446,6 +66758,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1136359997516909468, guid: 1434182759a66f749a11573ce173a00c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -69359,6 +69675,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3754395102932504594, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -72417,6 +72741,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 198181861}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -72569,7 +72897,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -72707,6 +73043,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1136359997516909468, guid: 1434182759a66f749a11573ce173a00c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -73565,6 +73905,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 713251014}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 88.84541
@@ -73608,6 +73952,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -74320,6 +74668,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1202043650}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -76928,6 +77284,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 56
@@ -76971,6 +77331,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -77276,6 +77640,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3754395102932504594, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -77906,6 +78278,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1136359997516909468, guid: 1434182759a66f749a11573ce173a00c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -79899,6 +80275,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6647197261104023485, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8034382420545799062, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8957572982270177156, guid: 5fb4cc68ce43c794fae5704f9b417058, type: 3}
@@ -82200,6 +82580,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1202043650}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -82838,6 +83226,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3754395102932504594, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -84289,6 +84685,10 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1136359997516909468, guid: 1434182759a66f749a11573ce173a00c, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -86904,6 +87304,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 713251014}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 69.4755
@@ -86947,6 +87351,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -87044,6 +87452,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 518507604}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -89219,6 +89635,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 198181861}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -92835,6 +93255,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: -137.5
@@ -92878,6 +93302,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -93862,7 +94290,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -94024,7 +94460,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -96269,6 +96713,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1202043650}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -98907,7 +99359,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -99233,7 +99693,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -99255,6 +99723,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1202043650}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -101630,6 +102106,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4824613516641412144, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8496540806946667245, guid: fb30d887b1f09e1488155eb4786fe60a, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -103826,6 +104310,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 518507604}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -104766,6 +105258,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 518507604}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -104828,6 +105328,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: -70
@@ -104871,6 +105375,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -105162,7 +105670,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -108789,6 +109305,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4362154217043892101, guid: 1434182759a66f749a11573ce173a00c, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -109299,6 +109819,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1202043650}
     m_Modifications:
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1171806845586606504, guid: a663ea15182a1424097a0c26173c697d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3940717000236430783, guid: a663ea15182a1424097a0c26173c697d, type: 3}
       propertyPath: m_Name
       value: EA_Pumpkin_01c_PRE
@@ -109547,6 +110075,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 713251014}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: -69.4755
@@ -109590,6 +110122,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type
@@ -111029,7 +111565,15 @@ PrefabInstance:
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01a_PRE
       objectReference: {fileID: 0}
+    - target: {fileID: 4252800554266251856, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4612883583632461408, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8948614810761222175, guid: c6e8c7e735c8a454ab0f13f9009ef93d, type: 3}
       propertyPath: m_Shadows.m_Type
       value: 0
       objectReference: {fileID: 0}
@@ -111051,6 +111595,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1600369200}
     m_Modifications:
+    - target: {fileID: 297146174348770977, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 6686294303198033529, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_LocalPosition.x
       value: 137.5
@@ -111094,6 +111642,10 @@ PrefabInstance:
     - target: {fileID: 7094566285078425915, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Name
       value: EA_Exterior_Lantern_Solid_01b_PRE
+      objectReference: {fileID: 0}
+    - target: {fileID: 7129862292427228324, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
+      propertyPath: m_Shadows.m_Type
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8006352602010550057, guid: 81b244ed6e5a0794687c444145b0f9c4, type: 3}
       propertyPath: m_Shadows.m_Type

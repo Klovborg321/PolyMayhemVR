@@ -48,6 +48,15 @@ namespace MayhemVR.Editor
      if(bad){sb.AppendLine("  remove "+t.name+" @"+p.ToString("F0"));if(args[2]=="go")UnityEngine.Object.DestroyImmediate(t.gameObject);}}
     foreach(var t in g.transform.Cast<Transform>())foreach(var c in t.GetComponentsInChildren<Collider>())c.enabled=true;
     return sb.ToString();});
+   if(args.Length>0&&args[0]=="lights"){var sbl=new StringBuilder();bool off=args.Length>2&&args[2]=="off";foreach(var lp in args[1]=="all"?Stages().ToList():new List<string>{Resolve(args[1])})sbl.AppendLine(With(lp,off,scene=>{
+    // Point and spot lights; "off" turns shadows off on those that cast them (decorative lamps, candles, pumpkins).
+    var ls=scene.GetRootGameObjects().SelectMany(r=>r.GetComponentsInChildren<Light>(true)).Where(l=>l.type==LightType.Point||l.type==LightType.Spot).ToList();
+    var shadow=ls.Where(l=>l.shadows!=LightShadows.None).ToList();
+    var by=shadow.GroupBy(l=>{var r=PrefabUtility.GetOutermostPrefabInstanceRoot(l.gameObject);return r!=null?r.name.Trim():l.name;}).Select(g=>g.Key+" x"+g.Count());
+    // Props added as cover (the "Extra cover - ..." groups) keep their glow but bring no extra real-time lights.
+    int added=0;if(off)foreach(var l in ls.Where(l=>l.enabled&&l.transform.root.name.StartsWith("Extra cover"))){Undo.RecordObject(l,"light off");l.enabled=false;PrefabUtility.RecordPrefabInstancePropertyModifications(l);added++;}
+    if(off)foreach(var l in shadow){Undo.RecordObject(l,"shadows off");l.shadows=LightShadows.None;PrefabUtility.RecordPrefabInstancePropertyModifications(l);}
+    return Path.GetFileNameWithoutExtension(lp)+": point/spot "+ls.Count+" (enabled "+ls.Count(l=>l.isActiveAndEnabled)+"), casting shadows "+shadow.Count+(off&&shadow.Count>0?" -> turned off":"")+(added>0?"; lights switched off on "+added+" added cover props":"")+(shadow.Count>0?" ["+string.Join(", ",by)+"]":"");}));return sbl.ToString();}
    if(args.Length>0&&args[0]=="look")return Look(Resolve(args[1]),args.Skip(2).ToArray());
    string key=args.Length>0?args[0]:"all",tag=args.Length>1?args[1]:"now";var sb=new StringBuilder();
    var paths=key=="all"?Stages().ToList():new List<string>{Resolve(key)};
@@ -60,8 +69,11 @@ namespace MayhemVR.Editor
   {
    bool open=IsOpen(path);var scene=open?SceneManager.GetSceneByPath(path):EditorSceneManager.OpenScene(path,OpenSceneMode.Additive);
    var previous=SceneManager.GetActiveScene();
+   // Render as the Quest does (Android uses quality level 0, "Mobile": no point/spot light shadows), which also keeps
+   // the PC asset's "too many additional punctual light shadows" warnings out of the Console.
+   int quality=QualitySettings.GetQualityLevel();QualitySettings.SetQualityLevel(0,false);
    try{using var hide=new MayhemRaceTrackBuilder.OnlyScene(path);SceneManager.SetActiveScene(scene);Physics.SyncTransforms();var r=action(scene);if(save){EditorSceneManager.MarkSceneDirty(scene);EditorSceneManager.SaveScene(scene);}return r;}
-   finally{if(previous.IsValid()&&previous!=scene)SceneManager.SetActiveScene(previous);if(!open)EditorSceneManager.CloseScene(scene,true);}
+   finally{QualitySettings.SetQualityLevel(quality,false);if(previous.IsValid()&&previous!=scene)SceneManager.SetActiveScene(previous);if(!open)EditorSceneManager.CloseScene(scene,true);}
   }
   static string Review(string path,string tag)=>With(path,false,scene=>
   {
