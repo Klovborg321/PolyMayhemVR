@@ -25,6 +25,7 @@ namespace MayhemVR.Editor
    var parts=command.Split(' ');
    switch(parts[0])
    {
+    case "review":return MayhemMapReview.Run(parts.Skip(1).ToArray());
     case "measure":return Measure(parts.Skip(1).ToArray());
     case "probe":{var go=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(parts[1].Replace('|',' ')));var sb=new StringBuilder();foreach(var mf in go.GetComponentsInChildren<MeshFilter>())mf.gameObject.AddComponent<MeshCollider>().sharedMesh=mf.sharedMesh;Physics.SyncTransforms();foreach(float x in new[]{0f,3,6,7.5f,8.5f,9.5f})sb.AppendLine("x="+x+" y="+(Physics.Raycast(new Vector3(x,5,0),Vector3.down,out var hit,10)?hit.point.y.ToString("F3"):"miss"));UnityEngine.Object.DestroyImmediate(go);return sb.ToString();}
     case "terrain":{var map=MayhemRaceTrackBuilder.RaceMaps.First(m=>m.key==parts[1]);var scene=UnityEditor.SceneManagement.EditorSceneManager.OpenScene(map.Path,UnityEditor.SceneManagement.OpenSceneMode.Additive);var sb=new StringBuilder();

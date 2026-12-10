@@ -10887,6 +10887,8 @@ MonoBehaviour:
   playerSpawn: {fileID: 255054496}
   pvpSpawnA: {fileID: 255054496}
   pvpSpawnB: {fileID: 255054495}
+  playAreaCenter: {x: 0, y: 0, z: 0}
+  playAreaSize: {x: 0, y: 0}
   mission: -1
   availableMissions: 0100000006000000
   hidingSpots:
@@ -28171,7 +28173,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6141640435108881931, guid: f94f50eaf8dc06749aa060fd929f7969, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 20.939226
+      value: 20.72704
       objectReference: {fileID: 0}
     - target: {fileID: 6141640435108881931, guid: f94f50eaf8dc06749aa060fd929f7969, type: 3}
       propertyPath: m_LocalPosition.z
