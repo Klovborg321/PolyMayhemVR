@@ -12,13 +12,19 @@ namespace MayhemVR {
  public sealed partial class MayhemGame {
   bool lobbyPractice;MayhemLobbyArsenal lobbyArsenal;public bool LobbyPractice=>lobbyPractice&&InLobbyScene;
   void SetupLobbyArsenal(){lobbyArsenal=InLobbyScene?UnityEngine.Object.FindAnyObjectByType<MayhemLobbyArsenal>():null;if(lobbyArsenal!=null)lobbyArsenal.Initialize(this);}
-  public void BeginLobbyPractice(WeaponKind weapon){if(!InLobbyScene)return;if(lobbyArsenal==null)SetupLobbyArsenal();if(lobbyArsenal==null||lobbyArsenal.practiceSpawn==null)return;lobbyPractice=true;player.PracticeMode=true;player.EquippedWeapon=weapon;player.SetPaddleMode(false);multiplayer.CloseForMatch();// Picked from the menu far away: bring the player to the range. At the counter: stay put and walk freely.
-   if(Vector3.Distance(player.transform.position,lobbyArsenal.practiceSpawn.position)>15)player.Teleport(lobbyArsenal.practiceSpawn.position,lobbyArsenal.practiceSpawn.eulerAngles.y);
+  public void BeginLobbyPractice(WeaponKind weapon){if(!InLobbyScene)return;if(lobbyArsenal==null)SetupLobbyArsenal();if(lobbyArsenal==null||lobbyArsenal.practiceSpawn==null)return;lobbyPractice=true;player.PracticeMode=true;player.EquippedWeapon=weapon;player.SetPaddleMode(false);multiplayer.CloseForMatch();practiceSince=Time.unscaledTime;
+   // Picking a weapon (board or counter) always puts the player inside the range; walking back out ends practice.
+   if(!RangeContains(0))player.Teleport(lobbyArsenal.practiceSpawn.position,lobbyArsenal.practiceSpawn.eulerAngles.y);
    player.MovementEnabled=true;player.MovementBounds=cityBounds;player.RestrictMovementToBounds=false;RefreshLobbyControls();}
   // The weapon only fires past the counter, between the range walls.
-  public bool InPracticeRange{get{if(player==null)return false;var p=player.transform.position;if(lobbyArsenal!=null&&lobbyArsenal.practiceSpawn!=null)p+=new Vector3(21,0,6)-lobbyArsenal.practiceSpawn.position;return p.x>12.9f&&p.x<29.1f&&p.z>2.8f&&p.z<23.8f;}}
+  public bool InPracticeRange=>RangeContains(0);
+  float practiceSince;
+  bool RangeContains(float margin){if(player==null)return false;var p=player.transform.position;if(lobbyArsenal!=null&&lobbyArsenal.practiceSpawn!=null)p+=new Vector3(21,0,6)-lobbyArsenal.practiceSpawn.position;return p.x>12.9f-margin&&p.x<29.1f+margin&&p.z>2.8f-margin&&p.z<23.8f+margin;}
   public void StopLobbyPractice(){if(!lobbyPractice)return;lobbyPractice=false;player.PracticeMode=false;explosives?.Clear();player.MovementBounds=cityBounds;player.RestrictMovementToBounds=false;player.MovementEnabled=InLobbyScene;player.ShootingEnabled=false;player.MenuLocomotion=AtMainMenu&&InLobbyScene;var board=UnityEngine.Object.FindAnyObjectByType<MayhemLobbyBillboard>();if(board!=null&&board.playerSpawn!=null)player.Teleport(board.playerSpawn.position,board.playerSpawn.eulerAngles.y);}
   public void RefreshLobbyControls(){if(player==null)return;player.MenuLocomotion=AtMainMenu&&InLobbyScene;if(AtMainMenu){player.MovementEnabled=InLobbyScene;player.ShootingEnabled=LobbyPractice&&multiplayer!=null&&!multiplayer.MenuOpen&&InPracticeRange;if(InLobbyScene)player.GroundedOnly=true;}}
-  void TickLobbyPractice(){UpdateCourseAudio();if(lobbyArsenal==null&&InLobbyScene)SetupLobbyArsenal();hudCanvas.gameObject.SetActive(false);vitalsCanvas.gameObject.SetActive(false);resultCanvas.gameObject.SetActive(false);flagAlertCanvas.gameObject.SetActive(false);feedbackCanvas.gameObject.SetActive(false);bool active=LobbyPractice&&!multiplayer.MenuOpen;RefreshLobbyControls();if(active){player.GroundedOnly=true;explosives.Tick(Time.deltaTime);}}
+  void TickLobbyPractice(){UpdateCourseAudio();if(lobbyArsenal==null&&InLobbyScene)SetupLobbyArsenal();hudCanvas.gameObject.SetActive(false);vitalsCanvas.gameObject.SetActive(false);resultCanvas.gameObject.SetActive(false);flagAlertCanvas.gameObject.SetActive(false);feedbackCanvas.gameObject.SetActive(false);bool active=LobbyPractice&&!multiplayer.MenuOpen;
+   // Left the range (1.5 m past the counter or a wall): practice ends, back at the board with the menu showing.
+   if(active&&Time.unscaledTime-practiceSince>1.5f&&!RangeContains(1.5f)){StopLobbyPractice();if(AtMainMenu&&!multiplayer.MenuOpen)multiplayer.ShowMenu();return;}
+   RefreshLobbyControls();if(active){player.GroundedOnly=true;explosives.Tick(Time.deltaTime);}}
  }
 }
