@@ -243,8 +243,8 @@ namespace MayhemVR {
    lobbyBench.text=bench.Count>0?"Without a spot: "+string.Join(", ",bench):SpotTeams?"Tap a spot to switch team":"Tap an open spot to move";
    lobbyMode.text="MODE: "+(v?.label??"-");lobbyMap.text="MAP: "+MapLabel();lobbyDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();
    foreach(var t in new[]{lobbyMode,lobbyMap,lobbyDifficulty})t.transform.parent.GetComponent<BoxCollider>().enabled=IsHost&&game.AtMainMenu;
-   lobbyDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);
-   readyButtonText.text=IsHost?"CHANGE GAME":"HOST PICKS";Tint(readyButtonText,false);
+   lobbyDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp&&game.AtMainMenu);lobbyMode.transform.parent.gameObject.SetActive(game.AtMainMenu);lobbyMap.transform.parent.gameObject.SetActive(game.AtMainMenu); // UNSTUCK sits in this row during a round
+   readyButtonText.text=!game.AtMainMenu?(IsHost?"BACK TO LOBBY":"HOST DECIDES"):IsHost?"CHANGE GAME":"HOST PICKS";Tint(readyButtonText,false);
    if(IsHost&&game.AtMainMenu){onlineStart.text=ArcadeCanStart(out _)?"START ROUND":"START (WAITING)";}
   }
  }

@@ -25,7 +25,7 @@ namespace MayhemVR
         public MayhemRoomMode SelectedMode=MayhemRoomMode.Cooperative;
         public MayhemMission SelectedMission=MayhemMission.Random;
         public bool TeamDeathmatch;public int SelectedCourse=0;
-        float readySince=-1;Bounds cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));Color stageBackground;CameraClearFlags stageClearFlags;
+        float readySince=-1,preparingSince=-1;Bounds cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));Color stageBackground;CameraClearFlags stageClearFlags;
         bool built,useSceneEnvironment,networkClient,stageLoading,paidReward;int prepareVersion,lastSpawn=-1;
         int level=1,score,credits,best,runId,earnedCredits,stagePrize;float phaseUntil,remoteReceivedAt;
         Phase phase;string resultMessage="",loadingPath="";GameFrame remote,pendingFrame;
@@ -73,7 +73,7 @@ namespace MayhemVR
         {
             if(built)return;built=true;if(Application.isPlaying)DontDestroyOnLoad(gameObject);stages=Resources.Load<MayhemStageList>("MayhemStages");ConfigureStageEnvironment();
             swarm=Child("Legacy swarm (inactive)").AddComponent<MayhemSwarm>();swarm.Running=false;
-            player=Child("Player Rig").AddComponent<MayhemPlayer>();player.Initialize(swarm,OnShot);player.WeaponRequested+=RequestWeapon;player.AuthorizeShot=AuthorizeLocalShot;
+            player=Child("Player Rig").AddComponent<MayhemPlayer>();player.Initialize(swarm,OnShot);player.WeaponRequested+=RequestWeapon;player.Trapped+=()=>{if(!RaceActive)Unstuck();};player.AuthorizeShot=AuthorizeLocalShot;
             player.GroundedOnly=!CurrentCourseRule.flying;if(stage!=null&&stage.playerSpawn!=null)player.Teleport(stage.playerSpawn.position,stage.playerSpawn.eulerAngles.y);
             player.RestrictMovementToBounds=false;player.MovementBounds=cityBounds;player.View.GetComponent<Camera>().backgroundColor=stageBackground;player.View.GetComponent<Camera>().clearFlags=stageClearFlags;
             raiders=Child("Alien spaceships").AddComponent<MayhemRaiders>();raiders.Initialize(this);raiders.BodyHit+=EnemyHit;raiders.ShipDestroyed+=AlienKilled;
@@ -114,15 +114,24 @@ namespace MayhemVR
             networkClient=value;lastSpawn=-1;Match?.Dispose();Match=null;
             if(value){StopLobbyPractice();explosives?.Clear();returnMenuRequested=false;++prepareVersion;raiders.Clear();clientFeedback.Clear();clientFlagEvents.Clear();clientRoute=null;player.ShootingEnabled=false;phase=Phase.Preparing;}else{ReturnToMenu();}
         }
+        // Clients close the menu once when a new course / round starts, not on every network frame: closing it 8 times a
+        // second made the pause menu (RESUME / BACK TO LOBBY) impossible to use for anyone who joined a room.
+        string menuClosedFor="";
+        void CloseMenuOnce(GameFrame frame){string key=frame.scene+"|"+frame.run+"|"+frame.level;if(key==menuClosedFor)return;menuClosedFor=key;multiplayer.CloseForMatch();}
         public void ApplyNetworkFrame(GameFrame frame)
         {
             if(!networkClient||frame==null)return;
             if(frame.phase=="Menu"){EnterRoomLobby(true);if(!InLobbyScene&&!stageLoading&&Application.CanStreamedLevelBeLoaded(LobbyScenePath))StartCoroutine(OpenLobbyScene());return;}
             pendingFrame=frame;if(stageLoading)return;
-            if(!string.IsNullOrEmpty(frame.scene)&&frame.scene!=ActiveScenePath){StopLobbyPractice();explosives.Clear();phase=Phase.Preparing;multiplayer.CloseForMatch();StartCoroutine(LoadStage(frame.scene,true));return;}
-            if(frame.loading||frame.match==null){player.ShootingEnabled=false;phase=Phase.Preparing;multiplayer.CloseForMatch();return;}
+            if(!string.IsNullOrEmpty(frame.scene)&&frame.scene!=ActiveScenePath)
+            {
+                // A course this build doesn't have: leave the room with a message instead of retrying (and failing) every frame.
+                if(!Application.CanStreamedLevelBeLoaded(frame.scene)){multiplayer.LeaveWithMessage("The host picked a course this version doesn't have. Update the game and join again.");return;}
+                StopLobbyPractice();explosives.Clear();phase=Phase.Preparing;CloseMenuOnce(frame);StartCoroutine(LoadStage(frame.scene,true));return;
+            }
+            if(frame.loading||frame.match==null){player.ShootingEnabled=false;phase=Phase.Preparing;CloseMenuOnce(frame);return;}
             if(frame.match.fighters==null||frame.match.fighters.Length>MayhemSessionSettings.MaxPlayers||frame.match.props==null||frame.match.props.Length>160||frame.raiders==null)return;
-            StopLobbyPractice();multiplayer.CloseForMatch();
+            StopLobbyPractice();CloseMenuOnce(frame);
             if(level!=frame.level||remote?.run!=frame.run){missionWorld.Clear();raiders.Clear();lastSpawn=-1;paidReward=false;stagePrize=0;ResetFlagAlerts();clientFeedback.Clear();clientFlagEvents.Clear();clientRoute=null;}
             AccumulateNetworkEvents(frame.match);
             explosives.Apply(frame.explosives);replayUntil=frame.replayRemaining>0?Time.unscaledTime+frame.replayRemaining:0;remote=frame;remoteReceivedAt=Time.unscaledTime;level=frame.level;Session.difficulty=(MayhemDifficulty)Mathf.Clamp(frame.match.difficulty,0,2);score=frame.score;resultMessage=frame.match.complete?(frame.match.result??""):(frame.result??"");
@@ -201,6 +210,9 @@ namespace MayhemVR
             if(!built)return;TickMusic();player.MenuLocomotion=AtMainMenu&&InLobbyScene;
             player.TickMittens(AtMainMenu&&InLobbyScene&&!LobbyPractice);
             if(AtMainMenu){TickLobbyPractice();return;}
+            // Watchdog: a course that never finishes preparing (load or setup failure) must not leave anyone stuck on
+            // "Preparing course...". Solo: show the result screen, which returns to the lobby. Online client: leave the room.
+            if(phase==Phase.Preparing){if(preparingSince<0)preparingSince=Time.unscaledTime;else if(Time.unscaledTime-preparingSince>(stageLoading?150:90)){preparingSince=-1;if(networkClient)multiplayer.LeaveWithMessage("The round did not start. You are back in solo.");else{phase=Phase.GameOver;resultMessage="This course could not be prepared.";}return;}}else preparingSince=-1;
             player.ShooterId=LocalId;
             if(IsAuthority&&Match!=null&&!stageLoading)
             {
@@ -209,6 +221,8 @@ namespace MayhemVR
                 // A client that never reports the stage loaded (missing scene, crash) must not hold the round forever: 30 s at most.
                 if(phase!=Phase.Ready)readySince=-1;else if(readySince<0)readySince=Time.unscaledTime;
                 bool allIn=readySince>=0&&Time.unscaledTime-readySince>30||multiplayer.AllPlayersInStage(ActiveScenePath,runId);
+                // Nobody to play against for a whole minute (players left): back to the lobby together rather than waiting forever.
+                if(phase==Phase.Ready&&Match.NeedsMorePlayers&&readySince>=0&&Time.unscaledTime-readySince>60){readySince=-1;ReturnToMenu();multiplayer.ShowStatus("Not enough players left for this round.");return;}
                 if(phase==Phase.Ready){Match.TickFighters(Time.unscaledTime);if(Match.NeedsMorePlayers||!allIn)phaseUntil=Time.unscaledTime+5;}
                 if(phase==Phase.Ready&&Time.unscaledTime>=phaseUntil&&!Match.NeedsMorePlayers&&allIn){phase=Phase.Fighting;Match.Cue(MayhemFeedbackKind.Start,player.BodyPosition);}
                 if(phase==Phase.Fighting)

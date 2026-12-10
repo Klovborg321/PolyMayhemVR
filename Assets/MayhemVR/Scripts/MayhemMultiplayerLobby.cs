@@ -10,6 +10,10 @@ namespace MayhemVR
         string reportedScene="";int reportedRun=-1;
         public bool MenuOpen=>menuOpen;
         public void CloseForMatch(){SetMenu(false,true);}
+        public void LeaveWithMessage(string message){Leave(true);status=message;SetMenu(true);}
+        public void ShowStatus(string message){status=message;}
+        GameObject unstuckSolo,unstuckOnline;
+        void Unstuck(){game.Unstuck();CloseForMatch();}
         public void ReturnRoomToLobby(){SelectMenuTab(PlayTab);PublishLobby();}
         // The expected party size only gates the first START MATCH (StartRoom/CanStart). Later rounds wait for whoever
         // is still connected, so a player leaving mid-session can no longer freeze replay, next course or round 2.

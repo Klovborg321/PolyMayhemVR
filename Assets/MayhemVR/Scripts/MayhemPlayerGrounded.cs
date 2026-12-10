@@ -7,6 +7,19 @@ namespace MayhemVR
         bool groundedOnly,groundGravityMove,groundWalkAttempted,ladderDescending,jumping;
         float fallSpeed,ladderDistance,ladderCooldown;
         MayhemLadder climbingLadder;Vector3 lastPhysicalFeet,lastSafeGround;bool hasSafeGround;
+        // Trapped detection: the player pushes the stick in at least three different directions for 7 s and stays within
+        // a metre of where they started (fell between obstacles). Walking into one wall on purpose doesn't count.
+        Vector3 trapOrigin;float trapTime;int trapDirections;
+        public event System.Action Trapped;
+        void TrackTrapped(Vector3 delta,float dt)
+        {
+            if(delta.sqrMagnitude<.000001f||!MovementEnabled){trapTime=Mathf.Max(0,trapTime-dt*.5f);return;}
+            var feet=GroundFeet;if(trapTime<=0){trapOrigin=feet;trapDirections=0;}
+            var flat=new Vector2(feet.x-trapOrigin.x,feet.z-trapOrigin.z);if(flat.sqrMagnitude>1){trapTime=0;return;}
+            int sector=Mathf.FloorToInt(Mathf.Repeat(Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg+22.5f,360)/45);trapDirections|=1<<sector;
+            trapTime+=dt;int count=0;for(int i=0;i<8;i++)if((trapDirections&(1<<i))!=0)count++;
+            if(trapTime>7&&count>=3){trapTime=0;Trapped?.Invoke();}
+        }
         Vector3 GroundFeet=>view!=null?new Vector3(view.position.x,transform.position.y,view.position.z):transform.position;
         readonly RaycastHit[] groundHits=new RaycastHit[64];
         public bool GroundedOnly
@@ -30,7 +43,7 @@ namespace MayhemVR
         {if(GroundAt(GroundFeet,1.5f,5,out float floor)){var p=transform.position;p.y=floor+.05f;transform.position=p;}fallSpeed=0;jumping=false;climbingLadder=null;}
         Vector3 GroundDelta(Vector3 delta)
         {
-            delta.y=0;groundWalkAttempted|=delta.sqrMagnitude>.000001f;
+            delta.y=0;groundWalkAttempted|=delta.sqrMagnitude>.000001f;TrackTrapped(delta,Time.deltaTime);
             if(climbingLadder!=null)return Vector3.zero;
             // Map edge: no ground at all below the next step (open edge, hole in the floor) works as an invisible wall.
             if(delta.sqrMagnitude>.000001f&&!GroundAt(GroundFeet+delta.normalized*Mathf.Max(.3f,delta.magnitude),2,40,out _))return Vector3.zero;

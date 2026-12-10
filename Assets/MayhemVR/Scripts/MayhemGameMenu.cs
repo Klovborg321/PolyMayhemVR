@@ -61,6 +61,15 @@ namespace MayhemVR
                 else ReturnToMenu();
             }
         }
+        /// <summary>Way out of any hole or gap: back to your spawn (in a race: your car back onto the track where you are).
+        /// From the pause menu (UNSTUCK), and automatically when the player keeps trying to walk out and can't.</summary>
+        public void Unstuck()
+        {
+            var f=LocalFighter;
+            if(RaceActive&&raceDriver!=null&&f!=null){var t=RaceTrack;raceDriver.Place(t.Point(f.racePoint),t.Yaw(f.racePoint));return;}
+            if(!AtMainMenu&&f!=null&&f.spawn!=Vector3.zero){player.Teleport(f.spawn,f.spawnYaw);return;}
+            if(AtMainMenu&&InLobbyScene){var board=FindAnyObjectByType<MayhemLobbyBillboard>();if(board!=null&&board.playerSpawn!=null)player.Teleport(board.playerSpawn.position,board.playerSpawn.eulerAngles.y);}
+        }
         public void EnterRoomLobby(bool client)
         {
             if(Match!=null||phase!=Phase.Menu){++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;}
