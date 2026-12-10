@@ -186,7 +186,7 @@ namespace MayhemVR
             // Every real player is over the line: end now (after a moment to see FINISHED) instead of waiting for the bots.
             if(RaceLaps>0&&humans>0&&humansRunning==0&&Elapsed>humansDone+4)end=true;
             if((Mission==MayhemMission.BattleRace||Mission==MayhemMission.Elimination||Mission==MayhemMission.CheckpointRush)&&Fighters.Count>1&&active<=1)end=true;
-            if(!end)return;RankRace();var text=new StringBuilder();int winner=(int)standings[0].id;
+            if(!end)return;RankRace();var text=new StringBuilder();int winner=MayhemRaceBots.IsBot(standings[0].id)?-2:(int)standings[0].id; // a bot win must not alias a player id (bot ids are 1<<40+i)
             if(TeamMode)
             {
                 int[] points={0,0};for(int i=0;i<standings.Count;i++)points[Mathf.Clamp(standings[i].team,0,1)]+=i<TeamPoints.Length?TeamPoints[i]:0;

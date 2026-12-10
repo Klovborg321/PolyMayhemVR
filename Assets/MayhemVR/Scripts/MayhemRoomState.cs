@@ -15,7 +15,7 @@ namespace MayhemVR
         public bool IsReady(ulong id)=>ready.Contains(id);
         public void Remove(ulong id){ready.Remove(id);loaded.Remove(id);}
         public bool CanStart(IReadOnlyList<ulong> joined)
-        {if(joined.Count<Expected)return false;foreach(var id in joined)if(!ready.Contains(id))return false;return true;}
+        {return joined.Count>0;} // READY no longer exists in the menu: the host starts when they like (arcade rooms check seats instead)
         public void Loaded(ulong id,string scene,int run){loaded[id]=(scene,run);}
         public bool AllLoaded(IReadOnlyList<ulong> joined,string scene,int run)
         {foreach(var id in joined)if(!loaded.TryGetValue(id,out var stamp)||stamp.Item1!=scene||stamp.Item2!=run)return false;return true;}

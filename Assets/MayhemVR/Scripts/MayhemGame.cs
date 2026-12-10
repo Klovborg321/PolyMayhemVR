@@ -25,7 +25,7 @@ namespace MayhemVR
         public MayhemRoomMode SelectedMode=MayhemRoomMode.Cooperative;
         public MayhemMission SelectedMission=MayhemMission.Random;
         public bool TeamDeathmatch;public int SelectedCourse=0;
-        Bounds cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));Color stageBackground;CameraClearFlags stageClearFlags;
+        float readySince=-1;Bounds cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));Color stageBackground;CameraClearFlags stageClearFlags;
         bool built,useSceneEnvironment,networkClient,stageLoading,paidReward;int prepareVersion,lastSpawn=-1;
         int level=1,score,credits,best,runId,earnedCredits,stagePrize;float phaseUntil,remoteReceivedAt;
         Phase phase;string resultMessage="",loadingPath="";GameFrame remote,pendingFrame;
@@ -117,7 +117,7 @@ namespace MayhemVR
         public void ApplyNetworkFrame(GameFrame frame)
         {
             if(!networkClient||frame==null)return;
-            if(frame.phase=="Menu"){EnterRoomLobby(true);return;}
+            if(frame.phase=="Menu"){EnterRoomLobby(true);if(!InLobbyScene&&!stageLoading&&Application.CanStreamedLevelBeLoaded(LobbyScenePath))StartCoroutine(OpenLobbyScene());return;}
             pendingFrame=frame;if(stageLoading)return;
             if(!string.IsNullOrEmpty(frame.scene)&&frame.scene!=ActiveScenePath){StopLobbyPractice();explosives.Clear();phase=Phase.Preparing;multiplayer.CloseForMatch();StartCoroutine(LoadStage(frame.scene,true));return;}
             if(frame.loading||frame.match==null){player.ShootingEnabled=false;phase=Phase.Preparing;multiplayer.CloseForMatch();return;}
@@ -206,8 +206,11 @@ namespace MayhemVR
             {
                 var local=Match.AddPlayer(LocalId);if(lastSpawn==local.spawnVersion)Match.MovePlayer(LocalId,player.BodyPosition,lastSpawn);
                 if(phase==Phase.Fighting&&Match.NeedsMorePlayers){phase=Phase.Ready;phaseUntil=Time.unscaledTime+5;resultMessage=Briefing(Match.Mission,true);}
-                if(phase==Phase.Ready){Match.TickFighters(Time.unscaledTime);if(Match.NeedsMorePlayers||!multiplayer.AllPlayersInStage(ActiveScenePath,runId))phaseUntil=Time.unscaledTime+5;}
-                if(phase==Phase.Ready&&Time.unscaledTime>=phaseUntil&&!Match.NeedsMorePlayers&&multiplayer.AllPlayersInStage(ActiveScenePath,runId)){phase=Phase.Fighting;Match.Cue(MayhemFeedbackKind.Start,player.BodyPosition);}
+                // A client that never reports the stage loaded (missing scene, crash) must not hold the round forever: 30 s at most.
+                if(phase!=Phase.Ready)readySince=-1;else if(readySince<0)readySince=Time.unscaledTime;
+                bool allIn=readySince>=0&&Time.unscaledTime-readySince>30||multiplayer.AllPlayersInStage(ActiveScenePath,runId);
+                if(phase==Phase.Ready){Match.TickFighters(Time.unscaledTime);if(Match.NeedsMorePlayers||!allIn)phaseUntil=Time.unscaledTime+5;}
+                if(phase==Phase.Ready&&Time.unscaledTime>=phaseUntil&&!Match.NeedsMorePlayers&&allIn){phase=Phase.Fighting;Match.Cue(MayhemFeedbackKind.Start,player.BodyPosition);}
                 if(phase==Phase.Fighting)
                 {
                     explosives.Tick(Time.deltaTime);Match.Tick(Time.deltaTime,Time.unscaledTime);
@@ -239,8 +242,10 @@ namespace MayhemVR
 #endif
                 SubmitPaddles(LocalId,player.LeftSelector.position,player.LeftSelector.rotation,player.RightSelector.position,player.RightSelector.rotation,player.IsVR,press);
             }
-            bool results=ResultsActive;multiplayer.SetResultsPointer(false);
-            for(int b=0;b<resultButtons.Count;b++)resultButtons[b].SetActive(false);
+            // Result buttons (ROUND 2 / REPLAY / MENU) with the laser pointer, so they can be clicked in VR.
+            // REPLAY and ROUND 2 belong to the host; MENU works for everyone.
+            bool results=ResultsActive&&!multiplayer.MenuOpen;multiplayer.SetResultsPointer(results);bool swapping=Match?.SwapPending??remote?.match?.swapPending??false;
+            for(int b=0;b<resultButtons.Count;b++)resultButtons[b].SetActive(results&&(b==2||IsAuthority&&(b!=0||swapping)));
             for(int i=0;i<sparks.Length;i++){if(sparkLife[i]<=0)continue;sparkLife[i]-=Time.deltaTime;sparks[i].SetActive(sparkLife[i]>0);if(sparkLife[i]<=0)continue;sparks[i].transform.position+=sparkVelocity[i]*Time.deltaTime;sparkVelocity[i]+=Vector3.down*Time.deltaTime*3;sparks[i].transform.localScale=Vector3.one*Mathf.Max(.015f,sparkLife[i]*.18f);}
             if(Match!=null){foreach(var other in Match.Fighters.Values)if(other.id!=LocalId)player.SetPeerState(other.id,other.Alive,Match.Friendly(LocalId,other.id));}
             else if(remote?.match?.fighters!=null&&fighter!=null)foreach(var other in remote.match.fighters)if(other.id!=LocalId)player.SetPeerState(other.id,other.Alive,remote.match.mode==0||MayhemRules.TeamPlay((MayhemMission)remote.match.mission,true,remote.match.teamDeathmatch)&&other.team==fighter.team);
@@ -254,7 +259,7 @@ namespace MayhemVR
         {
             if(!complete||paidReward)return;paidReward=true;var f=LocalFighter;
             bool pvp=SelectedMode==MayhemRoomMode.PlayerVersusPlayer;bool team=MayhemRules.TeamPlay(mission,pvp,teamDM);
-            bool won=!pvp||winner>=0&&f!=null&&(team?f.team==winner:(int)f.id==winner);
+            bool race=MayhemRules.IsRace(mission);bool won=!pvp&&!race||winner>=0&&f!=null&&(team?f.team==winner:(int)f.id==winner);
             stagePrize=won?250+level*50:75;credits+=stagePrize;earnedCredits+=stagePrize;
             if(!pvp)PlayerPrefs.SetInt(UnlockKey,Mathf.Max(PlayerPrefs.GetInt(UnlockKey,1),Mathf.Min(CourseCount,level+1)));
             resultMessage+=(won?"\nVictory!":"\nMatch finished.")+" +"+stagePrize+" credits\nReplay within 5 seconds, or continue to the next selected course.";SaveProgress();
@@ -379,7 +384,7 @@ namespace MayhemVR
         }
         string StatusText()
         {
-            if(ResultsActive){var frame=remote?.match;bool complete=Match?.Complete??frame?.complete??false;bool swap=Match?.SwapPending??frame?.swapPending??false;int winner=Match?.Winner??frame?.winner??-1;bool team=Match?.TeamMode??(frame!=null&&MayhemRules.TeamPlay((MayhemMission)frame.mission,true,frame.teamDeathmatch));var local=LocalFighter;bool won=swap?(local!=null&&local.team==winner):complete&&(SelectedMode==MayhemRoomMode.Cooperative||local!=null&&winner>=0&&(team?local.team==winner:(int)local.id==winner));float end=swap?phaseUntil:replayUntil;float remaining=networkClient&&remote!=null?Mathf.Max(0,remote.replayRemaining-(Time.unscaledTime-remoteReceivedAt)):Mathf.Max(0,end-Time.unscaledTime);return (won?"YOU WIN":"YOU LOSE")+"\nNEXT START IN "+Mathf.Clamp(Mathf.CeilToInt(remaining),1,5)+RaceStandingsSuffix();}
+            if(ResultsActive){var frame=remote?.match;bool complete=Match?.Complete??frame?.complete??false;bool swap=Match?.SwapPending??frame?.swapPending??false;int winner=Match?.Winner??frame?.winner??-1;bool team=Match?.TeamMode??(frame!=null&&MayhemRules.TeamPlay((MayhemMission)frame.mission,true,frame.teamDeathmatch));var local=LocalFighter;bool won=swap?(local!=null&&local.team==winner):complete&&(SelectedMode==MayhemRoomMode.Cooperative&&!MayhemRules.IsRace((MayhemMission)(Match!=null?(int)Match.Mission:frame?.mission??0))||local!=null&&winner>=0&&(team?local.team==winner:(int)local.id==winner));float end=swap?phaseUntil:replayUntil;float remaining=networkClient&&remote!=null?Mathf.Max(0,remote.replayRemaining-(Time.unscaledTime-remoteReceivedAt)):Mathf.Max(0,end-Time.unscaledTime);return (won?"YOU WIN":"YOU LOSE")+"\nNEXT START IN "+Mathf.Clamp(Mathf.CeilToInt(remaining),1,5)+RaceStandingsSuffix();}
             if(RaceActive){var raceStatus=RaceStatusText();if(raceStatus!=null)return raceStatus;}
             var f=LocalFighter;if(f!=null&&!f.Alive&&!ResultsActive){float clock=networkClient&&remote?.match!=null?remote.match.clock+Time.unscaledTime-remoteReceivedAt:Time.unscaledTime;return "Knocked out\nRespawn in "+Mathf.CeilToInt(Mathf.Max(0,f.respawnAt-clock))+" seconds\nCollected weapons lost. Standard gun retained.";}
             if(phase==Phase.Ready&&IsAuthority&&multiplayer.Connected&&!multiplayer.AllPlayersInStage(ActiveScenePath,runId))return resultMessage+"\nWaiting for all players to join / load";

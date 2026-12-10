@@ -28,7 +28,10 @@ namespace MayhemVR
         {
             StopLobbyPractice();explosives?.Clear();returnMenuRequested=true;++prepareVersion;Match?.Dispose();Match=null;raiders.Clear();missionWorld.Clear();remote=pendingFrame=null;networkClient=false;lastSpawn=-1;
             phase=Phase.Menu;replayUntil=0;player.MovementEnabled=player.ShootingEnabled=false;player.SetPaddleMode(false);ResetFlagAlerts();
-            multiplayer.Leave(false);multiplayer.SetResultsPointer(false);
+            // The host keeps the room: everyone goes back to the room lobby together (clients follow the Menu frame).
+            // A client leaving mid-round, or solo play, closes the connection as before.
+            bool party=multiplayer.IsHost;
+            if(party){networkClient=false;multiplayer.ReturnRoomToLobby();}else multiplayer.Leave(false);multiplayer.SetResultsPointer(false);
             if(Application.isPlaying&&!InLobbyScene&&Application.CanStreamedLevelBeLoaded(LobbyScenePath)){StartCoroutine(OpenLobbyScene());return;}multiplayer.ShowMenu();
         }
         bool sessionSolo;

@@ -15,7 +15,20 @@ namespace MayhemVR
             {
                 // Decorative stadium meshes can include closed net/stand faces in the goal mouths.
                 foreach(var root in stage.gameObject.scene.GetRootGameObjects())foreach(var mesh in root.GetComponentsInChildren<MeshCollider>())
-                {if(mesh.enabled&&!mesh.transform.IsChildOf(transform)&&mesh.GetComponent<MeshRenderer>()!=null){disabled.Add(mesh);mesh.enabled=false;}}
+                {
+                    if(!mesh.enabled||mesh.transform.IsChildOf(transform)||mesh.GetComponent<MeshRenderer>()==null)continue;
+                    // Only colliders reaching into a goal mouth (between the posts, up to a few metres behind the line);
+                    // the rest of the stadium keeps its collision.
+                    var b=mesh.bounds;bool mouth=false;
+                    for(int end=-1;end<=1&&!mouth;end+=2)
+                    {
+                        var mouthCenter=transform.TransformPoint(new Vector3(0,goalHeight*.5f,end*(half.y+2.5f)));
+                        var mouthBox=new Bounds(mouthCenter,Vector3.zero);
+                        foreach(var corner in new[]{new Vector3(-goalWidth-.5f,0,end*(half.y-.5f)),new Vector3(goalWidth+.5f,goalHeight+.5f,end*(half.y+5.5f))})mouthBox.Encapsulate(transform.TransformPoint(corner));
+                        mouth=mouthBox.Intersects(b);
+                    }
+                    if(mouth){disabled.Add(mesh);mesh.enabled=false;}
+                }
             }
             Box("Playable pitch floor",new Vector3(0,-.25f,0),new Vector3(half.x*2+8,.5f,half.y*2+10));
             for(int side=-1;side<=1;side+=2)
