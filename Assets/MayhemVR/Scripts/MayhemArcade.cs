@@ -76,7 +76,7 @@ namespace MayhemVR {
   }
   /// <summary>Between rounds: a game set to "Random map" rolls a new map for the next round.</summary>
   public void ArcadeNextRound(){if(PickedGame!=null&&arcadeMap<=0&&(!Connected||IsHost))ApplyArcadeChoice(true);}
-  void PickGame(int index){if(index<0||index>=MayhemArcade.Games.Length)return;if(Connected&&!IsHost)return;if(arcadePick!=index){arcadePick=index;arcadeVariant=0;arcadeMap=0;}arcadeDetail=true;arcadeMapBoard=ArcadeMaps(PickedVariant).Count>1;mapBoardPage=0;ArcadeChanged();}
+  void PickGame(int index){if(index<0||index>=MayhemArcade.Games.Length)return;if(Connected&&!IsHost)return;if(Connected&&MayhemArcade.Games[index].spots<ConnectedIds.Count){status=MayhemArcade.Games[index].title+" has "+MayhemArcade.Games[index].spots+" spots; "+ConnectedIds.Count+" players are in this lobby.";return;}if(arcadePick!=index){arcadePick=index;arcadeVariant=0;arcadeMap=0;}arcadeDetail=true;arcadeMapBoard=ArcadeMaps(PickedVariant).Count>1;mapBoardPage=0;ArcadeChanged();}
   void PickMap(int choice){if(!CanConfigure)return;int count=ArcadeMaps(PickedVariant).Count;arcadeMap=choice>=0&&choice<=count?choice:0;arcadeMapBoard=false;ArcadeChanged();}
   void OpenMapBoard(){if(!CanConfigure||ArcadeMaps(PickedVariant).Count<2)return;arcadeMapBoard=true;mapBoardPage=Mathf.Max(0,arcadeMap-1)/MapsPerPage;}
   void CycleVariant(){if(!CanConfigure||PickedGame==null)return;arcadeVariant=(arcadeVariant+1)%PickedGame.variants.Length;arcadeMap=0;ArcadeChanged();}

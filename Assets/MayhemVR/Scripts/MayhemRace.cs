@@ -70,8 +70,20 @@ namespace MayhemVR
                 f.nextShield=float.MaxValue;f.name=game.PlayerName(f.id);
                 if(!f.Alive||f.raceOut)continue;
                 int index=t.Nearest(f.position,f.racePoint,25,60,out float distance);
-                if(distance>45){int far=t.Nearest(f.position,out float farDistance);if(farDistance<distance){int jump=t.Delta(f.racePoint,far);if(jump>0&&jump<=40)f.raceTotal+=jump;f.racePoint=far;index=-1;}}
-                if(index>=0){f.raceTotal+=t.Delta(f.racePoint,index);f.racePoint=index;}
+                // Progress only on (or near) the road, and never faster than a boosted car could drive along the track:
+                // cutting across the infield or warping ahead doesn't skip track points.
+                if(distance>45){int far=t.Nearest(f.position,out float farDistance);if(farDistance<distance){int back=t.Delta(f.racePoint,far);if(back<0){f.raceTotal+=back;}f.racePoint=far;index=-1;}}
+                if(index>=0)
+                {
+                    int delta=t.Delta(f.racePoint,index);
+                    if(delta>0)
+                    {
+                        if(distance>t.roadWidth*.5f+10)delta=0;
+                        float segment=Mathf.Max(.5f,Vector3.Distance(t.Point(f.racePoint),t.Point(f.racePoint+1)));
+                        f.raceCarry=Mathf.Min(f.raceCarry+75*dt/segment,8);delta=Mathf.Min(delta,Mathf.FloorToInt(f.raceCarry));f.raceCarry-=delta;
+                    }
+                    f.raceTotal+=delta;f.racePoint+=delta;f.racePoint=((f.racePoint%n)+n)%n;
+                }
                 while(f.raceTotal>=(f.lap+1)*n)
                 {
                     f.lap++;float time=Elapsed-f.lapStart;f.lastLap=time;if(f.bestLap<=0||time<f.bestLap)f.bestLap=time;f.lapStart=Elapsed;

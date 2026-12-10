@@ -25,7 +25,7 @@ namespace MayhemVR
         public MayhemRoomMode SelectedMode=MayhemRoomMode.Cooperative;
         public MayhemMission SelectedMission=MayhemMission.Random;
         public bool TeamDeathmatch;public int SelectedCourse=0;
-        float readySince=-1,preparingSince=-1;Bounds cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));Color stageBackground;CameraClearFlags stageClearFlags;
+        float readySince=-1,preparingSince=-1;public Bounds CourseBounds=>cityBounds;Bounds cityBounds=new Bounds(new Vector3(0,0,2),new Vector3(30,18,30));Color stageBackground;CameraClearFlags stageClearFlags;
         bool built,useSceneEnvironment,networkClient,stageLoading,paidReward;int prepareVersion,lastSpawn=-1;
         int level=1,score,credits,best,runId,earnedCredits,stagePrize;float phaseUntil,remoteReceivedAt;
         Phase phase;string resultMessage="",loadingPath="";GameFrame remote,pendingFrame;

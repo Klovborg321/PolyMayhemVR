@@ -102,10 +102,13 @@ namespace MayhemVR
             pointer=new GameObject("Menu aim ray").AddComponent<LineRenderer>();pointer.transform.SetParent(transform,false);
             pointer.sharedMaterial=pointerMaterial;pointer.positionCount=2;pointer.widthMultiplier=.014f;pointer.numCapVertices=4;pointer.enabled=false;
         }
+        readonly Dictionary<ulong,float> approvedAt=new Dictionary<ulong,float>();
         void Approve(NetworkManager.ConnectionApprovalRequest request,NetworkManager.ConnectionApprovalResponse response)
         {
             bool scene=Encoding.UTF8.GetString(request.Payload??Array.Empty<byte>())==Protocol;
-            response.Approved=scene&&manager.ConnectedClientsIds.Count<SpotCount;
+            // Count approvals still connecting too, so several simultaneous joins can't overfill the lobby.
+            float now=Time.unscaledTime;int connecting=0;foreach(var pair in approvedAt)if(now-pair.Value<15&&!manager.ConnectedClients.ContainsKey(pair.Key))connecting++;
+            response.Approved=scene&&manager.ConnectedClientsIds.Count+connecting<SpotCount;if(response.Approved)approvedAt[request.ClientNetworkId]=now;
             response.CreatePlayerObject=false;response.Pending=false;
             response.Reason=scene?"Lobby full ("+SpotCount+" spots).":"Install the same game version as the host.";
         }
@@ -184,7 +187,7 @@ namespace MayhemVR
                 string reason=manager.DisconnectReason;
                 Leave(true);status=string.IsNullOrEmpty(reason)?"Disconnected. The host may have left.":reason;SetMenu(true);
             }
-            else { playerNames.Remove(id);room.Remove(id);int seat=SeatOf(id);if(seat>=0)seats[seat]=NoSeat;NormalizeSeats(id);PublishLobby();game.RemoveActor(id);players.Remove(id);headHistory.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);nextPose.Remove(id);game.Player.RemovePeer(id); }
+            else { playerNames.Remove(id);room.Remove(id);int seat=SeatOf(id);if(seat>=0)seats[seat]=NoSeat;NormalizeSeats(id);PublishLobby();game.RemoveActor(id);players.Remove(id);headHistory.Remove(id);foreach(var key in new List<(ulong,int)>(nextShot.Keys))if(key.Item1==id)nextShot.Remove(key);foreach(var key in new List<(ulong,int)>(lasers.Keys))if(key.Item1==id)lasers.Remove(key);nextPose.Remove(id);lastPose.Remove(id);game.Player.RemovePeer(id); }
         }
         void TransportFailed() { if(!closing) { Leave(true);status="Connection lost. You are back in solo.";SetMenu(true); } }
         public void Leave(bool resume)
@@ -194,7 +197,7 @@ namespace MayhemVR
             {
                 MayhemVoice.SetMuted(true);MayhemVoice.Leave();micMuted=true;voiceWanted=false;voiceStatus="Voice off";
                 if(manager!=null) manager.Shutdown();
-                room.Clear();ClearSeats();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();roomCode="";ReleaseDirectory();
+                room.Clear();ClearSeats();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();lastPose.Clear();roomCode="";ReleaseDirectory();
                 if(game!=null&&game.Player!=null) { game.Player.ClearPeers();game.Player.LocalDamageEnabled=true;if(resume)game.SetNetworkClient(false); }
                 status="Solo / room closed";
             }
@@ -298,7 +301,7 @@ namespace MayhemVR
             var weapon=(WeaponKind)shot.weapon;var world=Physics.defaultPhysicsScene;Vector3 direction=shot.direction.normalized;
             float radius=MayhemBallistics.Radius(weapon),reach=MayhemBallistics.Reach(weapon);bool hit=false;
             int budget=weapon==WeaponKind.Scatter?11:weapon==WeaponKind.Rail?8:2;
-            var pilots=new HashSet<MayhemRaider>();var targets=new HashSet<MayhemHitTarget>();var segments=new HashSet<MayhemSegment>();
+            var pilots=claimPilots;var targets=claimTargets;var segments=claimSegments;pilots.Clear();targets.Clear();segments.Clear();
             if(shot.raiders!=null&&game.Raiders!=null)foreach(int id in shot.raiders)
             {
                 if(budget<=0)break;if(!game.Raiders.TryGet(id,out var ship)||!pilots.Add(ship)||!Plausible(world,shot.start,direction,reach,radius,ship))continue;
@@ -321,8 +324,13 @@ namespace MayhemVR
                 if(!PlayerWasOnRay(world,id,shot.start,direction,reach,weapon==WeaponKind.Scatter?radius+1.2f:radius))continue;
                 budget--;if(target.Hit(from,weapon,shot.start))hit=true;
             }
-            if(weapon==WeaponKind.Rocket&&hit&&Finite(shot.end)&&MayhemBallistics.RayDistance(shot.start,direction,reach,shot.end,out _)<1.5f)
-                MayhemBallistics.Splash(world,shot.end,weapon,from,shot.start,pilots,targets);
+            // Rocket splash: the client's impact point must lie on the aim ray, within reach, and not beyond the first
+            // thing the host's own ray meets (no explosions behind walls or past the end of the range).
+            if(weapon==WeaponKind.Rocket&&hit&&Finite(shot.end)&&MayhemBallistics.RayDistance(shot.start,direction,reach,shot.end,out float impact)<1.5f)
+            {
+                float blocked=world.Raycast(shot.start,direction,out var wall,reach,~4,QueryTriggerInteraction.Ignore)?wall.distance:reach;
+                if(impact<=Mathf.Min(reach,blocked+1f))MayhemBallistics.Splash(world,shot.start+direction*Mathf.Min(impact,blocked),weapon,from,shot.start,pilots,targets);
+            }
             return hit;
         }
         static bool Plausible(PhysicsScene world,Vector3 start,Vector3 direction,float reach,float radius,Component target)
@@ -340,16 +348,34 @@ namespace MayhemVR
             foreach(var collider in target.GetComponentsInChildren<Collider>())if(collider.enabled&&!collider.isTrigger){if(!any){bounds=collider.bounds;any=true;}else bounds.Encapsulate(collider.bounds);}
             return bounds;
         }
+        // Host movement check: inside the course (with a margin) and no faster than a boosted race car between poses.
+        // A respawn (new spawnVersion) may jump anywhere; a refused jump is accepted after 1.5 s so an honest teleport
+        // (UNSTUCK, ladders, lag spikes) can't desync a player for good.
+        readonly Dictionary<ulong,(Vector3 head,float time,int spawn,float refusedSince)> lastPose=new Dictionary<ulong,(Vector3,float,int,float)>();
+        const float MaxPoseSpeed=80;
+        bool PoseMovePlausible(ulong id,PoseFrame pose)
+        {
+            float now=Time.unscaledTime;
+            if(game.IsFighting){var b=game.CourseBounds;if(pose.head.x<b.min.x-15||pose.head.x>b.max.x+15||pose.head.z<b.min.z-15||pose.head.z>b.max.z+15||pose.head.y<b.min.y-60||pose.head.y>b.max.y+200)return false;}
+            if(!lastPose.TryGetValue(id,out var last)||last.spawn!=pose.spawnVersion){lastPose[id]=(pose.head,now,pose.spawnVersion,-1);return true;}
+            float dt=Mathf.Max(.025f,now-last.time);
+            if(Vector3.Distance(pose.head,last.head)<=MaxPoseSpeed*dt+2){lastPose[id]=(pose.head,now,pose.spawnVersion,-1);return true;}
+            if(last.refusedSince<0){lastPose[id]=(last.head,last.time,last.spawn,now);return false;}
+            if(now-last.refusedSince<1.5f)return false;
+            lastPose[id]=(pose.head,now,pose.spawnVersion,-1);return true;
+        }
+        readonly HashSet<MayhemRaider> claimPilots=new HashSet<MayhemRaider>();readonly HashSet<MayhemHitTarget> claimTargets=new HashSet<MayhemHitTarget>();readonly HashSet<MayhemSegment> claimSegments=new HashSet<MayhemSegment>();
         bool PlayerWasOnRay(PhysicsScene world,ulong id,Vector3 start,Vector3 direction,float reach,float radius)
         {
+            // One sight check for the sample closest to the ray, not one per history sample (scatter claims hit ~250 casts).
             if(!headHistory.TryGetValue(id,out var history))return false;float since=Time.unscaledTime-HeadHistorySeconds;
+            float best=float.MaxValue,bestAlong=0;
             foreach(var sample in history)
             {
                 if(sample.time<since)continue;
-                if(MayhemBallistics.BodyDistance(start,direction,reach,sample.head,out float along)>radius+MayhemBallistics.BodyRadius+PlayerClaimTolerance)continue;
-                if(MayhemGeometry.ClearSight(world,start,start+direction*Mathf.Max(0,along-.3f)))return true;
+                float d=MayhemBallistics.BodyDistance(start,direction,reach,sample.head,out float along);if(d<best){best=d;bestAlong=along;}
             }
-            return false;
+            return best<=radius+MayhemBallistics.BodyRadius+PlayerClaimTolerance&&MayhemGeometry.ClearSight(world,start,start+direction*Mathf.Max(0,bestAlong-.3f));
         }
         void RecordHead(ulong id,Vector3 head)
         {
@@ -380,12 +406,13 @@ namespace MayhemVR
                     if(!manager.ConnectedClients.ContainsKey(from))return;
                     if(packet.kind=="hello"){playerNames[from]=MayhemRoomDirectory.Clean(packet.displayName,24);PublishLobby();}
                     else if(packet.kind=="ready"&&game.AtMainMenu){room.SetReady(from,packet.ready);PublishLobby();}
-                    else if(packet.kind=="loaded"&&!string.IsNullOrEmpty(packet.scene)){room.Loaded(from,packet.scene,packet.run);}
+                    else if(packet.kind=="loaded"&&!string.IsNullOrEmpty(packet.scene)&&packet.scene==game.ActiveScenePath){room.Loaded(from,packet.scene,packet.run);}
                     else if(packet.kind=="pose"&&packet.pose!=null)
                     {
                         if(nextPose.TryGetValue(from,out float ready)&&Time.unscaledTime<ready)return;nextPose[from]=Time.unscaledTime+.025f;
                         var pose=packet.pose;if(!Finite(pose.head)||!Finite(pose.left)||!Finite(pose.right)||Vector3.Distance(pose.head,pose.left)>3||Vector3.Distance(pose.head,pose.right)>3)return;
                         var bounds=game.Player.MovementBounds;if(game.Player.RestrictMovementToBounds&&(pose.head.x<bounds.min.x-3||pose.head.x>bounds.max.x+3||pose.head.z<bounds.min.z-3||pose.head.z>bounds.max.z+3))return;
+                        if(!PoseMovePlausible(from,pose))return;
                         pose.id=from;pose.weapon=Mathf.Clamp(pose.weapon,0,MayhemRules.WeaponCount-1);game.MoveActor(from,pose.head-Vector3.up*.45f,pose.spawnVersion);players[from]=pose;RecordHead(from,pose.head);ShowPose(pose);if(pose.controlsActive)game.SubmitPaddles(from,pose.left,pose.leftQ,pose.right,pose.rightQ,pose.leftVisible);
                         // Relay straight away (20 Hz, unreliable) instead of waiting for the 8 Hz world snapshot.
                         Broadcast(new Message{kind="pose",pose=pose},from);
@@ -406,7 +433,7 @@ namespace MayhemVR
                         // The snapshot only says who is still in the room; movement arrives in the 20 Hz "pose" messages.
                         if(packet.playerIds!=null&&packet.playerIds.Length<=MayhemSessionSettings.MaxPlayers) foreach(var id in packet.playerIds) if(id!=manager.LocalClientId) live.Add(id);
                         if(packet.playerIds!=null&&packet.playerNames!=null&&packet.playerNames.Length==packet.playerIds.Length&&packet.playerIds.Length<=MayhemSessionSettings.MaxPlayers)for(int i=0;i<packet.playerIds.Length;i++)if(packet.playerIds[i]!=manager.LocalClientId&&!string.IsNullOrEmpty(packet.playerNames[i]))playerNames[packet.playerIds[i]]=MayhemRoomDirectory.Clean(packet.playerNames[i],24);
-                        if(packet.playerIds!=null)foreach(var id in new List<ulong>(players.Keys)) if(!live.Contains(id)) { players.Remove(id);game.Player.RemovePeer(id); }
+                        if(packet.playerIds!=null&&packet.playerIds.Length<=MayhemSessionSettings.MaxPlayers)foreach(var id in new List<ulong>(players.Keys)) if(!live.Contains(id)) { players.Remove(id);game.Player.RemovePeer(id); }
                     }
                     else if(packet.kind=="pose"&&packet.pose!=null&&packet.pose.id!=manager.LocalClientId&&Finite(packet.pose.head)&&Finite(packet.pose.left)&&Finite(packet.pose.right))
                     {packet.pose.weapon=Mathf.Clamp(packet.pose.weapon,0,MayhemRules.WeaponCount-1);players[packet.pose.id]=packet.pose;ShowPose(packet.pose);}
