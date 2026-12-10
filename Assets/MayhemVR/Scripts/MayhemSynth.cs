@@ -16,9 +16,22 @@ namespace MayhemVR
         static System.Random noise=new System.Random(7);
         static float Noise()=>(float)(noise.NextDouble()*2-1);
         /// <summary>An 8-bar loop: soft bass, arpeggio, kick and hi-hat. Quiet and repetitive on purpose.</summary>
+        // The loops are ~20 s of samples each: they are synthesised on a worker thread (pure maths, no Unity calls)
+        // and only turned into an AudioClip on the main thread, so changing mode doesn't hitch the headset.
+        static readonly System.Threading.Tasks.Task<float[]>[] musicJobs=new System.Threading.Tasks.Task<float[]>[5];
+        /// <summary>Starts synthesising every music style in the background (call once at startup).</summary>
+        public static void Prewarm(){for(int i=0;i<music.Length;i++)Music((Style)i);}
+        /// <summary>The loop for this style, or null while it is still being synthesised (ask again next frame).</summary>
         public static AudioClip Music(Style style)
         {
             int index=(int)style;if(music[index]!=null)return music[index];
+            if(musicJobs[index]==null){var noise=new System.Random(7+index);musicJobs[index]=System.Threading.Tasks.Task.Run(()=>MusicData(style,noise));return null;}
+            if(!musicJobs[index].IsCompleted)return null;
+            if(musicJobs[index].IsFaulted){musicJobs[index]=null;return null;}
+            var data=musicJobs[index].Result;var clip=AudioClip.Create("Music "+style,data.Length,1,Rate,false);clip.SetData(data,0);music[index]=clip;return clip;
+        }
+        static float[] MusicData(Style style,System.Random noise)
+        {
             float bpm;int root;int[] scale;int[][] chords;float drums,lead;
             switch(style)
             {
@@ -43,12 +56,12 @@ namespace MayhemVR
                     if(bar%2==1&&step%3==0){int degree=(bar*3+step)%scale.Length;Tone(data,start,(int)(size*1.8f),Hz(root+24+scale[degree]),.05f*lead,false);}
                     // Drums: kick on beats 1 and 3, hat on off-beats, snare-ish noise on 2 and 4.
                     if(step==0||step==4)Kick(data,start,.32f*drums);
-                    if(step%2==1)Hat(data,start,.035f*drums);
-                    if(step==2||step==6)Snare(data,start,.09f*drums);
+                    if(step%2==1)Hat(data,start,.035f*drums,noise);
+                    if(step==2||step==6)Snare(data,start,.09f*drums,noise);
                 }
             }
             float peak=0;foreach(var s in data)peak=Mathf.Max(peak,Mathf.Abs(s));if(peak>0){float k=.7f/peak;for(int i=0;i<data.Length;i++)data[i]*=k;}
-            var clip=AudioClip.Create("Music "+style,length,1,Rate,false);clip.SetData(data,0);music[index]=clip;return clip;
+            return data;
         }
         static void Tone(float[] data,int start,int size,float frequency,float volume,bool bass)
         {
@@ -59,8 +72,8 @@ namespace MayhemVR
             }
         }
         static void Kick(float[] data,int start,float volume){int size=(int)(Rate*.16f);float phase=0;for(int i=0;i<size&&start+i<data.Length;i++){float t=(float)i/size;phase+=Mathf.Lerp(120,45,Mathf.Sqrt(t))/Rate;data[start+i]+=Mathf.Sin(phase*2*Mathf.PI)*(1-t)*(1-t)*volume;}}
-        static void Hat(float[] data,int start,float volume){int size=(int)(Rate*.03f);float last=0;for(int i=0;i<size&&start+i<data.Length;i++){float n=Noise();float high=n-last;last=n;data[start+i]+=high*(1-(float)i/size)*volume;}}
-        static void Snare(float[] data,int start,float volume){int size=(int)(Rate*.12f);for(int i=0;i<size&&start+i<data.Length;i++){float t=(float)i/size;data[start+i]+=(Noise()*.8f+Mathf.Sin(i*2*Mathf.PI*190f/Rate)*.4f)*Mathf.Pow(1-t,3)*volume;}}
+        static void Hat(float[] data,int start,float volume,System.Random rng){int size=(int)(Rate*.03f);float last=0;for(int i=0;i<size&&start+i<data.Length;i++){float n=(float)(rng.NextDouble()*2-1);float high=n-last;last=n;data[start+i]+=high*(1-(float)i/size)*volume;}}
+        static void Snare(float[] data,int start,float volume,System.Random rng){int size=(int)(Rate*.12f);for(int i=0;i<size&&start+i<data.Length;i++){float t=(float)i/size;data[start+i]+=((float)(rng.NextDouble()*2-1)*.8f+Mathf.Sin(i*2*Mathf.PI*190f/Rate)*.4f)*Mathf.Pow(1-t,3)*volume;}}
         /// <summary>A seamless engine loop; play it with pitch about 0.6 (idle) to 2 (flat out).</summary>
         public static AudioClip Engine()
         {
@@ -103,9 +116,9 @@ namespace MayhemVR
         /// <summary>Background music: a loop for the lobby and one per kind of game, cross-faded when it changes.</summary>
         void TickMusic()
         {
-            if(musicSource==null){MusicVolume=Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumeKey,.5f));musicSource=Child("Music").AddComponent<AudioSource>();musicSource.playOnAwake=false;musicSource.loop=true;musicSource.spatialBlend=0;musicSource.priority=0;}
+            if(musicSource==null){MusicVolume=Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumeKey,.5f));musicSource=Child("Music").AddComponent<AudioSource>();musicSource.playOnAwake=false;musicSource.loop=true;musicSource.spatialBlend=0;musicSource.priority=0;MayhemSynth.Prewarm();}
             int wanted=(int)WantedMusic();
-            if(wanted!=musicStyle){musicFade=Mathf.MoveTowards(musicFade,0,Time.unscaledDeltaTime*1.5f);if(musicFade<=0||!musicSource.isPlaying){musicStyle=wanted;musicSource.clip=MayhemSynth.Music((MayhemSynth.Style)wanted);musicSource.Play();}}
+            if(wanted!=musicStyle){musicFade=Mathf.MoveTowards(musicFade,0,Time.unscaledDeltaTime*1.5f);if(musicFade<=0||!musicSource.isPlaying){var clip=MayhemSynth.Music((MayhemSynth.Style)wanted);if(clip!=null){musicStyle=wanted;musicSource.clip=clip;musicSource.Play();}else if(musicSource.isPlaying&&musicFade<=0)musicSource.Stop();}}
             else musicFade=Mathf.MoveTowards(musicFade,1,Time.unscaledDeltaTime*.8f);
             musicSource.volume=.22f*MusicVolume*musicFade;
         }

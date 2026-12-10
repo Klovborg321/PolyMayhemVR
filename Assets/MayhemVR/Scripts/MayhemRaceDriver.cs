@@ -32,6 +32,8 @@ namespace MayhemVR
         Vector3 headCalibration;float yawCalibration;AudioSource engineSource,sfxSource;float rpm,gasInput,lastBeep=-1,crashAt;Vector3 lastVelocity;bool parked=true,calibrate=true,firePressed,resetPressed,greenShown;
         Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
         Transform carModelCache;
+        // The terrain tile under this point (scenes can have several), not just the "active" one.
+        static Terrain TerrainUnder(Vector3 p){foreach(var t in Terrain.activeTerrains){if(t==null||t.terrainData==null)continue;var o=t.transform.position;var size=t.terrainData.size;if(p.x>=o.x&&p.x<=o.x+size.x&&p.z>=o.z&&p.z<=o.z+size.z)return t;}return null;}
         sealed class Remote{public Transform modelT;public BoxCollider box;public AudioSource engine;public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin,changedAt;public Vector3 velocity;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
         readonly Dictionary<ulong,Remote> remotes=new Dictionary<ulong,Remote>();readonly List<ulong> stale=new List<ulong>();
         readonly List<Transform> pads=new List<Transform>();Material padMaterial;bool ownPadMaterial;
@@ -397,7 +399,7 @@ namespace MayhemVR
         {
             if(!game.RaceGreen)return;bool upside=Vector3.Dot(car.up,Vector3.up)<.35f&&body.linearVelocity.magnitude<4;
             if(upside){if(upsideSince<=0)upsideSince=Time.time;else if(Time.time-upsideSince>2.5f)BackOnTrack();}else upsideSince=0;
-            var terrain=Terrain.activeTerrain;if(terrain!=null&&car.position.y<terrain.SampleHeight(car.position)+terrain.transform.position.y-6)BackOnTrack();
+            var terrain=TerrainUnder(car.position);if(terrain!=null&&car.position.y<terrain.SampleHeight(car.position)+terrain.transform.position.y-6)BackOnTrack();
             else if(car.position.y<track.resetBelow)BackOnTrack();
             else{int near=track.Nearest(car.position,out float off);if(off<track.roadWidth*2&&car.position.y<track.Point(near).y-12)BackOnTrack();} // fell off a raised road
         }
@@ -683,24 +685,28 @@ namespace MayhemVR
             dashNotice.text="WRONG WAY!\nTurn around";dashNotice.color=new Color(1,.2f,.15f);noticeUntil=Time.time+.25f;
             if(Time.time>nextWrongPulse){nextWrongPulse=Time.time+1.2f;game.Player.PulseHand(-1,.35f,.15f);}
         }
+        float nextDashText;
         void UpdateDash()
         {
             if(dash==null)return;var f=game.LocalFighter;int laps=game.RaceLapsTarget;float countdown=game.RaceCountdown;
             int cars=0;foreach(var _ in game.RaceFighters)cars++;
-            string kmh="<color=#FFCC40>"+Mathf.RoundToInt(Mathf.Abs(speed)*3.6f)+" km/h</color>    ";
+            // The dash strings are rebuilt 10 times a second, not every frame (they allocate several strings each).
+            bool text=Time.unscaledTime>=nextDashText;if(text)nextDashText=Time.unscaledTime+.1f;
+            string kmh=text?"<color=#FFCC40>"+Mathf.RoundToInt(Mathf.Abs(speed)*3.6f)+" km/h</color>    ":null;
             if(f!=null)
             {
                 float current=game.RaceGreen&&f.finishTime<0?game.RaceClock-f.lapStart:0;
-                dashTimes.text=kmh+(game.CurrentMission==MayhemMission.CheckpointRush?"TIME LEFT "+f.raceTimer.ToString("0.0")+" s   LAP "+MayhemRace.Time(current):"LAP "+MayhemRace.Time(current)+"   BEST "+MayhemRace.Time(f.bestLap)+(game.RaceTimeLimit>0?"   "+MayhemRace.Time(Mathf.Max(0,game.RaceTimeLimit-game.RaceClock))+" LEFT":""));
+                if(text)dashTimes.text=kmh+(game.CurrentMission==MayhemMission.CheckpointRush?"TIME LEFT "+f.raceTimer.ToString("0.0")+" s   LAP "+MayhemRace.Time(current):"LAP "+MayhemRace.Time(current)+"   BEST "+MayhemRace.Time(f.bestLap)+(game.RaceTimeLimit>0?"   "+MayhemRace.Time(Mathf.Max(0,game.RaceTimeLimit-game.RaceClock))+" LEFT":""));
                 if(shownLap<0)shownLap=f.lap;
                 if(f.lap>shownLap){shownLap=f.lap;if(f.finishTime<0&&f.lap>0)Notice((laps>0&&f.lap==laps-1?"FINAL LAP\n":"LAP "+(f.lap+1)+"\n")+MayhemRace.Time(f.lastLap),new Color(1,.85f,.2f),2.5f);game.RaceSound(false);}
                 if(f.finishTime>=0&&!shownFinish){shownFinish=true;Notice("FINISHED!\nP"+f.place,new Color(.3f,1,.4f),4);}
                 if(f.raceOut&&!shownOut){shownOut=true;Notice("YOU ARE OUT",new Color(1,.3f,.2f),4);}
                 if(game.CurrentMission==MayhemMission.CheckpointRush&&f.raceTimer>lastTimer+1&&game.RaceGreen)Notice("+"+Mathf.RoundToInt(f.raceTimer-lastTimer)+" s",new Color(.4f,1,.5f),1.2f);
                 lastTimer=f.raceTimer;
+                if(text){
                 string togo=game.CurrentMission==MayhemMission.CheckpointRush?"<color=#7CFF8A>"+Mathf.CeilToInt(f.raceTimer)+" s LEFT</color>":game.RaceTimeLimit>0?MayhemRace.Time(Mathf.Max(0,game.RaceTimeLimit-game.RaceClock))+" LEFT":f.finishTime>=0?"FINISHED":laps-f.lap<=1?"<color=#FFD54A>FINAL LAP</color>":(laps-f.lap)+" LAPS TO GO";
                 string weapon=(f.raceRockets>0?"    <color=#FF77E6>ROCKET x"+f.raceRockets+"</color>":"")+(f.raceMines>0?"    <color=#FFA040>MINE x"+f.raceMines+"</color>":"");
-                hudLine.text="P"+f.place+"/"+cars+"    "+togo+weapon+(f.shield>0?"    <color=#66D9FF>SHIELD</color>":"")+(game.CurrentMission==MayhemMission.BattleRace?"    <color=#FF6B5E>LIFE "+f.life+"</color>":"");
+                hudLine.text="P"+f.place+"/"+cars+"    "+togo+weapon+(f.shield>0?"    <color=#66D9FF>SHIELD</color>":"")+(game.CurrentMission==MayhemMission.BattleRace?"    <color=#FF6B5E>LIFE "+f.life+"</color>":"");}
             }
             if(countdown>=0&&countdown<=3){int c=Mathf.CeilToInt(countdown);if(c!=lastBeep&&c>=1){lastBeep=c;sfxSource?.PlayOneShot(MayhemSynth.Beep(false),.7f*game.EffectsVolume);}}
             if(game.RaceGreen&&lastBeep>0){lastBeep=-1;sfxSource?.PlayOneShot(MayhemSynth.Beep(true),.8f*game.EffectsVolume);}

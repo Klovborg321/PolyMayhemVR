@@ -68,10 +68,12 @@ namespace MayhemVR
             var collider=go.GetComponent<Collider>();collider.enabled=false;MayhemSwarm.DestroyOwned(collider);
             var renderer=go.GetComponent<Renderer>();renderer.sharedMaterial=material;renderer.shadowCastingMode=ShadowCastingMode.Off;renderer.receiveShadows=false;return go;
         }
+        // Moving colliders need a kinematic body, or physics treats them as static scenery rebuilt every move.
+        internal static void Kinematic(GameObject go){var body=go.GetComponent<Rigidbody>();if(body==null)body=go.AddComponent<Rigidbody>();body.isKinematic=true;body.useGravity=false;body.interpolation=RigidbodyInterpolation.None;}
         Pilot CreateWalker(int id,Vector3 position)
         {
             var root=new GameObject("Green four-armed walking alien");root.transform.SetParent(transform,false);root.transform.position=position;
-            var collider=root.AddComponent<CapsuleCollider>();collider.radius=.52f;collider.height=1.95f;collider.center=Vector3.up*.12f;
+            var collider=root.AddComponent<CapsuleCollider>();collider.radius=.52f;collider.height=1.95f;collider.center=Vector3.up*.12f;Kinematic(root);
             var actor=root.AddComponent<MayhemRaider>();actor.Initialize(this,id);
             Shape(root.transform,"Green torso",PrimitiveType.Capsule,new Vector3(0,.05f,0),new Vector3(.50f,.43f,.34f),alienGreen);
             Shape(root.transform,"Purple utility belt",PrimitiveType.Cube,new Vector3(0,-.25f,0),new Vector3(.46f,.13f,.35f),suit);
@@ -91,7 +93,7 @@ namespace MayhemVR
             if(lowFlight)return CreateWalker(id,position);
             var root=new GameObject("Professor Wobble spaceship");root.transform.SetParent(transform,false);root.transform.position=position;
             root.transform.localScale=Vector3.one*(lowFlight?1.05f:1.35f);
-            root.AddComponent<SphereCollider>().radius=lowFlight?.7f:.95f;
+            root.AddComponent<SphereCollider>().radius=lowFlight?.7f:.95f;Kinematic(root);
             var actor=root.AddComponent<MayhemRaider>();actor.Initialize(this,id);
             Shape(root.transform,"Silver flying saucer hull",PrimitiveType.Sphere,new Vector3(0,-.20f,0),new Vector3(2.15f,.42f,1.65f),shell);
             Shape(root.transform,"Gold saucer rim",PrimitiveType.Sphere,new Vector3(0,-.12f,0),new Vector3(2.20f,.12f,1.72f),glow);

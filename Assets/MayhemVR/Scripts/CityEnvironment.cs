@@ -124,6 +124,7 @@ namespace MayhemVR
         { Box(dark,p+Vector3.forward*.1f,new Vector3(width,1.35f,.25f)); Box(accent,p+Vector3.down*.67f,new Vector3(width,.06f,.1f)); Text(label,p-Vector3.forward*.06f,.52f,accent.color); }
         void Text(string label,Vector3 p,float size,Color color)
         {
+            if(font==null)return; // built-in font stripped: skip the sign text rather than throw
             var go=new GameObject(label); go.transform.SetParent(transform,false); go.transform.localPosition=p;
             var text=go.AddComponent<TextMesh>(); text.font=font; text.text=label; text.fontSize=64; text.characterSize=size; text.anchor=TextAnchor.MiddleCenter; text.alignment=TextAlignment.Center; text.color=color;
             var renderer=go.GetComponent<MeshRenderer>(); renderer.sharedMaterial=font.material; renderer.shadowCastingMode=ShadowCastingMode.Off; renderer.receiveShadows=false;
@@ -139,7 +140,7 @@ namespace MayhemVR
         {
             foreach(var batch in batches)
             {
-                var mesh=new Mesh { name=batch.Key.name+" geometry",indexFormat=IndexFormat.UInt32 }; mesh.CombineMeshes(batch.Value.ToArray(),true,true); mesh.RecalculateBounds(); meshes.Add(mesh);
+                var mesh=new Mesh { name=batch.Key.name+" geometry",indexFormat=IndexFormat.UInt32 }; mesh.CombineMeshes(batch.Value.ToArray(),true,true); mesh.RecalculateBounds(); mesh.UploadMeshData(true); /* no CPU copy: render-only, no colliders use it */ meshes.Add(mesh);
                 var go=new GameObject(batch.Key.name); go.transform.SetParent(transform,false); go.AddComponent<MeshFilter>().sharedMesh=mesh;
                 var renderer=go.AddComponent<MeshRenderer>(); renderer.sharedMaterial=batch.Key; renderer.shadowCastingMode=ShadowCastingMode.Off; renderer.receiveShadows=false;
             }
@@ -147,7 +148,7 @@ namespace MayhemVR
         }
         Material Mat(string label,Color color,bool emissive=false)
         {
-            Shader shader=Shader.Find("Universal Render Pipeline/Lit")??Shader.Find("Standard"); var material=new Material(shader) {name=label,color=color};
+            Shader shader=Shader.Find("Universal Render Pipeline/Lit")??Shader.Find("Universal Render Pipeline/Simple Lit")??Shader.Find("Universal Render Pipeline/Unlit")??Shader.Find("Standard"); var material=new Material(shader) {name=label,color=color};
             if(material.HasProperty("_BaseColor")) material.SetColor("_BaseColor",color); if(material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness",.25f);
             if(emissive) { material.EnableKeyword("_EMISSION"); material.SetColor("_EmissionColor",color*.8f); }
             materials.Add(material); return material;

@@ -295,6 +295,7 @@ namespace MayhemVR
             {
                 var target=root.gameObject.AddComponent<MayhemHitTarget>();target.game=game;target.index=prop.id;target.team=prop.team;target.isPlayer=false;
                 var collider=root.gameObject.AddComponent<BoxCollider>();collider.size=kind==MayhemPropKind.Truck?new Vector3(2.8f,3.6f,15.2f):new Vector3(2,2.6f,2);collider.center=kind==MayhemPropKind.Truck?new Vector3(0,1.8f,0):new Vector3(0,.5f,0);
+                if(kind==MayhemPropKind.Truck)MayhemRaiders.Kinematic(root.gameObject);
             }
             return root;
         }
