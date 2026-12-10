@@ -19,6 +19,7 @@ namespace MayhemVR
         public const float ReplaySeconds=5;
         public MayhemDifficulty difficulty=MayhemDifficulty.Normal;
         public bool sound=true;
+        [Tooltip("Laps per race; 0 uses the track's own number.")]public int raceLaps;
         public bool[] enabled={true,true,true,true,true,true,true,true,true,true,true,true,true};
         public bool[] courses=System.Array.Empty<bool>();
         public int[] courseThemes=Array.Empty<int>(),courseModes=Array.Empty<int>(),courseOrder=Array.Empty<int>();

@@ -37,7 +37,7 @@ namespace MayhemVR
         void BeginRace()
         {
             raceShots.Clear();rockets.Clear();racers.Clear();knockedOutAt.Clear();firstFinish=-1;eliminatedAtLap=0;SetUpBots();
-            int laps=Track!=null?Mathf.Max(1,Track.laps):3;
+            int laps=game.Session!=null&&game.Session.raceLaps>0?game.Session.raceLaps:Track!=null?Mathf.Max(1,Track.laps):3;
             RaceLaps=Mission==MayhemMission.FastestLap?0:Mission==MayhemMission.Elimination?Mathf.Max(laps,Fighters.Count):Mission==MayhemMission.CheckpointRush?5:laps;
             RaceTimeLimit=Mission==MayhemMission.FastestLap?MayhemRace.FastestLapSeconds:0;
             foreach(var f in Fighters.Values){f.spawnYaw=RaceSpawnYaw();InitRacer(f);}
