@@ -103,7 +103,7 @@ namespace MayhemVR {
   /// <summary>Stores the name typed in the lobby and tells the room, so the party list and race results use it.</summary>
   void SaveName(){string name=MayhemRoomDirectory.Clean(enteredName,16).Trim();PlayerPrefs.SetString(NameKey,name);PlayerPrefs.Save();editingName=false;if(Connected){playerNames[LocalId]=LocalDisplayName;if(IsHost)PublishLobby();else Send(0,new Message{kind="hello",displayName=LocalDisplayName});}nextTabRefresh=0;}
   void RefreshTabbedLabels(bool force=false){
-   if(menu==null||navLabels==null||!force&&Time.unscaledTime<nextTabRefresh)return;nextTabRefresh=Time.unscaledTime+.1f;bool keyboard=keyPage!=null&&keyPage.activeSelf;
+   if(menu==null||navLabels==null||!force&&Time.unscaledTime<nextTabRefresh)return;nextTabRefresh=Time.unscaledTime+.3f;bool keyboard=keyPage!=null&&keyPage.activeSelf;
    for(int i=0;i<navLabels.Length;i++){tabPages[i].SetActive(!keyboard&&activeMenuTab==i);Tint(navLabels[i],activeMenuTab==i);}
    footer.gameObject.SetActive(!keyboard&&activeMenuTab!=JoinTab);footer.text=busy||joining||status.Contains("failed:")||status.StartsWith("Wait for ")||status.StartsWith("Disconnected")||status.StartsWith("Connection lost")||status.StartsWith("Join timed out")||!string.IsNullOrEmpty(game.MenuError)?(string.IsNullOrEmpty(game.MenuError)?status:game.MenuError):"";footer.gameObject.SetActive(footer.gameObject.activeSelf&&footer.text.Length>0);LayoutNav(keyboard);
    RefreshCourseSetup();RefreshArcade(keyboard);

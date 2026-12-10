@@ -36,7 +36,7 @@ namespace MayhemVR
         float RaceSpawnYaw()=>Track!=null&&Track.Valid?Track.Yaw(0):0;
         void BeginRace()
         {
-            raceShots.Clear();rockets.Clear();racers.Clear();knockedOutAt.Clear();firstFinish=-1;eliminatedAtLap=0;SetUpBots();
+            raceShots.Clear();raceShotArray=null;rockets.Clear();racers.Clear();knockedOutAt.Clear();firstFinish=-1;eliminatedAtLap=0;SetUpBots();
             int laps=game.Session!=null&&game.Session.raceLaps>0?game.Session.raceLaps:Track!=null?Mathf.Max(1,Track.laps):3;
             RaceLaps=Mission==MayhemMission.FastestLap?0:Mission==MayhemMission.Elimination?Mathf.Max(laps,Fighters.Count):Mission==MayhemMission.CheckpointRush?5:laps;
             RaceTimeLimit=Mission==MayhemMission.FastestLap?MayhemRace.FastestLapSeconds:0;
@@ -166,8 +166,9 @@ namespace MayhemVR
             AddRaceShot(0,id,best.id,start,best.position,flight);rockets.Add((best.id,id,Time.unscaledTime+flight,best.position));
         }
         void AddRaceShot(int kind,ulong shooter,ulong target,Vector3 start,Vector3 end,float duration)
-        {raceShots.Add(new MayhemRaceShot{serial=++raceShotSerial,kind=kind,shooter=shooter,target=target,start=start,end=end,duration=duration});if(raceShots.Count>12)raceShots.RemoveAt(0);}
-        public MayhemRaceShot[] RaceShotFrame()=>Race?raceShots.ToArray():null;
+        {raceShots.Add(new MayhemRaceShot{serial=++raceShotSerial,kind=kind,shooter=shooter,target=target,start=start,end=end,duration=duration});if(raceShots.Count>12)raceShots.RemoveAt(0);raceShotArray=null;}
+        MayhemRaceShot[] raceShotArray; // rebuilt only when a shot is added, not every frame
+        public MayhemRaceShot[] RaceShotFrame()=>Race?raceShotArray??=raceShots.ToArray():null;
         bool RaceDamage(ulong victim,ulong attacker,int units)
         {
             if(!Fighters.TryGetValue(victim,out var f)||f.raceOut)return false;bool wasAlive=f.Alive;bool hit=DamagePlayer(victim,attacker,units);

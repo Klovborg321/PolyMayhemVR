@@ -31,7 +31,8 @@ namespace MayhemVR
         
         Vector3 headCalibration;float yawCalibration;AudioSource engineSource,sfxSource;float rpm,gasInput,lastBeep=-1,crashAt;Vector3 lastVelocity;bool parked=true,calibrate=true,firePressed,resetPressed,greenShown;
         Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
-        sealed class Remote{public BoxCollider box;public AudioSource engine;public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin,changedAt;public Vector3 velocity;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
+        Transform carModelCache;
+        sealed class Remote{public Transform modelT;public BoxCollider box;public AudioSource engine;public Transform root,tag;public Text tagText;public float tagRefresh;public Rigidbody body;public int model=-1;public Vector3 target;public Quaternion targetQ;public float seen,speed,steer,spin,changedAt;public Vector3 velocity;public readonly List<Transform> wheels=new List<Transform>();public readonly List<Quaternion> rest=new List<Quaternion>();public readonly List<bool> front=new List<bool>();}
         readonly Dictionary<ulong,Remote> remotes=new Dictionary<ulong,Remote>();readonly List<ulong> stale=new List<ulong>();
         readonly List<Transform> pads=new List<Transform>();Material padMaterial;bool ownPadMaterial;
         sealed class Effect{public Transform t;public MayhemRaceShot shot;public float start;public LineRenderer trail;}
@@ -67,6 +68,7 @@ namespace MayhemVR
             if(car!=null)Destroy(car.gameObject);car=null;body=null;carWheels.Clear();wheelRest.Clear();wheelFront.Clear();modelIndex=-1;
             foreach(var r in remotes.Values)if(r.root!=null)Destroy(r.root.gameObject);remotes.Clear();
             foreach(var p in pads)if(p!=null)Destroy(p.gameObject);pads.Clear();
+            if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);padMaterial=null;ownPadMaterial=false;
             foreach(var e in effects)if(e.t!=null)Destroy(e.t.gameObject);effects.Clear();
             if(game!=null&&game.Player!=null)game.Player.SetDrivingHands(false);track=null;shownLap=-1;shownOut=shownFinish=greenShown=false;
         }
@@ -93,7 +95,7 @@ namespace MayhemVR
                 engineSource=go.AddComponent<AudioSource>();engineSource.clip=EngineClip;engineSource.loop=true;engineSource.spatialBlend=0;engineSource.playOnAwake=false;engineSource.Play();
                 sfxSource=go.AddComponent<AudioSource>();sfxSource.spatialBlend=0;sfxSource.playOnAwake=false;
             }
-            var old=car.Find("Car model");if(old!=null)Destroy(old.gameObject);
+            var old=car.Find("Car model");if(old!=null){old.name="Old car model";Destroy(old.gameObject);}carModelCache=null;
             modelIndex=wanted;BuildModel(car,modelIndex,CarColour(game.LocalId),carWheels,wheelRest,wheelFront);
         }
         void BuildModel(Transform parent,int index,Color colour,List<Transform> wheels,List<Quaternion> rest,List<bool> front)
@@ -476,7 +478,7 @@ namespace MayhemVR
             if(engineSource!=null){engineSource.pitch=recordedEngine?.75f+rpm*1.25f:.55f+rpm*1.55f;engineSource.volume=(.1f+.16f*gasInput+.12f*rpm)*(recordedEngine?.75f:1)*game.EffectsVolume;}
             if(crashAt>0&&sfxSource!=null){sfxSource.PlayOneShot(MayhemSynth.Thump(),.8f*game.EffectsVolume);crashAt=0;game.Player.PulseHand(-1,.5f,.1f);}
             wheelSpinAngle+=speed*Time.deltaTime/.36f*Mathf.Rad2Deg;
-            Spin(car.Find("Car model"),carWheels,wheelRest,wheelFront,wheelSpinAngle,steer);
+            if(carModelCache==null||carModelCache.parent!=car)carModelCache=car.Find("Car model");Spin(carModelCache,carWheels,wheelRest,wheelFront,wheelSpinAngle,steer);
         }
         static void Spin(Transform holder,List<Transform> wheels,List<Quaternion> rest,List<bool> front,float spin,float steer)
         {
@@ -496,7 +498,7 @@ namespace MayhemVR
                 var box=go.AddComponent<BoxCollider>();box.size=BodySize;box.center=new Vector3(0,.15f,0);box.isTrigger=true;r.box=box;remotes[pose.id]=r;NameTag(r,pose.id);
                 r.engine=go.AddComponent<AudioSource>();r.engine.clip=EngineClip;r.engine.loop=true;r.engine.spatialBlend=1;r.engine.dopplerLevel=0;r.engine.rolloffMode=AudioRolloffMode.Logarithmic;r.engine.minDistance=4;r.engine.maxDistance=70;r.engine.spatialize=true;r.engine.time=Random.value*.9f;r.engine.Play();
             }
-            if(r.model!=pose.carModel){var old=r.root.Find("Car model");if(old!=null)Destroy(old.gameObject);r.model=pose.carModel;BuildModel(r.root,pose.carModel,CarColour(pose.id),r.wheels,r.rest,r.front);}
+            if(r.model!=pose.carModel){var old=r.root.Find("Car model");if(old!=null){old.name="Old car model";Destroy(old.gameObject);}r.modelT=null;r.model=pose.carModel;BuildModel(r.root,pose.carModel,CarColour(pose.id),r.wheels,r.rest,r.front);}
             // Positions arrive in steps (network packets, host ticks). Track how fast they move between steps and glide.
             var moved=pose.car-r.target;
             if(moved.sqrMagnitude>1e-6f){float gap=Time.unscaledTime-r.changedAt;if(gap>.004f&&gap<.6f&&moved.magnitude<40)r.velocity=Vector3.Lerp(r.velocity,moved/gap,.5f);else r.velocity=Vector3.zero;r.target=pose.car;r.changedAt=Time.unscaledTime;}
@@ -533,7 +535,7 @@ namespace MayhemVR
                 float lead=Mathf.Min(.25f,Time.unscaledTime-r.changedAt);var predicted=r.target+r.velocity*lead;
                 float blend=1-Mathf.Exp(-10*Time.deltaTime);var p=Vector3.Distance(r.root.position,predicted)>15?predicted:Vector3.Lerp(r.root.position,predicted,blend);
                 r.root.SetPositionAndRotation(p,Quaternion.Slerp(r.root.rotation,r.targetQ,1-Mathf.Exp(-8*Time.deltaTime)));
-                r.spin+=r.speed*Time.deltaTime/.36f*Mathf.Rad2Deg;Spin(r.root.Find("Car model"),r.wheels,r.rest,r.front,r.spin,r.steer);
+                r.spin+=r.speed*Time.deltaTime/.36f*Mathf.Rad2Deg;if(r.modelT==null)r.modelT=r.root.Find("Car model");Spin(r.modelT,r.wheels,r.rest,r.front,r.spin,r.steer);
             }
             // Name tags turn to face you and pick up a name that arrives late.
             var eye=game.Player.View;
@@ -543,7 +545,8 @@ namespace MayhemVR
         // ------------------------------------------------------------ Boost pads
         void BuildPads()
         {
-            padMaterial=track.boostMaterial;
+            // A runtime copy: scrolling the shared asset every frame would change the material asset itself.
+            if(track.boostMaterial!=null){padMaterial=new Material(track.boostMaterial);ownPadMaterial=true;}else padMaterial=null;
             if(padMaterial==null){padMaterial=new Material(Shader.Find("Universal Render Pipeline/Unlit")){color=new Color(.2f,.9f,1,.45f)};ownPadMaterial=true;}
             var physics=gameObject.scene.GetPhysicsScene();
             foreach(var spot in track.BoostPads)

@@ -342,10 +342,11 @@ namespace MayhemVR
             float distance=Vector3.Distance(start,closest);
             return distance<.7f||MayhemGeometry.ClearSight(world,start,Vector3.MoveTowards(closest,start,.6f));
         }
+        static readonly List<Collider> boundsColliders=new List<Collider>(16);
         static Bounds BoundsOf(Component target)
         {
             bool any=false;var bounds=new Bounds(target.transform.position,Vector3.one*.5f);
-            foreach(var collider in target.GetComponentsInChildren<Collider>())if(collider.enabled&&!collider.isTrigger){if(!any){bounds=collider.bounds;any=true;}else bounds.Encapsulate(collider.bounds);}
+            target.GetComponentsInChildren(false,boundsColliders);foreach(var collider in boundsColliders)if(collider.enabled&&!collider.isTrigger){if(!any){bounds=collider.bounds;any=true;}else bounds.Encapsulate(collider.bounds);}
             return bounds;
         }
         // Host movement check: inside the course (with a margin) and no faster than a boosted race car between poses.
@@ -426,7 +427,7 @@ namespace MayhemVR
                 else
                 {
                     if(from!=NetworkManager.ServerClientId)return;
-                    if(packet.kind=="lobby"&&packet.lobby!=null&&packet.lobby.joined!=null&&packet.lobby.joined.Length<=8){remoteLobby=packet.lobby;game.EnterRoomLobby(true);ApplyLobbySettings(remoteLobby);}
+                    if(packet.kind=="lobby"&&packet.lobby!=null&&packet.lobby.joined!=null&&packet.lobby.joined.Length<=8){remoteLobby=packet.lobby;game.EnterRoomLobby(true);ApplyLobbySettings(remoteLobby);nextTabRefresh=0;}
                     else if(packet.kind=="world"&&packet.world!=null&&packet.world.raiders!=null&&packet.world.raiders.pilots!=null&&packet.world.raiders.pilots.Length<=MayhemRaiders.MaxActiveShips)
                     {
                         game.ApplyNetworkFrame(packet.world);var live=new HashSet<ulong>();
@@ -470,18 +471,28 @@ namespace MayhemVR
             if(manager==null||!manager.IsListening)return;byte[] bytes=null;
             foreach(var id in manager.ConnectedClientsIds){if(id==manager.LocalClientId||id==except)continue;if(bytes==null){bytes=Pack(packet);if(bytes==null)return;}SendPacked(id,bytes,packet.kind);}
         }
+        /// <summary>Broadcasts only when the message differs from the last one sent (or the keep-alive time has passed).</summary>
+        void BroadcastIfChanged(Message packet,ref string last,ref float lastSent,float keepAlive)
+        {
+            if(manager==null||!manager.IsListening||manager.ConnectedClientsIds.Count<2)return;
+            var json=JsonUtility.ToJson(packet);float now=Time.unscaledTime;if(json==last&&now-lastSent<keepAlive)return;last=json;lastSent=now;
+            var bytes=Zip(json);if(bytes.Length>MaxPacketBytes)return;
+            foreach(var id in manager.ConnectedClientsIds)if(id!=manager.LocalClientId)SendPacked(id,bytes,packet.kind);
+        }
         public static byte[] Zip(string value)
         {
             using(var stream=new MemoryStream())
             { using(var gzip=new GZipStream(stream,System.IO.Compression.CompressionLevel.Fastest,true)) { var bytes=Encoding.UTF8.GetBytes(value);gzip.Write(bytes,0,bytes.Length); }return stream.ToArray(); }
         }
+        static readonly byte[] unzipChunk=new byte[8192];static readonly MemoryStream unzipOutput=new MemoryStream(16384);
         public static string Unzip(byte[] bytes)
         {
-            using(var input=new MemoryStream(bytes)) using(var gzip=new GZipStream(input,CompressionMode.Decompress)) using(var output=new MemoryStream())
+            // Reused buffers: every pose and snapshot goes through here, so avoid a new chunk/stream per packet.
+            using(var input=new MemoryStream(bytes)) using(var gzip=new GZipStream(input,CompressionMode.Decompress))
             {
-                var chunk=new byte[4096];int read;
-                while((read=gzip.Read(chunk,0,chunk.Length))>0) { if(output.Length+read>400000)throw new InvalidDataException("Packet too large");output.Write(chunk,0,read); }
-                return Encoding.UTF8.GetString(output.ToArray());
+                unzipOutput.SetLength(0);int read;
+                while((read=gzip.Read(unzipChunk,0,unzipChunk.Length))>0) { if(unzipOutput.Length+read>400000)throw new InvalidDataException("Packet too large");unzipOutput.Write(unzipChunk,0,read); }
+                return Encoding.UTF8.GetString(unzipOutput.GetBuffer(),0,(int)unzipOutput.Length);
             }
         }
         void Update()
@@ -512,7 +523,9 @@ namespace MayhemVR
                 if(Time.unscaledTime>=nextPoseSend)
                 { nextPoseSend=Time.unscaledTime+.05f;var pose=LocalPose();var message=new Message{kind="pose",pose=pose};if(IsHost){players[manager.LocalClientId]=pose;RecordHead(manager.LocalClientId,pose.head);Broadcast(message);}else Send(0,message); }
                 if(IsHost&&Time.unscaledTime>=nextSnapshot)
-                { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();if(manager.ConnectedClientsIds.Count>1){var ids=new List<ulong>(players.Keys).ToArray();var names=new string[ids.Length];for(int i=0;i<ids.Length;i++)names[i]=NameOf(ids[i]);Broadcast(new Message{kind="world",world=game.CaptureNetworkFrame(),playerIds=ids,playerNames=names});} }
+                { nextSnapshot=Time.unscaledTime+.125f;PublishLobby();if(manager.ConnectedClientsIds.Count>1){var ids=new List<ulong>(players.Keys).ToArray();var names=new string[ids.Length];for(int i=0;i<ids.Length;i++)names[i]=NameOf(ids[i]);var world=new Message{kind="world",world=game.CaptureNetworkFrame(),playerIds=ids,playerNames=names};
+                    // In the lobby the world frame barely changes: send it only when it does (or once a second), not 8 times a second.
+                    if(game.AtMainMenu)BroadcastIfChanged(world,ref lastWorldJson,ref lastWorldSent,1);else{lastWorldJson=null;Broadcast(world);}} }
             }
             if(menuOpen&&Time.unscaledTime>=nextMenuLabels){nextMenuLabels=Time.unscaledTime+.1f;
             RefreshMenuLabels();}

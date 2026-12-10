@@ -33,7 +33,8 @@ namespace MayhemVR
             if(IsHost){room.SetReady(LocalId,ready);PublishLobby();}else Send(0,new Message{kind="ready",ready=ready});
         }
         void PublishLobby()
-        {if(IsHost&&game.AtMainMenu)Broadcast(new Message{kind="lobby",lobby=CaptureLobby()});}
+        {if(IsHost&&game.AtMainMenu)BroadcastIfChanged(new Message{kind="lobby",lobby=CaptureLobby()},ref lastLobbyJson,ref lastLobbySent,1);}
+        string lastLobbyJson,lastWorldJson;float lastLobbySent,lastWorldSent;
         bool StartRoom()
         {
             if(!IsHost||!game.AtMainMenu)return false;
