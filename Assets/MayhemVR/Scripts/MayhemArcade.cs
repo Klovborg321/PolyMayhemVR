@@ -21,6 +21,9 @@ namespace MayhemVR {
  public static class MayhemArcade {
   const MayhemRoomMode Coop=MayhemRoomMode.Cooperative,Pvp=MayhemRoomMode.PlayerVersusPlayer;
   public static readonly MayhemArcadeGame[] Games={
+   // Solo cockpit campaign: the arcade tile opens the dedicated Apache Strike scene and its five island briefings.
+   new MayhemArcadeGame{id="apache",title="APACHE STRIKE",blurb="Pilot an Apache gunship into five fortified island bases. Clear the ridge towers, dodge radar-guided flak and destroy the hidden fuel silos.",colour=new Color(.42f,.72f,.35f),spots=1,pictureScene=ApacheStrikeLauncher.ApacheScenePath,
+    variants=new[]{new MayhemArcadeVariant("Solo campaign",MayhemMission.Invasion,Coop)}},
    // Paintball: any walking map except the City and the Scrapyard (the maps whose rules allow Deathmatch).
    new MayhemArcadeGame{id="paintball",title="PAINTBALL",blurb="Two teams, one map, no mercy. Pick any of the countryside and town maps and splat the other side.",colour=new Color(.93f,.45f,.16f),pictureScene="Assets/Scenes/Stage_07.unity",
     variants=new[]{new MayhemArcadeVariant("Team vs team",MayhemMission.Deathmatch,Pvp,true),new MayhemArcadeVariant("Free for all",MayhemMission.Deathmatch,Pvp)}},
@@ -62,8 +65,9 @@ namespace MayhemVR {
   MayhemArcadeGame PickedGame=>arcadePick>=0&&arcadePick<MayhemArcade.Games.Length?MayhemArcade.Games[arcadePick]:null;
   MayhemArcadeVariant PickedVariant{get{var g=PickedGame;return g==null?null:g.variants[Mathf.Clamp(arcadeVariant,0,g.variants.Length-1)];}}
   int SpotCount=>PickedGame?.spots??MayhemSessionSettings.MaxPlayers;
-  List<int> ArcadeMaps(MayhemArcadeVariant v){var list=new List<int>();if(v==null)return list;for(int course=1;course<=game.CourseCount;course++)if(game.CourseRule(course).Allows(v.mission))list.Add(course);return list;}
-  string MapLabel(){var maps=ArcadeMaps(PickedVariant);if(maps.Count<=1)return maps.Count==1?game.CourseTitle(maps[0]):"No map";return arcadeMap<=0||arcadeMap>maps.Count?"Random map":game.CourseTitle(maps[arcadeMap-1]);}
+  static bool IsApache(MayhemArcadeGame g)=>g!=null&&g.id=="apache";
+  List<int> ArcadeMaps(MayhemArcadeVariant v){var list=new List<int>();if(v==null||IsApache(PickedGame))return list;for(int course=1;course<=game.CourseCount;course++)if(game.CourseRule(course).Allows(v.mission))list.Add(course);return list;}
+  string MapLabel(){if(IsApache(PickedGame))return "5 island operations";var maps=ArcadeMaps(PickedVariant);if(maps.Count<=1)return maps.Count==1?game.CourseTitle(maps[0]):"No map";return arcadeMap<=0||arcadeMap>maps.Count?"Random map":game.CourseTitle(maps[arcadeMap-1]);}
   /// <summary>Puts the picked game, way to play and map into the session, so the existing round logic plays it.
   /// With a random map, <paramref name="final"/> picks one now (at the start of a round).</summary>
   bool ApplyArcadeChoice(bool final)
@@ -76,11 +80,11 @@ namespace MayhemVR {
   }
   /// <summary>Between rounds: a game set to "Random map" rolls a new map for the next round.</summary>
   public void ArcadeNextRound(){if(PickedGame!=null&&arcadeMap<=0&&(!Connected||IsHost))ApplyArcadeChoice(true);}
-  void PickGame(int index){if(index<0||index>=MayhemArcade.Games.Length)return;if(Connected&&!IsHost)return;if(Connected&&MayhemArcade.Games[index].spots<ConnectedIds.Count){status=MayhemArcade.Games[index].title+" has "+MayhemArcade.Games[index].spots+" spots; "+ConnectedIds.Count+" players are in this lobby.";return;}if(arcadePick!=index){arcadePick=index;arcadeVariant=0;arcadeMap=0;}arcadeDetail=true;arcadeMapBoard=ArcadeMaps(PickedVariant).Count>1;mapBoardPage=0;ArcadeChanged();}
+  void PickGame(int index){if(index<0||index>=MayhemArcade.Games.Length)return;if(Connected&&!IsHost)return;if(Connected&&MayhemArcade.Games[index].id=="apache"){status="Apache Strike is a solo mission. Leave the room to fly it.";return;}if(Connected&&MayhemArcade.Games[index].spots<ConnectedIds.Count){status=MayhemArcade.Games[index].title+" has "+MayhemArcade.Games[index].spots+" spots; "+ConnectedIds.Count+" players are in this lobby.";return;}if(arcadePick!=index){arcadePick=index;arcadeVariant=0;arcadeMap=0;}arcadeDetail=true;arcadeMapBoard=ArcadeMaps(PickedVariant).Count>1;mapBoardPage=0;ArcadeChanged();}
   void PickMap(int choice){if(!CanConfigure)return;int count=ArcadeMaps(PickedVariant).Count;arcadeMap=choice>=0&&choice<=count?choice:0;arcadeMapBoard=false;ArcadeChanged();}
-  void OpenMapBoard(){if(!CanConfigure||ArcadeMaps(PickedVariant).Count<2)return;arcadeMapBoard=true;mapBoardPage=Mathf.Max(0,arcadeMap-1)/MapsPerPage;}
+  void OpenMapBoard(){if(!CanConfigure||IsApache(PickedGame)||ArcadeMaps(PickedVariant).Count<2)return;arcadeMapBoard=true;mapBoardPage=Mathf.Max(0,arcadeMap-1)/MapsPerPage;}
   void CycleVariant(){if(!CanConfigure||PickedGame==null)return;arcadeVariant=(arcadeVariant+1)%PickedGame.variants.Length;arcadeMap=0;ArcadeChanged();}
-  void CycleMap(){if(!CanConfigure)return;int count=ArcadeMaps(PickedVariant).Count;if(count<2)return;arcadeMap=(arcadeMap+1)%(count+1);ArcadeChanged();}
+  void CycleMap(){if(!CanConfigure||IsApache(PickedGame))return;int count=ArcadeMaps(PickedVariant).Count;if(count<2)return;arcadeMap=(arcadeMap+1)%(count+1);ArcadeChanged();}
   static readonly int[] LapChoices={0,1,2,3,4,5,7,10};
   static bool LapRace(MayhemArcadeVariant v)=>v!=null&&MayhemRules.IsRace(v.mission)&&v.mission!=MayhemMission.FastestLap&&v.mission!=MayhemMission.CheckpointRush;
   void CycleLaps(){if(!CanConfigure)return;int i=System.Array.IndexOf(LapChoices,game.Session.raceLaps);game.Session.raceLaps=LapChoices[(i+1)%LapChoices.Length];ArcadeChanged();}
@@ -88,18 +92,19 @@ namespace MayhemVR {
   // Round wins that end the game (everyone back to the lobby); every game has it, like laps for races.
   void CycleWins(){if(!CanConfigure)return;int i=System.Array.IndexOf(WinChoices,game.Session.RoundsToWin);game.Session.roundsToWin=WinChoices[(i+1)%WinChoices.Length];ArcadeChanged();}
   void CycleDifficulty(){if(!CanConfigure)return;game.Session.difficulty=(MayhemDifficulty)(((int)game.Session.difficulty+1)%3);ArcadeChanged();}
-  void ArcadeChanged(){if(PickedGame!=null)ApplyArcadeChoice(false);game.ClearMenuError();if(IsHost){NormalizeSeats();PublishLobby();}nextTabRefresh=0;}
+  void ArcadeChanged(){if(PickedGame!=null&&!IsApache(PickedGame))ApplyArcadeChoice(false);game.ClearMenuError();if(IsHost){NormalizeSeats();PublishLobby();}nextTabRefresh=0;}
   void PlayArcadeSolo()
   {
    if(Connected)return;var v=PickedVariant;if(v==null)return;
    if(!game.AtMainMenu){game.ReportMenuError("Finish or leave the current round first (LOBBY tab).");return;}
+   if(IsApache(PickedGame)){SetMenu(false);ApacheStrikeLauncher.Launch(game);return;}
    if(!v.Solo){game.ReportMenuError(v.label+" needs other players: open an online lobby.");return;}
    if(!ApplyArcadeChoice(true)){status=game.MenuError;return;}
    if(game.StartSelectedSession(true))SetMenu(false);else status=game.MenuError;
   }
   void OpenArcadeLobby(){if(PickedGame==null)return;if(Connected){if(IsHost){ArcadeChanged();SelectMenuTab(PlayTab);}return;}if(!ApplyArcadeChoice(false)){status=game.MenuError;return;}room.Expected=1;Host();}
   /// <summary>PLAY ONLINE: in a lobby already, put this game in it; otherwise show this game's open lobbies, with HOST A NEW LOBBY.</summary>
-  void PlayArcadeOnline(){if(PickedGame==null)return;if(Connected){OpenArcadeLobby();return;}FindArcadeLobbies();}
+  void PlayArcadeOnline(){if(PickedGame==null)return;if(IsApache(PickedGame)){status="Apache Strike is a solo mission. Choose PLAY SOLO.";return;}if(Connected){OpenArcadeLobby();return;}FindArcadeLobbies();}
   void FindArcadeLobbies(){if(Connected||PickedGame==null)return;joinFilter=PickedGame.id;SelectMenuTab(JoinTab);SearchRooms();}
   // ---------------------------------------------------------------- spots (host owns them; everyone sees them in the lobby frame)
   public bool SpotTeams=>PickedVariant?.Teams??false;
@@ -218,13 +223,16 @@ namespace MayhemVR {
    boardName.text="YOUR NAME: "+LocalDisplayName+"   (change)";
    if(g!=null)
    {
-    int shownMap=mapList.Count==1?mapList[0]:arcadeMap>0&&arcadeMap<=mapList.Count?mapList[arcadeMap-1]:-1;detailPicture.texture=shownMap>0?MayhemArcade.MapPicture(game.CourseScene(shownMap),g.colour):MayhemArcade.Picture(g);detailTitle.text=g.title;detailBlurb.text=g.blurb;
-    detailModeHeading.gameObject.SetActive(g.variants.Length>1);
-    for(int i=0;i<variantButtons.Count;i++){bool exists=i<g.variants.Length&&g.variants.Length>1;variantButtons[i].transform.parent.gameObject.SetActive(exists);if(exists){var option=g.variants[i];variantButtons[i].text=option.label;Tint(variantButtons[i],i==arcadeVariant);}}
-    detailMap.text="MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   (tap to pick)":"");detailMap.transform.parent.GetComponent<BoxCollider>().enabled=ArcadeMaps(v).Count>1;
-    detailDifficulty.transform.parent.gameObject.SetActive(v!=null&&!v.Pvp);detailLaps.transform.parent.gameObject.SetActive(LapRace(v));detailLaps.text="LAPS: "+(game.Session.raceLaps>0?game.Session.raceLaps.ToString():"TRACK DEFAULT")+"   (tap to change)";detailDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();detailWins.text="FIRST TO "+game.Session.RoundsToWin+(game.Session.RoundsToWin==1?" WIN":" WINS");
-    bool solo=!Connected&&v!=null&&v.Solo;detailSolo.transform.parent.gameObject.SetActive(solo);
+    bool apache=IsApache(g);
+    int shownMap=apache?-1:mapList.Count==1?mapList[0]:arcadeMap>0&&arcadeMap<=mapList.Count?mapList[arcadeMap-1]:-1;detailPicture.texture=shownMap>0?MayhemArcade.MapPicture(game.CourseScene(shownMap),g.colour):MayhemArcade.Picture(g);detailTitle.text=g.title;detailBlurb.text=g.blurb;
+    detailModeHeading.gameObject.SetActive(!apache&&g.variants.Length>1);
+    for(int i=0;i<variantButtons.Count;i++){bool exists=!apache&&i<g.variants.Length&&g.variants.Length>1;variantButtons[i].transform.parent.gameObject.SetActive(exists);if(exists){var option=g.variants[i];variantButtons[i].text=option.label;Tint(variantButtons[i],i==arcadeVariant);}}
+    detailMap.text=apache?"5 ISLAND OPERATIONS  /  SOLO CAMPAIGN":"MAP: "+MapLabel()+(ArcadeMaps(v).Count>1?"   (tap to pick)":"");detailMap.transform.parent.GetComponent<BoxCollider>().enabled=!apache&&ArcadeMaps(v).Count>1;
+    detailDifficulty.transform.parent.gameObject.SetActive(!apache&&v!=null&&!v.Pvp);detailLaps.transform.parent.gameObject.SetActive(!apache&&LapRace(v));detailLaps.text="LAPS: "+(game.Session.raceLaps>0?game.Session.raceLaps.ToString():"TRACK DEFAULT")+"   (tap to change)";detailDifficulty.text="DIFFICULTY: "+game.Session.difficulty.ToString().ToUpperInvariant();detailWins.text="FIRST TO "+game.Session.RoundsToWin+(game.Session.RoundsToWin==1?" WIN":" WINS");detailWins.transform.parent.gameObject.SetActive(!apache);
+    bool solo=!Connected&&v!=null&&v.Solo;detailSolo.transform.parent.gameObject.SetActive(solo);detailSolo.text=apache?"LAUNCH APACHE STRIKE":"PLAY SOLO";
+    detailOnline.transform.parent.gameObject.SetActive(!apache);
     detailOnline.text=Connected?(IsHost?"PLAY IN MY LOBBY":"YOU ARE IN A LOBBY"):"PLAY ONLINE";detailOnline.transform.parent.GetComponent<RectTransform>().anchoredPosition=new Vector2(solo?260:30,-270);
+    detailSolo.transform.parent.GetComponent<RectTransform>().anchoredPosition=new Vector2(apache?0:solo?260:30,-270);
    }
    // Lobby tab
    lobbyNoRoom.SetActive(!Connected&&game.AtMainMenu);soloButtonText.transform.parent.gameObject.SetActive(!game.AtMainMenu);hostButtonText.transform.parent.gameObject.SetActive(!game.AtMainMenu);
