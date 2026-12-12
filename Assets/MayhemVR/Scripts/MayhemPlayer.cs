@@ -167,6 +167,14 @@ namespace MayhemVR
         }
         public void Teleport(Vector3 position,float facing)
         {stageFloorHeight=position.y-hoverHeight;hasSafeGround=false;transform.SetPositionAndRotation(position,Quaternion.Euler(0,facing,0));yaw=facing;pitch=0;if(groundedOnly)SnapToGround();}
+        /// <summary>Turns the rig about the head so the player looks (yaw only) at a point, whichever way the
+        /// headset happened to face when tracking started.</summary>
+        public void FaceTowards(Vector3 target)
+        {
+            if(view==null)return;var to=target-view.position;to.y=0;if(to.sqrMagnitude<.01f)return;
+            float delta=Mathf.DeltaAngle(view.eulerAngles.y,Quaternion.LookRotation(to).eulerAngles.y);
+            transform.RotateAround(view.position,Vector3.up,delta);yaw=transform.eulerAngles.y;
+        }
         public void SetFlightFloor(float altitude){stageFloorHeight=altitude-hoverHeight;}
         public void ResetPose()
         {

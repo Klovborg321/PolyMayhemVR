@@ -93,7 +93,7 @@ namespace MayhemVR
             var f=LocalFighter;
             if(RaceActive&&raceDriver!=null&&f!=null){var t=RaceTrack;raceDriver.Place(t.Point(f.racePoint),t.Yaw(f.racePoint));return;}
             if(!AtMainMenu&&f!=null&&f.spawn!=Vector3.zero){player.Teleport(f.spawn,f.spawnYaw);return;}
-            if(AtMainMenu&&InLobbyScene){var board=FindAnyObjectByType<MayhemLobbyBillboard>();if(board!=null&&board.playerSpawn!=null)player.Teleport(board.playerSpawn.position,board.playerSpawn.eulerAngles.y);}
+            if(AtMainMenu&&InLobbyScene){var board=FindAnyObjectByType<MayhemLobbyBillboard>();if(board!=null&&board.playerSpawn!=null)player.Teleport(board.playerSpawn.position,board.playerSpawn.eulerAngles.y);FaceLobbyBoard();}
         }
         public void EnterRoomLobby(bool client)
         {

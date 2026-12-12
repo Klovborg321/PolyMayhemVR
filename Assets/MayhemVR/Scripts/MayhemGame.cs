@@ -69,6 +69,8 @@ namespace MayhemVR
             if((scene.name=="Stage_00_lobby"||scene.name=="SampleScene"||scene.name=="MayhemCity"||(list!=null&&list.scenes.Contains(scene.path))||FindAnyObjectByType<MayhemStage>()!=null)&&FindAnyObjectByType<MayhemGame>()==null)new GameObject("Alien Missions").AddComponent<MayhemGame>();
         }
         void Start(){BuildGame();}
+        bool facedBoard;float faceBoardAt=-1;
+        public void FaceLobbyBoard(){if(MayhemLobbyBillboard.ScreenCentre(out var centre))player.FaceTowards(centre);}
         public void BuildGame()
         {
             if(built)return;built=true;if(Application.isPlaying)DontDestroyOnLoad(gameObject);stages=Resources.Load<MayhemStageList>("MayhemStages");ConfigureStageEnvironment();
@@ -208,7 +210,9 @@ namespace MayhemVR
         }
         void Update()
         {
-            if(!built)return;TickMusic();player.MenuLocomotion=AtMainMenu&&InLobbyScene;
+            if(!built)return;TickMusic();
+            // On start-up, once the headset is tracking, turn the player to face the lobby board.
+            if(!facedBoard&&AtMainMenu&&InLobbyScene){if(faceBoardAt<0)faceBoardAt=Time.unscaledTime+1.2f;else if(Time.unscaledTime>=faceBoardAt){facedBoard=true;FaceLobbyBoard();}}player.MenuLocomotion=AtMainMenu&&InLobbyScene;
             player.TickMittens(AtMainMenu&&InLobbyScene&&!LobbyPractice);
             if(AtMainMenu){TickLobbyPractice();return;}
             // Watchdog: a course that never finishes preparing (load or setup failure) must not leave anyone stuck on
