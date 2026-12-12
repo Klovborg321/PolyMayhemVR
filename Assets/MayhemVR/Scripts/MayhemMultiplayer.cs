@@ -34,6 +34,8 @@ namespace MayhemVR
         {
             public ulong id; public Vector3 head,left,right; public Quaternion headQ,leftQ,rightQ;
             public int weapon,spawnVersion; public bool leftVisible,controlsActive;
+            // True while the sender stands in the room lobby (not in a match), so avatars are only drawn where both are.
+            public bool inLobby;
             // Racing: where this player's car is. carModel is -1 when the player is not driving.
             public Vector3 car; public Quaternion carQ=Quaternion.identity; public int carModel=-1; public float carSpeed,carSteer;
         }
@@ -387,7 +389,10 @@ namespace MayhemVR
             // Back on track after a crash: only from an off-road last position, to a track point level with the host's
             // authoritative race progress (not one further ahead), so this cannot be used to warp up the field.
             if(!ok&&game.RaceActive&&now-track.lastRecovery>=2f){var t=game.RaceTrack;if(t!=null&&t.Valid){t.Nearest(track.head,out float previousOff);if(previousOff>t.roadWidth*.5f+4f){int index=t.Nearest(pose.head,out float off);int along=t.Delta(fighter.racePoint,index);if(off<t.roadWidth*.5f+4f&&along>=-10&&along<=0&&moved<50f){ok=true;track.lastRecovery=now;}}}}
-            if(!ok)return false;
+            // A rejected pose is not relayed, but the check still follows the player at the allowed speed. Before, it
+            // stayed where the player last passed, so one network stall while running (more than 8 m between poses)
+            // rejected every later pose: that player froze for the host and vanished for everyone else.
+            if(!ok){track.head=Vector3.MoveTowards(track.head,pose.head,track.budget);track.budget=0;return false;}
             if(moved<=track.budget)track.budget-=moved;else track.budget=0;
             track.head=pose.head;
             return true;
@@ -413,7 +418,7 @@ namespace MayhemVR
         static bool Finite(Vector3 v)=>!float.IsNaN(v.x)&&!float.IsNaN(v.y)&&!float.IsNaN(v.z)&&!float.IsInfinity(v.x)&&!float.IsInfinity(v.y)&&!float.IsInfinity(v.z);
         PoseFrame LocalPose()
         {
-            var p=game.Player;var pose=new PoseFrame { id=manager.LocalClientId,head=p.View.position,headQ=p.View.rotation,left=p.LeftAim.parent.parent.position,leftQ=p.LeftAim.parent.parent.rotation,right=p.RightAim.parent.parent.position,rightQ=p.RightAim.parent.parent.rotation,weapon=(int)p.EquippedWeapon,spawnVersion=game.LocalFighter!=null?game.LocalFighter.spawnVersion:0,leftVisible=p.IsVR,controlsActive=p.MovementEnabled&&!p.InputBlocked&&!p.SelectorMode };game.FillRacePose(pose);return pose;
+            var p=game.Player;var pose=new PoseFrame { id=manager.LocalClientId,head=p.View.position,headQ=p.View.rotation,left=p.LeftAim.parent.parent.position,leftQ=p.LeftAim.parent.parent.rotation,right=p.RightAim.parent.parent.position,rightQ=p.RightAim.parent.parent.rotation,weapon=(int)p.EquippedWeapon,spawnVersion=game.LocalFighter!=null?game.LocalFighter.spawnVersion:0,leftVisible=p.IsVR,inLobby=game.AtMainMenu,controlsActive=p.MovementEnabled&&!p.InputBlocked&&!p.SelectorMode };game.FillRacePose(pose);return pose;
         }
         public IReadOnlyList<Vector3> CombatTargets()
         {
@@ -454,7 +459,7 @@ namespace MayhemVR
                 else
                 {
                     if(from!=NetworkManager.ServerClientId)return;
-                    if(packet.kind=="lobby"&&packet.lobby!=null&&packet.lobby.joined!=null&&packet.lobby.joined.Length<=8){remoteLobby=packet.lobby;game.EnterRoomLobby(true);ApplyLobbySettings(remoteLobby);nextTabRefresh=0;}
+                    if(packet.kind=="lobby"&&packet.lobby!=null&&packet.lobby.joined!=null&&packet.lobby.joined.Length<=8){remoteLobby=packet.lobby;game.EnterRoomLobby(true);ApplyLobbySettings(remoteLobby);nextTabRefresh=0;foreach(var id in new List<ulong>(players.Keys))if(Array.IndexOf(packet.lobby.joined,id)<0){players.Remove(id);game.Player.RemovePeer(id);}}
                     else if(packet.kind=="world"&&packet.world!=null&&packet.world.raiders!=null&&packet.world.raiders.pilots!=null&&packet.world.raiders.pilots.Length<=MayhemRaiders.MaxActiveShips)
                     {
                         game.ApplyNetworkFrame(packet.world);var live=new HashSet<ulong>();
@@ -474,7 +479,16 @@ namespace MayhemVR
             }
             catch(Exception error) { if(Time.unscaledTime>=nextBadPacketLog){nextBadPacketLog=Time.unscaledTime+5;Debug.LogWarning("Co-op packet from "+from+" ignored: "+error.Message);} }
         }
-        void ShowPose(PoseFrame pose) { if(game==null||game.AtMainMenu)return;game.Player.UpdatePeer(pose.id,pose.head,pose.headQ,pose.left,pose.leftQ,pose.right,pose.rightQ,(WeaponKind)pose.weapon,pose.leftVisible);game.ShowRacePose(pose); }
+        // Other players are drawn in the room lobby as well as in matches, with their name over their head. A player
+        // who is somewhere else (still loading, or already back in the lobby) is hidden instead of floating in mid-air.
+        void ShowPose(PoseFrame pose)
+        {
+            if(game==null)return;
+            if(pose.inLobby!=game.AtMainMenu){game.Player.RemovePeer(pose.id);return;}
+            game.Player.UpdatePeer(pose.id,pose.head,pose.headQ,pose.left,pose.leftQ,pose.right,pose.rightQ,(WeaponKind)pose.weapon,pose.leftVisible);
+            game.Player.SetPeerName(pose.id,NameOf(pose.id));
+            if(game.AtMainMenu)game.Player.SetPeerState(pose.id,true,true);else game.ShowRacePose(pose);
+        }
         const int MaxPacketBytes=60000;float nextOversizeLog,nextBadPacketLog;
         // Serialise and compress a message once, then send the same bytes to every recipient.
         byte[] Pack(Message packet)

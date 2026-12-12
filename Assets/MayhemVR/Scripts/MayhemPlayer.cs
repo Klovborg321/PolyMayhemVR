@@ -658,7 +658,7 @@ namespace MayhemVR
         }
         sealed class PeerAvatar
         {
-            public Transform Root, Head,Body;public Renderer Visor;public GameObject Talking;
+            public Transform Root, Head,Body;public Renderer Visor;public GameObject Talking;public TextMesh Tag;public string Name;public bool Friendly=true;
             public Hand Left,Right;
             public WeaponKind Weapon;
             public Vector3 TargetHead,TargetLeft,TargetRight;
@@ -698,10 +698,23 @@ namespace MayhemVR
         }
         public void SetPeerState(ulong id,bool alive,bool friendly)
         {
-            if(!peers.TryGetValue(id,out var peer))return;peer.Root.gameObject.SetActive(alive);
+            if(!peers.TryGetValue(id,out var peer))return;peer.Root.gameObject.SetActive(alive);peer.Friendly=friendly;if(peer.Tag!=null)peer.Tag.color=friendly?FriendTag:EnemyTag;
             if(peer.Visor!=null){if(teamBlock==null)teamBlock=new MaterialPropertyBlock();var color=friendly?Color.cyan:new Color(1,.15f,.12f);teamBlock.SetColor("_BaseColor",color);teamBlock.SetColor("_Color",color);peer.Visor.SetPropertyBlock(teamBlock);}
         }
         MaterialPropertyBlock teamBlock;
+        static readonly Color FriendTag=new Color(.55f,1f,1f),EnemyTag=new Color(1f,.45f,.4f);
+        /// <summary>Name tag floating over a remote player's head; it turns to face the viewer every frame.</summary>
+        public void SetPeerName(ulong id,string name)
+        {
+            if(!peers.TryGetValue(id,out var peer)||peer.Name==name)return;peer.Name=name;
+            if(peer.Tag==null)
+            {
+                var go=new GameObject("Name tag");go.layer=2;go.transform.SetParent(peer.Root,false);
+                peer.Tag=go.AddComponent<TextMesh>();peer.Tag.anchor=TextAnchor.LowerCenter;peer.Tag.alignment=TextAlignment.Center;
+                peer.Tag.fontSize=64;peer.Tag.characterSize=.022f;peer.Tag.fontStyle=FontStyle.Bold;
+            }
+            peer.Tag.text=name;peer.Tag.color=peer.Friendly?FriendTag:EnemyTag;
+        }
         public void SetLocalTeam(int team,bool teamMode,bool protectedSpawn)
         {
             if(torso==null)return;Color color=teamMode?MayhemTeamVisuals.ColorFor(team):Color.cyan;
@@ -745,6 +758,13 @@ namespace MayhemVR
                 peer.Left.Root.SetPositionAndRotation(Vector3.Lerp(a.Left,b.Left,t),Quaternion.Slerp(a.LeftQ,b.LeftQ,t));
                 peer.Right.Root.SetPositionAndRotation(Vector3.Lerp(a.Right,b.Right,t),Quaternion.Slerp(a.RightQ,b.RightQ,t));
                 peer.Body.SetPositionAndRotation(peer.Head.position+Vector3.down*.5f,Quaternion.Euler(0,peer.Head.rotation.eulerAngles.y,0));
+                if(peer.Tag!=null&&view!=null)
+                {
+                    // Above the helmet, facing the viewer, and a little larger far away so it stays readable.
+                    var tagPosition=peer.Head.position+Vector3.up*.32f;var toTag=tagPosition-view.position;float distance=toTag.magnitude;
+                    peer.Tag.transform.SetPositionAndRotation(tagPosition,distance>.01f?Quaternion.LookRotation(toTag,Vector3.up):Quaternion.identity);
+                    peer.Tag.transform.localScale=Vector3.one*Mathf.Clamp(distance/5f,1f,3f);
+                }
             }
         }
         public void ClearPeers() { foreach(var peer in peers.Values) if(peer.Root!=null) MayhemSwarm.DestroyOwned(peer.Root.gameObject);peers.Clear();foreach(var beam in networkBeams.Values)if(beam.Line!=null)MayhemSwarm.DestroyOwned(beam.Line.gameObject);networkBeams.Clear(); }
