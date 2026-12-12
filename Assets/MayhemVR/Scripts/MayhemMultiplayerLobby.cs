@@ -6,7 +6,7 @@ namespace MayhemVR
     public sealed partial class MayhemMultiplayer
     {
         readonly MayhemRoomState room=new MayhemRoomState();MayhemLobbyFrame remoteLobby;
-        Text readyButtonText,hostButtonText,expectedText;
+        Text readyButtonText,expectedText;
         string reportedScene="";int reportedRun=-1;
         public bool MenuOpen=>menuOpen;
         public void CloseForMatch(){SetMenu(false,true);}

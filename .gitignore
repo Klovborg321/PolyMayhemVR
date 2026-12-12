@@ -40,6 +40,10 @@ crashlytics-build.properties
 *.VC.db
 .consulo/
 
+# Tool build outputs
+Tools/**/bin/
+Tools/**/obj/
+
 # OS
 .DS_Store
 Thumbs.db

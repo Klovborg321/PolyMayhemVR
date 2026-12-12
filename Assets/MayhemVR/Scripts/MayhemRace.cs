@@ -84,7 +84,7 @@ namespace MayhemVR
                     {
                         if(distance>t.roadWidth*.5f+10)delta=0;
                         float segment=Mathf.Max(.5f,Vector3.Distance(t.Point(f.racePoint),t.Point(f.racePoint+1)));
-                        f.raceCarry=Mathf.Min(f.raceCarry+75*dt/segment,8);delta=Mathf.Min(delta,Mathf.FloorToInt(f.raceCarry));f.raceCarry-=delta;
+                        f.raceCarry=Mathf.Min(f.raceCarry+115*dt/segment,8);delta=Mathf.Min(delta,Mathf.FloorToInt(f.raceCarry));f.raceCarry-=delta;
                     }
                     f.raceTotal+=delta;f.racePoint+=delta;f.racePoint=((f.racePoint%n)+n)%n;
                 }

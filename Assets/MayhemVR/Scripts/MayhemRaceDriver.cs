@@ -17,7 +17,7 @@ namespace MayhemVR
     /// </summary>
     public sealed class MayhemRaceDriver:MonoBehaviour
     {
-        const float MaxSpeed=44,BoostSpeed=60,Accel=15,BrakeDecel=24,ReverseSpeed=10,WheelLock=135,RimRadius=.18f,Wheelbase=3f,Rest=.6f,Spring=13000,Damper=2400;
+        const float MaxSpeed=44,BoostSpeed=88,Accel=17,BrakeDecel=24,ReverseSpeed=10,WheelLock=135,RimRadius=.18f,Wheelbase=3f,Rest=.6f,Spring=13000,Damper=2400;
         const int Mask=~(1<<2);const float RideHeight=.42f;
         // Driver's eye inside the race car models: above the bonnet (which tops out at .84 here) and under the roof (1.27),
         // just behind the windscreen. The track's own seat is for the plain box car.
@@ -28,6 +28,11 @@ namespace MayhemVR
         MayhemGame game;MayhemRaceTrack track;
         Rigidbody body;Transform car,wheelSpin,wheelFrame;readonly List<Transform> carWheels=new List<Transform>();readonly List<Quaternion> wheelRest=new List<Quaternion>();readonly List<bool> wheelFront=new List<bool>();
         int modelIndex=-1;float steer,wheelAngle,throttle,brake,boostUntil,padCooldown,wheelSpinAngle,speed,upsideSince,lastHands=-99;readonly bool[] holding=new bool[2];readonly Transform[] controlHands=new Transform[2];readonly bool[] controlGrips=new bool[2];float previousHandAngle;int previousHeld;readonly List<Renderer> rim=new List<Renderer>();int rimState=-1;
+        // While you squeeze GRIP the visible hand is glued to the rim and turns with the wheel; the input still comes
+        // from the physical controller pose, so the wheel cannot feed back into itself.
+        readonly bool[] handGrabbed=new bool[2];readonly Vector3[] grabRimPoint=new Vector3[2];readonly Quaternion[] grabHandRotation=new Quaternion[2];readonly Vector3[] handSample=new Vector3[2];
+        readonly List<Transform> turnSigns=new List<Transform>();bool signsBuilt;Mesh turnArrowMesh;
+        static readonly Color[] SignColors={new Color(.2f,1f,1f),new Color(1f,.85f,.15f),new Color(1f,.25f,.8f),new Color(.45f,1f,.3f)};
         
         Vector3 headCalibration;float yawCalibration;AudioSource engineSource,sfxSource;float rpm,gasInput,lastBeep=-1,crashAt;Vector3 lastVelocity;bool parked=true,calibrate=true,firePressed,resetPressed,greenShown;
         Canvas dash,hint,hud,mini;readonly List<RectTransform> miniRoad=new List<RectTransform>(),miniCars=new List<RectTransform>();RectTransform miniSelf,miniFinish;Text hudLine,dashPlace,dashTimes,dashItem,dashSpeed,dashNotice,hintText;float noticeUntil;int shownLap=-1;bool shownOut,shownFinish;float lastTimer;
@@ -61,6 +66,7 @@ namespace MayhemVR
             if(!game.RaceActive){if(car!=null||remotes.Count>0||pads.Count>0)Teardown();return;}
             if(track!=game.RaceTrack){Teardown();track=game.RaceTrack;}
             if(pads.Count==0)BuildPads();
+            if(!signsBuilt)BuildTurnSigns();
             if(car==null){var f=game.LocalFighter;if(f!=null)Place(f.spawn,f.spawnYaw);else return;}
             game.Player.SetDrivingHands(true);
             ReadControls();UpdateRemotes();UpdatePads();UpdateEffects();UpdateDash();AnimateCar();CheckStuck();if(mirrorCam!=null)mirrorCam.enabled=Time.frameCount%2==0;
@@ -70,11 +76,12 @@ namespace MayhemVR
             if(car!=null)Destroy(car.gameObject);car=null;body=null;carWheels.Clear();wheelRest.Clear();wheelFront.Clear();modelIndex=-1;
             foreach(var r in remotes.Values)if(r.root!=null)Destroy(r.root.gameObject);remotes.Clear();
             foreach(var p in pads)if(p!=null)Destroy(p.gameObject);pads.Clear();
+            foreach(var s in turnSigns)if(s!=null)Destroy(s.gameObject);turnSigns.Clear();signsBuilt=false;
             if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);padMaterial=null;ownPadMaterial=false;
             foreach(var e in effects)if(e.t!=null)Destroy(e.t.gameObject);effects.Clear();
-            if(game!=null&&game.Player!=null)game.Player.SetDrivingHands(false);track=null;shownLap=-1;shownOut=shownFinish=greenShown=false;
+            if(game!=null&&game.Player!=null){game.Player.SetDrivingHands(false);game.Player.UnlockHand(0);game.Player.UnlockHand(1);}track=null;shownLap=-1;shownOut=shownFinish=greenShown=false;
         }
-        void OnDestroy(){Teardown();if(mirrorTexture!=null){mirrorTexture.Release();Destroy(mirrorTexture);}if(mirrorMaterial!=null)Destroy(mirrorMaterial);foreach(var m in materials.Values)Destroy(m);if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);}
+        void OnDestroy(){Teardown();if(turnArrowMesh!=null)Destroy(turnArrowMesh);if(mirrorTexture!=null){mirrorTexture.Release();Destroy(mirrorTexture);}if(mirrorMaterial!=null)Destroy(mirrorMaterial);foreach(var m in materials.Values)Destroy(m);if(ownPadMaterial&&padMaterial!=null)Destroy(padMaterial);}
         /// <summary>Puts the car on the grid or back on the track (the host moved this player's spawn).</summary>
         public void Place(Vector3 ground,float yaw)
         {
@@ -93,6 +100,7 @@ namespace MayhemVR
                 body=go.AddComponent<Rigidbody>();body.mass=1000;body.linearDamping=0;body.angularDamping=1.5f;body.interpolation=RigidbodyInterpolation.Interpolate;body.collisionDetectionMode=CollisionDetectionMode.ContinuousDynamic;
                 ownBox=go.AddComponent<BoxCollider>();var box=ownBox;box.size=BodySize;box.center=new Vector3(0,.15f,0);box.sharedMaterial=new PhysicsMaterial("Car body"){dynamicFriction=.05f,staticFriction=.05f,bounciness=.15f,frictionCombine=PhysicsMaterialCombine.Minimum};
                 body.centerOfMass=new Vector3(0,-.35f,0);
+                go.AddComponent<MayhemRaceCrashGuard>().driver=this;
                 BuildWheel();BuildDash();BuildMirror();
                 engineSource=go.AddComponent<AudioSource>();engineSource.clip=EngineClip;engineSource.loop=true;engineSource.spatialBlend=0;engineSource.playOnAwake=false;engineSource.Play();
                 sfxSource=go.AddComponent<AudioSource>();sfxSource.spatialBlend=0;sfxSource.playOnAwake=false;
@@ -113,6 +121,20 @@ namespace MayhemVR
                 bool any=false;var bounds=new Bounds();
                 foreach(var r in model.GetComponentsInChildren<Renderer>()){var b=r.bounds;var a=holder.InverseTransformPoint(b.min);var z=holder.InverseTransformPoint(b.max);var local=new Bounds((a+z)*.5f,new Vector3(Mathf.Abs(z.x-a.x),Mathf.Abs(z.y-a.y),Mathf.Abs(z.z-a.z)));if(!any){bounds=local;any=true;}else bounds.Encapsulate(local);}
                 if(any){var scale=Mathf.Clamp(4.9f/Mathf.Max(.5f,bounds.size.z),.2f,5f);if(Mathf.Abs(scale-1)<.25f)scale=1;model.transform.localScale*=scale;bounds=new Bounds(bounds.center*scale,bounds.size*scale);model.transform.localPosition=new Vector3(-bounds.center.x,-RideHeight-bounds.min.y,-bounds.center.z);}
+                // The prefab's own origin and non-uniform scale can leave the wheels a few centimetres off the parent's
+                // origin (the pack cars sat visibly above the road). Measure the real lowest vertex in the holder's frame
+                // and drop the model so its wheels are exactly RideHeight below the car's origin, like the player's car.
+                float lowest=float.MaxValue;
+                foreach(var r in model.GetComponentsInChildren<Renderer>())
+                {
+                    var lb=r.localBounds;
+                    for(int c=0;c<8;c++)
+                    {
+                        var corner=new Vector3((c&1)==0?lb.min.x:lb.max.x,(c&2)==0?lb.min.y:lb.max.y,(c&4)==0?lb.min.z:lb.max.z);
+                        lowest=Mathf.Min(lowest,holder.InverseTransformPoint(r.transform.TransformPoint(corner)).y);
+                    }
+                }
+                if(lowest<float.MaxValue){var p=model.transform.localPosition;p.y+=-RideHeight-lowest;model.transform.localPosition=p;}
                 foreach(var t in model.GetComponentsInChildren<Transform>())if(t.name.ToLowerInvariant().StartsWith("wheel")){wheels.Add(t);rest.Add(t.localRotation);front.Add(holder.InverseTransformPoint(t.position).z>0);}
             }
             else
@@ -338,27 +360,43 @@ namespace MayhemVR
         float HandAngle(Vector3 world){var v=wheelFrame.InverseTransformPoint(world);return Mathf.Atan2(v.y,v.x)*Mathf.Rad2Deg;}
         void ReadControls()
         {
-            var f=game.LocalFighter;bool canDrive=game.RaceGreen&&f!=null&&f.Alive&&!f.raceOut;
+            var f=game.LocalFighter;bool menuOpen=game.Multiplayer!=null&&game.Multiplayer.MenuOpen;
+            bool canDrive=game.RaceGreen&&f!=null&&f.Alive&&!f.raceOut&&!menuOpen;
             float gas=0,stop=0,stickSteer=0;bool fire=false,reset=false,fireA=false,fireX=false;var player=game.Player;
             if(player.IsVR)
             {
+                // The pause menu needs the real controllers: let go of the wheel and give the pointer back.
+                if(menuOpen){holding[0]=holding[1]=false;handGrabbed[0]=handGrabbed[1]=false;player.UnlockHand(0);player.UnlockHand(1);}
                 gas=Trigger(false);stop=Trigger(true);fireA=Primary(false);fireX=Primary(true);fire=fireA||fireX;reset=Secondary(false)||Secondary(true);
                 // Steering: grab the wheel rim with GRIP (one or both hands) and turn it like a real wheel. The rig is moved
                 // into the seat first, so the hands are measured against where the car is this frame, even at full speed.
+                // Once grabbed, the visible hand is magnetically locked to the rim and turns with it, so it never slides
+                // off while the wheel spins. The wheel's own angle comes from the physical controller pose.
                 SnapRig();
                 controlHands[0]=player.LeftSelector;controlHands[1]=player.RightSelector;controlGrips[0]=Grip(true);controlGrips[1]=Grip(false);int near=0;
+                var handPos=handSample;
                 for(int h=0;h<2;h++)
                 {
-                    var v=wheelFrame.InverseTransformPoint(controlHands[h].position);float toRim=Mathf.Sqrt(Mathf.Pow(new Vector2(v.x,v.y).magnitude-RimRadius,2)+v.z*v.z);
+                    handPos[h]=player.TrackedHandPosition(h);
+                    var v=wheelFrame.InverseTransformPoint(handPos[h]);float toRim=Mathf.Sqrt(Mathf.Pow(new Vector2(v.x,v.y).magnitude-RimRadius,2)+v.z*v.z);
                     bool close=controlHands[h].gameObject.activeInHierarchy&&toRim<.16f;if(close)near|=1<<h;
-                    if(!controlGrips[h])holding[h]=false;else if(!holding[h]&&close){holding[h]=true;player.PulseHand(h,.35f,.06f);}
+                    if(menuOpen||!controlGrips[h]){holding[h]=false;handGrabbed[h]=false;player.UnlockHand(h);}
+                    else if(!holding[h]&&close)
+                    {
+                        holding[h]=true;handGrabbed[h]=true;player.PulseHand(h,.35f,.06f);
+                        // Remember where on the rim the hand landed and how it was turned, in the wheel's turning frame.
+                        var local=wheelSpin.InverseTransformPoint(handPos[h]);float radius=Mathf.Sqrt(local.x*local.x+local.y*local.y);
+                        if(radius<.02f){local.x=RimRadius;local.y=0f;}else{local.x*=RimRadius/radius;local.y*=RimRadius/radius;}
+                        grabRimPoint[h]=new Vector3(local.x,local.y,Mathf.Clamp(local.z,-.06f,.06f));
+                        grabHandRotation[h]=Quaternion.Inverse(wheelSpin.rotation)*player.TrackedHandRotation(h);
+                    }
                 }
                 int held=(holding[0]?1:0)+(holding[1]?2:0);
                 if(held!=0)
                 {
                     lastHands=Time.time;
-                    Vector3 a=wheelFrame.InverseTransformPoint(controlHands[0].position),b=wheelFrame.InverseTransformPoint(controlHands[1].position);
-                    float angle=held==3?Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg:HandAngle(controlHands[held==1?0:1].position);
+                    Vector3 a=wheelFrame.InverseTransformPoint(handPos[0]),b=wheelFrame.InverseTransformPoint(handPos[1]);
+                    float angle=held==3?Mathf.Atan2(b.y-a.y,b.x-a.x)*Mathf.Rad2Deg:HandAngle(handPos[held==1?0:1]);
                     if(held==previousHeld)wheelAngle=Mathf.Clamp(wheelAngle-Mathf.DeltaAngle(previousHandAngle,angle),-WheelLock,WheelLock);
                     previousHandAngle=angle;
                 }
@@ -393,6 +431,13 @@ namespace MayhemVR
             if(reset&&!resetPressed&&canDrive)BackOnTrack();
             resetPressed=reset;
             wheelSpin.localRotation=Quaternion.Euler(0,0,-wheelAngle);
+            // Glue a gripping hand to its spot on the rim, after the wheel has been turned this frame.
+            if(player.IsVR&&!menuOpen)
+                for(int h=0;h<2;h++)
+                {
+                    if(holding[h])player.LockHand(h,wheelSpin.TransformPoint(grabRimPoint[h]),wheelSpin.rotation*grabHandRotation[h]);
+                    else if(handGrabbed[h]){handGrabbed[h]=false;player.UnlockHand(h);}
+                }
         }
         void BackOnTrack(){int i=track.Nearest(car.position,out _);Place(track.Point(i),track.Yaw(i));game.RaceNotice("Back on the track",Color.cyan);}
         void CheckStuck()
@@ -444,7 +489,7 @@ namespace MayhemVR
             {
                 normal.Normalize();var forward=Vector3.ProjectOnPlane(car.forward,normal).normalized;var side=Vector3.Cross(normal,forward);float grip=grounded/4f;
                 speed=Vector3.Dot(v,forward);bool boosting=Time.time<boostUntil;float top=boosting?BoostSpeed:MaxSpeed;
-                if(throttle>.05f&&speed<top){float push=Accel*throttle*(1-Mathf.Clamp01(speed/top)*Mathf.Clamp01(speed/top))+(boosting?14:0);body.AddForce(forward*push*body.mass*grip);}
+                if(throttle>.05f&&speed<top){float push=Accel*throttle*(1-Mathf.Clamp01(speed/top)*Mathf.Clamp01(speed/top))+(boosting?34:0);body.AddForce(forward*push*body.mass*grip);}
                 if(parked){body.AddForce(-forward*speed*6*body.mass*grip);} // on the grid / wrecked: hold the car still (it used to reverse here)
                 else if(brake>.05f){if(speed>.8f)body.AddForce(-forward*BrakeDecel*brake*body.mass*grip);else if(speed>-ReverseSpeed)body.AddForce(-forward*Accel*.55f*brake*body.mass*grip);}
                 if(throttle<.05f&&brake<.05f)body.AddForce(-forward*speed*.35f*body.mass*grip);
@@ -458,11 +503,23 @@ namespace MayhemVR
             var level=Vector3.Cross(car.up,Vector3.up);body.AddTorque(level*body.mass*(grounded>0?4:12),ForceMode.Force);
             body.AddForce(-v*v.magnitude*.25f);
         }
+        /// <summary>A hard contact with scenery must scrub speed, not launch the car. The solver can turn a fast
+        /// front-end hit into a large upward velocity, which at boost speed threw the car clean off the map.</summary>
+        public void HardImpact(Collision collision)
+        {
+            if(body==null||collision.relativeVelocity.magnitude<10f)return;
+            var v=body.linearVelocity;
+            if(v.y>3f){v.y=3f;body.linearVelocity=v;}
+        }
         void LateUpdate()
         {
             if(car==null||game==null||!game.RaceActive)return;var player=game.Player;var view=player.View;
             if(calibrate&&(!player.IsVR||view.localPosition.sqrMagnitude>.01f)){headCalibration=view.localPosition;yawCalibration=view.localEulerAngles.y;calibrate=false;}
             SnapRig();
+            // Re-anchor a held hand after the rig has been moved into the seat this frame, so the magnet follows the
+            // wheel at the car's current position (otherwise a fast car leaves the hand a frame behind).
+            if(player.IsVR&&wheelSpin!=null&&(game.Multiplayer==null||!game.Multiplayer.MenuOpen))
+                for(int h=0;h<2;h++)if(holding[h])player.LockHand(h,wheelSpin.TransformPoint(grabRimPoint[h]),wheelSpin.rotation*grabHandRotation[h]);
         }
         /// <summary>Puts the VR rig in the driver's seat of the car as it is now.</summary>
         void SnapRig()
@@ -534,7 +591,7 @@ namespace MayhemVR
             {
                 var r=pair.Value;if(r.root==null||Time.unscaledTime-r.seen>3){stale.Add(pair.Key);continue;}
                 if(r.engine!=null){r.engine.pitch=(recordedEngine?.75f:.6f)+Mathf.Clamp01(Mathf.Abs(r.speed)/MaxSpeed)*(recordedEngine?1.15f:1.4f);r.engine.volume=.55f*game.EffectsVolume;}
-                float lead=Mathf.Min(.25f,Time.unscaledTime-r.changedAt);var predicted=r.target+r.velocity*lead;
+                float lead=Mathf.Min(.25f,Time.unscaledTime-r.changedAt);var predicted=r.target+r.velocity*lead;predicted.y=r.target.y; // no vertical lead: cars must not hover on crests
                 float blend=1-Mathf.Exp(-10*Time.deltaTime);var p=Vector3.Distance(r.root.position,predicted)>15?predicted:Vector3.Lerp(r.root.position,predicted,blend);
                 r.root.SetPositionAndRotation(p,Quaternion.Slerp(r.root.rotation,r.targetQ,1-Mathf.Exp(-8*Time.deltaTime)));
                 r.spin+=r.speed*Time.deltaTime/.36f*Mathf.Rad2Deg;if(r.modelT==null)r.modelT=r.root.Find("Car model");Spin(r.modelT,r.wheels,r.rest,r.front,r.spin,r.steer);
@@ -561,17 +618,59 @@ namespace MayhemVR
                 var renderer=pad.GetComponent<Renderer>();renderer.sharedMaterial=padMaterial;renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;pads.Add(pad.transform);
             }
         }
-        void UpdatePads()
+        /// <summary>Big glowing arrow boards on the outside of every sharp bend, so the next turn is visible from
+        /// far away even at night. Built at runtime from the track, so every race map gets them.</summary>
+        void BuildTurnSigns()
         {
+            signsBuilt=true;if(track==null||!track.Valid)return;
+            var root=new GameObject("Neon turn signs").transform;turnSigns.Add(root); // world space, like the boost pads
+            var physics=gameObject.scene.GetPhysicsScene();int last=-99,signIndex=0;
+            for(int i=0;i<track.Count;i++)
+            {
+                float turn=Vector3.SignedAngle(track.Forward(track.Wrap(i-4)),track.Forward(track.Wrap(i+4)),Vector3.up);
+                if(Mathf.Abs(turn)<22f||i-last<12)continue;last=i;
+                bool right=turn>0f;float outside=right?-1f:1f;
+                var point=track.Lateral(i,outside*(track.roadWidth*.5f+1.3f));
+                if(physics.Raycast(point+Vector3.up*7f,Vector3.down,out var hit,25f,Mask,QueryTriggerInteraction.Ignore))point=hit.point;
+                var rotation=Quaternion.LookRotation(-track.Forward(i),Vector3.up);
+                var board=Shape(root,"Turn sign backing",PrimitiveType.Cube,point+Vector3.up*3.05f,new Vector3(2.9f,1.35f,.1f),new Color(.02f,.03f,.06f));
+                board.transform.rotation=rotation;
+                var arrow=new GameObject("Turn arrow");arrow.layer=2;
+                if(turnArrowMesh==null)turnArrowMesh=TurnArrowMesh();
+                arrow.AddComponent<MeshFilter>().sharedMesh=turnArrowMesh;
+                var renderer=arrow.AddComponent<MeshRenderer>();renderer.sharedMaterial=Mat(SignColors[signIndex++%SignColors.Length]);renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;renderer.receiveShadows=false;
+                arrow.transform.SetPositionAndRotation(point+Vector3.up*3.05f+rotation*Vector3.forward*.08f,rotation);
+                arrow.transform.localScale=new Vector3(right?-1.3f:1.3f,1.3f,1f);
+                turnSigns.Add(arrow.transform);
+            }
+        }
+        /// <summary>A chunky arrow pointing +X, drawn double-sided so it reads from the approach.</summary>
+        static Mesh TurnArrowMesh()
+        {
+            var vertices=new List<Vector3>();var triangles=new List<int>();
+            void Face(Vector3 a,Vector3 b,Vector3 c)
+            {
+                int i=vertices.Count;vertices.Add(a);vertices.Add(b);vertices.Add(c);
+                triangles.Add(i);triangles.Add(i+1);triangles.Add(i+2);triangles.Add(i);triangles.Add(i+2);triangles.Add(i+1);
+            }
+            Face(new Vector3(-1f,-.14f,0),new Vector3(-1f,.14f,0),new Vector3(.1f,.14f,0));
+            Face(new Vector3(-1f,-.14f,0),new Vector3(.1f,.14f,0),new Vector3(.1f,-.14f,0));
+            Face(new Vector3(.05f,-.52f,0),new Vector3(.05f,.52f,0),new Vector3(1f,0,0));
+            var mesh=new Mesh{name="Neon turn arrow"};mesh.SetVertices(vertices);mesh.SetTriangles(triangles,0);mesh.RecalculateNormals();mesh.RecalculateBounds();return mesh;
+        }
+        void UpdatePads()        {
             if(padMaterial!=null){var offset=new Vector2(0,-Mathf.Repeat(Time.time*1.6f,1));if(padMaterial.HasProperty("_BaseMap"))padMaterial.SetTextureOffset("_BaseMap",offset);else padMaterial.mainTextureOffset=offset;}
             padCooldown-=Time.deltaTime;if(padCooldown>0||!game.RaceGreen)return;
             foreach(var pad in pads)
             {
                 var local=pad.InverseTransformPoint(car.position);
-                if(Mathf.Abs(local.x)<.62f&&Mathf.Abs(local.y)<.6f&&Mathf.Abs(local.z)<2.5f/pad.localScale.z+.5f)
+                if(Mathf.Abs(local.x)<pad.localScale.x*.45f&&Mathf.Abs(local.y)<pad.localScale.y*.45f&&Mathf.Abs(local.z)<.9f)
                 {
-                    boostUntil=Time.time+1.6f;padCooldown=.6f;var forward=car.forward;if(Vector3.Dot(body.linearVelocity,forward)<BoostSpeed-8)body.AddForce(forward*7,ForceMode.VelocityChange);
-                    game.RaceSound(true);game.Player.PulseHand(-1,.5f,.25f);Notice("BOOST!",new Color(.3f,1,1),.8f);break;
+                    // Kick along the track, never up it: on a ramp the old car.forward impulse threw the car into the air
+                    // and off the map at boost speed.
+                    boostUntil=Time.time+2.6f;padCooldown=.45f;var forward=Vector3.ProjectOnPlane(car.forward,Vector3.up).normalized;
+                    if(Vector3.Dot(body.linearVelocity,forward)<BoostSpeed-8)body.AddForce(forward*18,ForceMode.VelocityChange);
+                    game.RaceSound(true);game.Player.PulseHand(-1,.6f,.3f);Notice("BOOST!",new Color(.3f,1,1),1f);break;
                 }
             }
         }

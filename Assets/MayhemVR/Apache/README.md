@@ -16,18 +16,26 @@ Returning with **RETURN TO LOBBY** reactivates the dormant lobby game. The lobby
 
 | Input | Action |
 |---|---|
-| Right stick X | Turn on the spot |
-| Right stick Y | Fly forward / backwards |
-| Right trigger | Speed / throttle |
-| Tilt right controller forward | Descend |
-| Tilt right controller back | Ascend |
-| Right stick click | Level / recalibrate the altitude tilt |
-| A | 30 mm cannon |
-| B | Guided Hydra 70 rockets |
+| Left stick Y | Forward / reverse speed |
+| Right stick X | Turn (yaw) |
+| Right stick Y | Climb / descend |
+| Right stick left / right (mission board) | Snap turn the view by 30° |
+| A | 30 mm cannon (boresighted forward) |
+| B | Hydra 70 rockets (forward, guided to a target ahead) |
 | Left menu button / Esc | Pause |
 | Trigger / A over a menu | Click |
 
-Desktop fallback in the editor: W/S/A/D, Left Shift for speed, Space/Left Ctrl for altitude, mouse look,
+Every flight axis accelerates and coasts, and the airframe keeps its momentum when the sticks are released,
+so the gunship floats like a heavy helicopter rather than snapping to input. The cannon and rockets are
+fixed to the aircraft's nose, and the crosshair sits still in the cockpit instead of following your head.
+
+The view recentres on the mission board whenever it opens, so the board is always in front of you even
+if you were physically facing another way when the mission started. If you turn away from it, the right
+stick snap turn brings you back. Pressing the headset's system recentre button also re-faces the cockpit
+forward instead of leaving you looking over your shoulder. The virtual eye is held at the cockpit's
+design height, so sitting down after launch no longer drops you into the seat.
+
+Desktop fallback in the editor: W/S for speed, A/D to turn, Space/Left Ctrl for altitude, mouse look,
 left mouse cannon, right mouse rockets, Esc/M pause.
 
 ## Mission loop
@@ -61,6 +69,9 @@ Each island has a different pass angle, base yaw, defences and palette.
 - The cockpit, HUD, mission board, map previews, radio voices and sound effects are all generated at runtime or
   from files under `Resources/ApacheAudio` and `Resources/ApacheMaps`.
 - `Tools/generate_apache_art.py` regenerates the mission previews and lobby tile.
-- `Tools/generate_apache_radio.ps1` regenerates the Windows SAPI briefing and radio callout WAVs.
+- `Tools/generate_apache_radio.ps1` (backed by `Tools/ApacheRadioGen`) regenerates the briefing and
+  radio callout WAVs with a male Windows OneCore voice (Microsoft George when installed). Overlord
+  calls the pilot "Firestorm One"; the launch call is "Hello, Firestorm One. You have a green light.
+  Go, go, go!"
 - `Assets/MayhemVR/Editor/ApacheStrikePlaytest.cs` and the `-apacheSelfTest` command-line hook run a headless
   play-mode smoke test (all five maps, silo destruction, mission completion, pause/resume, AA damage and captures).

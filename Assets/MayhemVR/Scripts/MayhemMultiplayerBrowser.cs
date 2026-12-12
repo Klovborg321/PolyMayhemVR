@@ -31,10 +31,20 @@ namespace MayhemVR
         public void ShowJoinTab(){if(Connected)return;SelectMenuTab(JoinTab);SearchRooms();}
         async void SearchRooms()
         {
-            if(searching||busy||joining||Connected||Time.unscaledTime<nextSearch)return;searching=true;nextSearch=Time.unscaledTime+3;int version=operation;status="Looking for open games...";browserStatus.text=status;
-            try{await SignIn();var rooms=await MayhemRoomDirectory.Browse();if(version!=operation||Connected)return;if(!string.IsNullOrEmpty(joinFilter))rooms.RemoveAll(r=>r.arcade!=joinFilter);foundRooms.Clear();foundRooms.AddRange(rooms);selectedRoom=-1;roomPage=0;status=rooms.Count==0?"No open games found. Refresh or join by code.":rooms.Count+" open games - select one to see details.";}
+            if(searching||busy||joining||Connected||Time.unscaledTime<nextSearch)return;searching=true;nextSearch=Time.unscaledTime+3;int version=operation;status="Looking for open games...";browserStatus.text=status;bool autoHost=false;
+            try
+            {
+                await SignIn();var rooms=await MayhemRoomDirectory.Browse();if(version!=operation||Connected)return;
+                // Choosing PLAY ONLINE for a game shows everyone already playing it. If nobody has a room, the player
+                // becomes the host instead of having to press a separate HOST A NEW LOBBY button.
+                if(!string.IsNullOrEmpty(joinFilter))rooms.RemoveAll(r=>r.arcade!=joinFilter);
+                foundRooms.Clear();foundRooms.AddRange(rooms);selectedRoom=rooms.Count>0?0:-1;roomPage=0;
+                if(rooms.Count==0&&!string.IsNullOrEmpty(joinFilter)){autoHost=true;status="No room yet - creating one for "+PickedGame.title+"...";}
+                else status=rooms.Count==0?"No rooms yet. Pick a game on PLAY to host one.":rooms.Count+" rooms open - tap one, then JOIN.";
+            }
             catch(Exception e){if(version==operation)status="Search failed: "+e.Message;}
             finally{searching=false;UpdateBrowserPage(true);}
+            if(autoHost&&version==operation&&!Connected&&activeMenuTab==JoinTab)OpenArcadeLobby();
         }
         public void SelectOpenRoom(int index){if(index<0||index>=foundRooms.Count)return;selectedRoom=index;UpdateBrowserPage(true);}
         void ApplyLobbySettings(MayhemLobbyFrame frame)

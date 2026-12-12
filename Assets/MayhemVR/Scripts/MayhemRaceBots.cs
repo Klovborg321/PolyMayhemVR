@@ -33,7 +33,7 @@ namespace MayhemVR
                 var bot=new Bot{skill=.93f+.03f*((i*3)%5)+(float)random.NextDouble()*.02f};
                 f.spawn=RaceSpawn(id);f.spawnYaw=RaceSpawnYaw();
                 int index=t.Nearest(f.spawn,out _);bot.along=index;bot.lane=bot.laneTarget=Vector3.Dot(f.spawn-t.Point(index),t.Right(index));
-                f.position=f.spawn+Vector3.up*.47f;bots[id]=bot;
+                f.position=GroundAt(f.spawn)+Vector3.up*.47f;bots[id]=bot;
             }
         }
         void TickBots(float dt)
@@ -80,7 +80,8 @@ namespace MayhemVR
                 }
                 bot.lane=Mathf.MoveTowards(bot.lane,wanted,(2+bot.speed*.08f)*dt);
                 float frac=bot.along-Mathf.Floor(bot.along);i=Mathf.FloorToInt(bot.along);
-                f.position=Vector3.Lerp(t.Lateral(i,bot.lane),t.Lateral(i+1,bot.lane),frac)+Vector3.up*.47f;
+                // Sit on the road surface itself (the centre line can be below the deck), so bot cars do not hover.
+                f.position=GroundAt(Vector3.Lerp(t.Lateral(i,bot.lane),t.Lateral(i+1,bot.lane),frac))+Vector3.up*.47f;
                 // Weapons: use what they pick up after a moment.
                 if(f.raceRockets+f.raceMines>0){if(bot.fireAt<0)bot.fireAt=Elapsed+1.5f+(float)random.NextDouble()*4;else if(Elapsed>=bot.fireAt){bot.fireAt=-1;RaceFire(f.id,f.raceRockets>0&&(f.raceMines==0||random.NextDouble()<.6)?WeaponKind.Rocket:WeaponKind.Mine);}}
             }

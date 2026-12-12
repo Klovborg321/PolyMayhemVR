@@ -24,7 +24,13 @@ namespace MayhemVR
         public bool radarDown;
         public bool aimValid;
         public bool lowAltitude;
+        public bool radarMasked;
         public bool takingFire;
+        public bool lockActive;
+        public float lockProgress;
+        public bool locked;
+        public float lockDistance;
+        public string lockLabel;
         public float missionTime;
         public Vector3 waypoint;
         public string waypointLabel;
@@ -101,9 +107,12 @@ namespace MayhemVR
         Button hovered;
         int selectedMap = -1;
         bool silosRevealed, rtbMarker;
-        GameObject hudRoot, dashboardRoot, menuRoot, pauseRoot, resultsRoot, markerRoot;
-        Canvas hudCanvas, dashboardCanvas, overlayCanvas;
+        GameObject hudRoot, dashboardRoot, menuRoot, pauseRoot, resultsRoot, markerRoot, reticleRoot;
+        Canvas hudCanvas, dashboardCanvas, overlayCanvas, reticleCanvas;
         Image fadeImage, damageImage, healthFill, reticleHorizontal, reticleVertical, reticleDot, waypointArrow;
+        RectTransform lockLeft, lockRight;
+        Text lockText;
+        readonly List<Image> lockParts = new List<Image>();
         Transform menuScanLine;
         Text objectiveText, statusText, flightText, weaponText, warningText, subtitleText, radarText, systemsText, waypointText;
         TextMesh menuTitle, menuSubtitle, selectedTitle, selectedThreat, selectedIntel, selectedBrief, selectedBest, selectedTargets, controlsHint;
@@ -196,6 +205,7 @@ namespace MayhemVR
             pauseRoot.SetActive(false);
             resultsRoot.SetActive(false);
             hudRoot.SetActive(false);
+            if (reticleRoot != null) reticleRoot.SetActive(false);
             if (markerRoot != null) markerRoot.SetActive(false);
             HidePointer();
             hovered = null;
@@ -208,6 +218,7 @@ namespace MayhemVR
             pauseRoot.SetActive(false);
             resultsRoot.SetActive(false);
             hudRoot.SetActive(true);
+            if (reticleRoot != null) reticleRoot.SetActive(true);
             if (markerRoot != null) markerRoot.SetActive(true);
             HidePointer();
         }
@@ -215,21 +226,21 @@ namespace MayhemVR
         public void ShowPause(Action resume, Action restart, Action selectMission, Action lobby)
         {
             onResume = resume; onRestart = restart; onMissionSelect = selectMission; onLobby = lobby;
-            menuRoot.SetActive(false); resultsRoot.SetActive(false); pauseRoot.SetActive(true); hudRoot.SetActive(false);
+            menuRoot.SetActive(false); resultsRoot.SetActive(false); pauseRoot.SetActive(true); hudRoot.SetActive(false); if (reticleRoot != null) reticleRoot.SetActive(false);
             hovered = null;
             SetButtonText(pauseButtons, 0, "RESUME", resume);
             SetButtonText(pauseButtons, 1, "RESTART MISSION", restart);
             SetButtonText(pauseButtons, 2, "MISSION SELECT", selectMission);
             SetButtonText(pauseButtons, 3, "RETURN TO LOBBY", lobby);
             pauseTitle.text = "PAUSED";
-            pauseBody.text = Wrap("MISSION PAUSED\n\nRIGHT STICK  FLY / TURN\nTRIGGER  SPEED\nTILT RIGHT CONTROLLER  ALTITUDE\nA  CANNON     B  ROCKETS\nSTICK CLICK  LEVEL ALTIMETER", 32);
+            pauseBody.text = Wrap("MISSION PAUSED\n\nLEFT STICK  FORWARD / REVERSE\nRIGHT STICK X  TURN\nRIGHT STICK Y  ALTITUDE\nA  CANNON     B  ROCKETS", 32);
             RefreshHover();
         }
 
         public void ShowResults(bool success, string title, string body, string primaryLabel, Action primary, Action replay, Action selectMission, Action lobby)
         {
             resultPrimaryAction = primary ?? replay; resultReplayAction = replay; resultSelectAction = selectMission; resultLobbyAction = lobby;
-            menuRoot.SetActive(false); pauseRoot.SetActive(false); resultsRoot.SetActive(true); hudRoot.SetActive(false);
+            menuRoot.SetActive(false); pauseRoot.SetActive(false); resultsRoot.SetActive(true); hudRoot.SetActive(false); if (reticleRoot != null) reticleRoot.SetActive(false);
             hovered = null;
             resultTitle.text = title;
             resultTitle.color = success ? new Color(0.45f, 1f, 0.72f) : new Color(1f, 0.36f, 0.28f);
@@ -443,20 +454,17 @@ namespace MayhemVR
                 nextHudRefresh = Time.unscaledTime + 0.09f;
                 int ridgeDone = state.ridgeTotal - state.ridgeLeft;
                 int siloDone = state.siloTotal - state.siloLeft;
-                objectiveText.text = "OBJECTIVES\n" +
-                    (state.rtb ? "RTB  FRIENDLY BASE" : "RIDGE TOWERS   " + ridgeDone + " / " + state.ridgeTotal) + "\n" +
-                    "FUEL SILOS     " + siloDone + " / " + state.siloTotal + "\n" +
-                    (state.radarDown ? "RADAR  DESTROYED" : "RADAR  ACTIVE");
-                statusText.text = "HULL  " + Mathf.RoundToInt(state.health01 * 100f) + "%\n" +
-                    (state.takingFire ? "THREAT  AA FIRE" : state.ridgeLeft > 0 ? "THREAT  RIDGE GUNS" : "THREAT  LOW") + "\n" +
-                    "TIME  " + FormatTime(state.missionTime);
-                flightText.text = "SPEED  " + Mathf.RoundToInt(state.speed * 1.94f) + " KT\n" +
-                    "ALT    " + Mathf.RoundToInt(state.altitude) + " M\n" +
-                    "HDG    " + Mathf.RoundToInt(state.heading).ToString("000");
-                weaponText.text = "30 MM   " + state.gunAmmo + "\nHYDRA   " + state.rockets + "\nTHROTTLE " + Mathf.RoundToInt(state.throttle * 100f) + "%";
+                objectiveText.text = state.rtb
+                    ? "RTB  FRIENDLY BASE"
+                    : "RIDGE " + ridgeDone + "/" + state.ridgeTotal + "    SILOS " + siloDone + "/" + state.siloTotal + "    RADAR " + (state.radarDown ? "DOWN" : "ON");
+                statusText.text = "HULL " + Mathf.RoundToInt(state.health01 * 100f) + "%    " +
+                    (state.takingFire ? "AA FIRE" : state.radarMasked ? "RADAR MASKED" : state.ridgeLeft > 0 ? "RIDGE GUNS" : "LOW THREAT") + "    " +
+                    FormatTime(state.missionTime);
+                flightText.text = "SPD " + Mathf.RoundToInt(Mathf.Abs(state.speed) * 1.94f) + " KT    ALT " + Mathf.RoundToInt(state.altitude) + " M    HDG " + Mathf.RoundToInt(state.heading).ToString("000");
+                weaponText.text = "30MM " + state.gunAmmo + "    HYDRA " + state.rockets;
                 if (healthFill != null) healthFill.fillAmount = Mathf.Clamp01(state.health01);
                 radarText.text = state.radarDown ? "RADAR\nDESTROYED" : "RADAR\nONLINE";
-                systemsText.text = "APACHE 1-1\n" +
+                systemsText.text = "FIRESTORM ONE\n" +
                     "HULL  " + Mathf.RoundToInt(state.health01 * 100f) + "%\n" +
                     "30MM  " + state.gunAmmo + "\n" +
                     "HYDRA " + state.rockets + "\n" +
@@ -465,13 +473,16 @@ namespace MayhemVR
             }
             bool invalidAim = !state.aimValid;
             Color reticleColour = invalidAim ? new Color(1f, 0.3f, 0.22f, 0.95f) : new Color(0.55f, 1f, 0.92f, 0.95f);
+            if (state.locked) reticleColour = new Color(1f, 0.25f, 0.2f, 0.98f);
             if (reticleHorizontal != null) reticleHorizontal.color = reticleColour;
             if (reticleVertical != null) reticleVertical.color = reticleColour;
             if (reticleDot != null) reticleDot.color = reticleColour;
+            UpdateLockReticle(state);
             string warning = warningUntil > Time.unscaledTime ? warningValue : "";
             if (string.IsNullOrEmpty(warning))
             {
                 if (state.lowAltitude) { warning = "PULL UP"; warningColour = new Color(1f, 0.32f, 0.2f); }
+                else if (state.radarMasked) { warning = "RADAR MASKED"; warningColour = new Color(0.4f, 1f, 0.7f); }
                 else if (state.takingFire) { warning = "AA FIRE"; warningColour = new Color(1f, 0.58f, 0.2f); }
                 else if (!state.aimValid) { warning = "TURRET LIMIT"; warningColour = new Color(1f, 0.7f, 0.2f); }
             }
@@ -480,6 +491,34 @@ namespace MayhemVR
                 warningText.text = warning;
                 warningText.color = warningColour;
             }
+        }
+
+        /// <summary>The two seeker brackets slide toward the crosshair as the lock builds, then pulse red when locked.</summary>
+        void UpdateLockReticle(ApacheHudState state)
+        {
+            if (lockLeft == null || lockRight == null || lockText == null) return;
+            bool active = state.lockActive;
+            if (lockLeft.gameObject.activeSelf != active) lockLeft.gameObject.SetActive(active);
+            if (lockRight.gameObject.activeSelf != active) lockRight.gameObject.SetActive(active);
+            if (lockText.gameObject.activeSelf != active) lockText.gameObject.SetActive(active);
+            if (!active) return;
+            float progress = Mathf.Clamp01(state.lockProgress);
+            float spread = Mathf.Lerp(128f, 16f, progress);
+            float wobble = Mathf.Sin(Time.unscaledTime * 9f) * (1f - progress) * 5f;
+            lockLeft.anchoredPosition = new Vector2(-spread, wobble);
+            lockRight.anchoredPosition = new Vector2(spread, -wobble);
+            float scale = Mathf.Lerp(1.15f, 0.55f, progress);
+            if (state.locked) scale *= 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 16f);
+            lockLeft.localScale = Vector3.one * scale;
+            lockRight.localScale = Vector3.one * scale;
+            Color colour = state.locked
+                ? new Color(1f, 0.22f, 0.18f, 0.98f)
+                : Color.Lerp(new Color(1f, 0.85f, 0.25f, 0.9f), new Color(1f, 0.5f, 0.18f, 0.95f), progress);
+            for (int i = 0; i < lockParts.Count; i++) if (lockParts[i] != null) lockParts[i].color = colour;
+            lockText.color = colour;
+            lockText.text = state.locked
+                ? "LOCKED  " + state.lockLabel + "   " + Mathf.RoundToInt(state.lockDistance) + " M"
+                : "SEEKING  " + state.lockLabel;
         }
 
         void UpdateWaypoint(ApacheHudState state)
@@ -654,49 +693,68 @@ namespace MayhemVR
             hudCanvas = MakeCanvas("Apache HUD", camera.transform, new Vector3(0f, 0f, 0.8f), 900f, 500f, 20);
             hudRoot = hudCanvas.gameObject;
             var parent = hudCanvas.transform;
-            Panel(parent, new Vector2(-305f, 158f), new Vector2(280f, 126f), new Color(0f, 0.03f, 0.05f, 0.58f));
-            Panel(parent, new Vector2(310f, 158f), new Vector2(250f, 126f), new Color(0f, 0.03f, 0.05f, 0.58f));
-            Panel(parent, new Vector2(-305f, -176f), new Vector2(280f, 80f), new Color(0f, 0.03f, 0.05f, 0.58f));
-            Panel(parent, new Vector2(310f, -176f), new Vector2(250f, 80f), new Color(0f, 0.03f, 0.05f, 0.58f));
-            objectiveText = Label(parent, "Objectives", "", new Vector2(-305f, 158f), new Vector2(264f, 112f), 20, new Color(0.7f, 1f, 0.9f), TextAnchor.MiddleLeft);
-            statusText = Label(parent, "Status", "", new Vector2(310f, 158f), new Vector2(234f, 112f), 20, new Color(0.92f, 0.95f, 1f), TextAnchor.MiddleLeft);
-            flightText = Label(parent, "Flight", "", new Vector2(-305f, -176f), new Vector2(264f, 66f), 20, new Color(0.72f, 0.92f, 1f), TextAnchor.MiddleLeft);
-            weaponText = Label(parent, "Weapons", "", new Vector2(310f, -176f), new Vector2(234f, 66f), 20, new Color(1f, 0.88f, 0.68f), TextAnchor.MiddleLeft);
-            Label(parent, "Reticle label", "GUN / ROCKETS", new Vector2(0f, -34f), new Vector2(260f, 24f), 16, new Color(0.6f, 0.95f, 0.88f, 0.6f), TextAnchor.MiddleCenter);
-            warningText = Label(parent, "Warning", "", new Vector2(0f, 106f), new Vector2(420f, 34f), 27, new Color(1f, 0.5f, 0.2f), TextAnchor.MiddleCenter);
-            subtitleText = Label(parent, "Subtitle", "", new Vector2(0f, -112f), new Vector2(740f, 48f), 21, new Color(0.9f, 0.96f, 1f, 0f), TextAnchor.MiddleCenter);
-            var healthBack = Panel(parent, new Vector2(-150f, -218f), new Vector2(300f, 12f), new Color(0f, 0f, 0f, 0.55f));
-            healthBack.rectTransform.pivot = new Vector2(0f, 0.5f);
-            healthFill = Icon(parent, new Vector2(-150f, -218f), new Vector2(300f, 12f), new Color(0.26f, 0.9f, 0.62f), whiteSprite);
+            // Corner readouts only - no backing panels, so the view stays clear.
+            objectiveText = Label(parent, "Objectives", "", new Vector2(-285f, 206f), new Vector2(320f, 26f), 17, new Color(0.7f, 1f, 0.9f, 0.9f), TextAnchor.MiddleLeft);
+            statusText = Label(parent, "Status", "", new Vector2(285f, 206f), new Vector2(320f, 26f), 17, new Color(0.92f, 0.95f, 1f, 0.9f), TextAnchor.MiddleRight);
+            flightText = Label(parent, "Flight", "", new Vector2(-285f, -208f), new Vector2(320f, 26f), 17, new Color(0.72f, 0.92f, 1f, 0.9f), TextAnchor.MiddleLeft);
+            weaponText = Label(parent, "Weapons", "", new Vector2(285f, -208f), new Vector2(320f, 26f), 17, new Color(1f, 0.88f, 0.68f, 0.9f), TextAnchor.MiddleRight);
+            warningText = Label(parent, "Warning", "", new Vector2(0f, 150f), new Vector2(520f, 32f), 22, new Color(1f, 0.5f, 0.2f), TextAnchor.MiddleCenter);
+            subtitleText = Label(parent, "Subtitle", "", new Vector2(0f, -92f), new Vector2(700f, 40f), 19, new Color(0.9f, 0.96f, 1f, 0f), TextAnchor.MiddleCenter);
+            // A thin hull strip at the bottom edge replaces the old centre-screen bar.
+            healthFill = Icon(parent, new Vector2(-90f, -238f), new Vector2(180f, 3f), new Color(0.26f, 0.9f, 0.62f, 0.85f), whiteSprite);
             healthFill.rectTransform.pivot = new Vector2(0f, 0.5f);
             healthFill.type = Image.Type.Filled;
             healthFill.fillMethod = Image.FillMethod.Horizontal;
             healthFill.fillOrigin = (int)Image.OriginHorizontal.Left;
             healthFill.fillAmount = 1f;
-            reticleHorizontal = Icon(parent, new Vector2(0f, 0f), new Vector2(56f, 2f), new Color(0.55f, 1f, 0.92f), whiteSprite);
-            reticleVertical = Icon(parent, new Vector2(0f, 0f), new Vector2(2f, 56f), new Color(0.55f, 1f, 0.92f), whiteSprite);
-            reticleDot = Icon(parent, new Vector2(0f, 0f), new Vector2(7f, 7f), new Color(0.55f, 1f, 0.92f), circleSprite);
-            Icon(parent, new Vector2(-18f, 0f), new Vector2(6f, 2f), new Color(0.55f, 1f, 0.92f), whiteSprite);
-            Icon(parent, new Vector2(18f, 0f), new Vector2(6f, 2f), new Color(0.55f, 1f, 0.92f), whiteSprite);
             waypointRect = Rect(parent, "Waypoint", new Vector2(0f, 218f), new Vector2(300f, 54f));
-            waypointArrow = Icon(waypointRect, new Vector2(-106f, 0f), new Vector2(22f, 22f), new Color(0.55f, 1f, 0.85f), triangleSprite);
-            waypointText = Label(waypointRect, "Waypoint text", "", new Vector2(12f, 0f), new Vector2(260f, 30f), 20, new Color(0.6f, 1f, 0.9f), TextAnchor.MiddleLeft);
+            waypointArrow = Icon(waypointRect, new Vector2(-106f, 0f), new Vector2(20f, 20f), new Color(0.55f, 1f, 0.85f), triangleSprite);
+            waypointText = Label(waypointRect, "Waypoint text", "", new Vector2(12f, 0f), new Vector2(260f, 28f), 18, new Color(0.6f, 1f, 0.9f), TextAnchor.MiddleLeft);
             waypointArrow.gameObject.SetActive(false);
             waypointText.gameObject.SetActive(false);
+
+            // The crosshair is fixed to the airframe, not to the pilot's head.
+            reticleCanvas = MakeCanvas("Apache fixed reticle", cockpit, new Vector3(0f, eyeHeight, 0.55f), 900f, 500f, 19);
+            reticleRoot = reticleCanvas.gameObject;
+            var reticle = reticleCanvas.transform;
+            reticleHorizontal = Icon(reticle, new Vector2(0f, 0f), new Vector2(42f, 2f), new Color(0.55f, 1f, 0.92f), whiteSprite);
+            reticleVertical = Icon(reticle, new Vector2(0f, 0f), new Vector2(2f, 42f), new Color(0.55f, 1f, 0.92f), whiteSprite);
+            reticleDot = Icon(reticle, new Vector2(0f, 0f), new Vector2(6f, 6f), new Color(0.55f, 1f, 0.92f), circleSprite);
+            Icon(reticle, new Vector2(-15f, 0f), new Vector2(5f, 2f), new Color(0.55f, 1f, 0.92f), whiteSprite);
+            Icon(reticle, new Vector2(15f, 0f), new Vector2(5f, 2f), new Color(0.55f, 1f, 0.92f), whiteSprite);
+            // Two seeker sights that slide in from the sides and lock on, movie-style.
+            lockLeft = Seeker(reticle, -90f);
+            lockRight = Seeker(reticle, 90f);
+            lockText = Label(reticle, "Lock text", "", new Vector2(0f, -62f), new Vector2(460f, 26f), 18, new Color(1f, 0.85f, 0.25f), TextAnchor.MiddleCenter);
+            lockText.gameObject.SetActive(false);
+        }
+
+        RectTransform Seeker(Transform parent, float x)
+        {
+            var rect = Rect(parent, "Seeker sight", new Vector2(x, 0f), new Vector2(110f, 110f));
+            var colour = new Color(1f, 0.85f, 0.25f, 0.9f);
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    lockParts.Add(Icon(rect, new Vector2(sx * 36f, sy * 36f), new Vector2(24f, 3f), colour, whiteSprite));
+                    lockParts.Add(Icon(rect, new Vector2(sx * 47f, sy * 27f), new Vector2(3f, 24f), colour, whiteSprite));
+                }
+            rect.gameObject.SetActive(false);
+            return rect;
         }
 
         void BuildDashboard()
         {
-            dashboardCanvas = MakeCanvas("Apache dashboard MFDs", cockpit, new Vector3(0f, eyeHeight - 0.49f, 0.82f), 700f, 200f, 12);
-            dashboardCanvas.transform.localRotation = Quaternion.Euler(16f, 0f, 0f);
+            dashboardCanvas = MakeCanvas("Apache dashboard MFDs", cockpit, new Vector3(0f, eyeHeight - 0.55f, 0.72f), 700f, 200f, 12);
+            dashboardCanvas.transform.localRotation = Quaternion.Euler(45f, 0f, 0f);
             dashboardRoot = dashboardCanvas.gameObject;
             var parent = dashboardCanvas.transform;
-            Panel(parent, new Vector2(-172f, 0f), new Vector2(304f, 174f), new Color(0.01f, 0.035f, 0.035f, 0.86f));
-            Panel(parent, new Vector2(178f, 0f), new Vector2(238f, 174f), new Color(0.01f, 0.035f, 0.035f, 0.86f));
-            systemsText = Label(parent, "Systems", "", new Vector2(-172f, 0f), new Vector2(280f, 152f), 22, new Color(0.55f, 1f, 0.76f), TextAnchor.MiddleLeft);
-            Label(parent, "Radar title", "TACTICAL", new Vector2(178f, 74f), new Vector2(200f, 22f), 17, new Color(0.55f, 1f, 0.76f), TextAnchor.MiddleCenter);
+            Panel(parent, new Vector2(-172f, 0f), new Vector2(304f, 174f), new Color(0.01f, 0.035f, 0.035f, 0.62f));
+            Panel(parent, new Vector2(178f, 0f), new Vector2(238f, 174f), new Color(0.01f, 0.035f, 0.035f, 0.62f));
+            systemsText = Label(parent, "Systems", "", new Vector2(-172f, 0f), new Vector2(280f, 152f), 22, new Color(0.55f, 1f, 0.76f, 0.8f), TextAnchor.MiddleLeft);
+            Label(parent, "Radar title", "TACTICAL", new Vector2(178f, 74f), new Vector2(200f, 22f), 17, new Color(0.55f, 1f, 0.76f, 0.8f), TextAnchor.MiddleCenter);
             radarRect = Rect(parent, "Radar scope", new Vector2(178f, -8f), new Vector2(148f, 148f));
-            Icon(radarRect, "Scope background", Vector2.zero, new Vector2(148f, 148f), new Color(0.02f, 0.12f, 0.1f, 0.9f), circleSprite);
+            Icon(radarRect, "Scope background", Vector2.zero, new Vector2(148f, 148f), new Color(0.02f, 0.12f, 0.1f, 0.72f), circleSprite);
             Icon(radarRect, "Scope ring 1", Vector2.zero, new Vector2(100f, 100f), new Color(0.2f, 0.8f, 0.55f, 0.22f), circleSprite);
             Icon(radarRect, "Scope ring 2", Vector2.zero, new Vector2(52f, 52f), new Color(0.2f, 0.8f, 0.55f, 0.22f), circleSprite);
             Icon(radarRect, "Player", Vector2.zero, new Vector2(7f, 7f), new Color(0.8f, 1f, 0.9f), circleSprite);
@@ -764,7 +822,7 @@ namespace MayhemVR
             selectedBest = WorldLabel(parent, "Selected best", "", new Vector3(0.27f, -0.028f, -0.02f), 0.0030f, new Color(0.6f, 0.68f, 0.7f), TextAnchor.UpperLeft);
             selectedBrief = WorldLabel(parent, "Selected brief", "", new Vector3(-0.66f, -0.055f, -0.02f), 0.0036f, new Color(0.9f, 0.96f, 0.94f), TextAnchor.UpperLeft);
             selectedIntel = WorldLabel(parent, "Selected intel", "", new Vector3(0.27f, -0.095f, -0.02f), 0.0030f, new Color(0.6f, 0.84f, 0.8f), TextAnchor.UpperLeft);
-            controlsHint = WorldLabel(parent, "Controls hint", "CONTROLS\nRIGHT STICK  FLY / TURN\nTRIGGER  SPEED\nTILT RIGHT CTRL  ALTITUDE\nA  GUN     B  ROCKETS\nSTICK CLICK  LEVEL", new Vector3(0.27f, -0.168f, -0.02f), 0.0025f, new Color(0.6f, 0.76f, 0.78f), TextAnchor.UpperLeft);
+            controlsHint = WorldLabel(parent, "Controls hint", "CONTROLS\nLEFT STICK  FWD / REVERSE\nRIGHT X  TURN   RIGHT Y  ALT\nA  GUN     B  ROCKETS\nMENU  PAUSE     MENU STICK L/R  SNAP TURN", new Vector3(0.27f, -0.168f, -0.02f), 0.0025f, new Color(0.6f, 0.76f, 0.78f), TextAnchor.UpperLeft);
             MakeQuad(parent, "Briefing backing", panelMaterial, new Vector2(0.90f, 0.29f), new Vector3(-0.29f, -0.155f, -0.003f));
             var launch = MakeBoardButton(parent, "Launch", "LAUNCH MISSION", new Vector3(0.44f, -0.33f, -0.012f), () => onLaunch?.Invoke(), 0.36f, 0.09f);
             var lobby = MakeBoardButton(parent, "Lobby", "RETURN TO LOBBY", new Vector3(-0.44f, -0.33f, -0.012f), () => onLobby?.Invoke(), 0.36f, 0.09f);

@@ -72,12 +72,23 @@ namespace MayhemVR
             var movement=elapsed>0&&elapsed<.3f?end-start:Vector3.zero;
             if(press)movement=Vector3.zero;
             float fraction=movement.sqrMagnitude>.000001f?Mathf.Clamp01(Vector3.Dot(ball.position-(end-movement),movement)/movement.sqrMagnitude):1;
-            var closest=end-movement+movement*fraction;var relative=ball.position-closest;
-            if(relative.magnitude>MayhemBeachBallPhysics.BallRadius+MayhemBeachBallPhysics.PaddleRadius||!MayhemGeometry.ClearSight(game.gameObject.scene.GetPhysicsScene(),position,ball.position))return;
+            var closest=end-movement+movement*fraction;
+            // The paddle is a bat, not a point: the shaft between the controller and the tip can touch too.
+            var shaft=ClosestOnSegment(position,end,ball.position);
+            if((ball.position-shaft).sqrMagnitude<(ball.position-closest).sqrMagnitude)closest=shaft;
+            var relative=ball.position-closest;
+            if(relative.magnitude>MayhemBeachBallPhysics.BallRadius+MayhemBeachBallPhysics.PaddleRadius+.05f||!MayhemGeometry.ClearSight(game.gameObject.scene.GetPhysicsScene(),position,ball.position))return;
             var normal=relative.sqrMagnitude>.0001f?relative.normalized:velocity.sqrMagnitude>.001f?velocity.normalized:rotation*Vector3.right;
-            if(Vector3.Dot(velocity-BallVelocity,normal)<.1f)return;
+            // A real swing brushes the ball on its way past: accept a fast paddle even when its motion is
+            // mostly sideways. Only a slow paddle moving away from the ball is ignored.
+            if(Vector3.Dot(velocity-BallVelocity,normal)<.1f&&velocity.magnitude<2.5f)return;
             BallVelocity=MayhemBeachBallPhysics.Strike(BallVelocity,velocity,normal);
             nextPaddleContact=Elapsed+.1f;Cue(MayhemFeedbackKind.Paddle,ball.position,player,hand:hand);ball.position+=normal*.1f;paddleReady[key]=now+.22f;
+        }
+        static Vector3 ClosestOnSegment(Vector3 a,Vector3 b,Vector3 point)
+        {
+            var ab=b-a;float length=ab.sqrMagnitude;if(length<.000001f)return a;
+            return a+ab*Mathf.Clamp01(Vector3.Dot(point-a,ab)/length);
         }
         void ResetBall()
         {
@@ -130,6 +141,18 @@ namespace MayhemVR
                 if(p.y>12){p.y=12;v.y=-Mathf.Abs(v.y)*.2f;}
                 ball.position=world.FootballCenter+world.FootballRotation*p;BallVelocity=world.FootballRotation*v;
                 if(BallVelocity.sqrMagnitude>.01f)ball.rotation=Quaternion.AngleAxis(BallVelocity.magnitude*step*40,Vector3.Cross(Vector3.up,BallVelocity).normalized)*ball.rotation;
+            }
+            // The ball is drawn without a collider, so players used to walk clean through it. Bump it out of
+            // any body that overlaps it, so touching it always does something.
+            foreach(var fighter in Fighters.Values)
+            {
+                if(!fighter.Alive)continue;
+                var body=fighter.position+Vector3.up*.25f;var away=ball.position-body;
+                float reach=MayhemBeachBallPhysics.BallRadius+.45f;
+                if(away.sqrMagnitude>reach*reach||away.sqrMagnitude<.0001f)continue;
+                var push=away.normalized;push.y=Mathf.Max(push.y,0f);
+                push=push.sqrMagnitude<.0001f?Vector3.up:push.normalized;
+                if(Vector3.Dot(BallVelocity,push)<3f){BallVelocity+=push*4f;ball.position+=push*.05f;}
             }
         }
         void TickZombies(float dt)

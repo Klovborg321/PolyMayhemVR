@@ -33,37 +33,51 @@ namespace MayhemVR
         readonly List<XRDisplaySubsystem> displays = new List<XRDisplaySubsystem>();
         bool floorOrigin, initialized, menuIntroPlayed, approachPlayed, ridgeCleared, radarDown, rtb, damageVoicePlayed, crashImpacted;
         float eyeHeight = 1.62f;
+        float initialHeadY;
+        float lastHeadYaw = float.NaN;
         UnityEngine.XR.InputDevice headset, rightDevice, leftDevice;
-        Vector2 rightStick;
-        float trigger, controllerTilt, climbBaseline;
-        bool aHeld, bHeld, menuHeld, triggerHeld, stickHeld;
+        Vector2 rightStick, leftStick;
+        float trigger;
+        bool aHeld, bHeld, menuHeld, triggerHeld, stickHeld, stickHeldLast;
+        // Right-controller tilt: roll turns the nose, pitch climbs/descends. The neutral pose is captured at launch
+        // and can be re-centred with the right thumbstick click.
+        float controllerTilt, controllerRoll, tiltBaseline, rollBaseline;
         Vector3 pointerOrigin, pointerDirection;
         bool pointerPoseValid;
         Quaternion rightGripRotation = Quaternion.identity;
         bool rightTracked;
         Vector3 lastHeadPosition;
         Quaternion lastHeadRotation = Quaternion.identity;
+        // Yaw applied to the tracking space so the pilot faces the mission board. Recentres when the
+        // menu opens and is nudged by the menu snap turn; controller poses use it too so the ray
+        // stays aligned with what the player sees.
+        float viewYawOffset;
+        bool menuTurnRearmed = true;
+        bool menuViewRecentred;
 
         // Desktop look and input.
         float lookYaw, lookPitch;
         bool desktopFireHeld, desktopRocketHeld;
-        const float MaxSpeed = 68f;
-        const float MaxClimb = 24f;
-        const float YawRate = 66f;
+        const float MaxSpeed = 74f;
+        const float MaxClimb = 19f;
+        const float MaxYawRate = 95f;
 
         // Flight state.
-        float yaw, speed, throttle, verticalSpeed, pitchVisual, rollVisual, gunRecoil;
+        float yaw, yawRate, speed, throttle, verticalSpeed, pitchVisual, rollVisual, gunRecoil;
         Vector3 currentVelocity;
         float shake, crashTimer;
         bool lowAltitude;
         float surfaceHeight;
 
         // Mission state.
-        float health = 130f, maxHealth = 130f, lastDamageTime = -10f, missionTime, lastIncomingShot = -10f;
+        float health = 180f, maxHealth = 180f, lastDamageTime = -10f, missionTime, lastIncomingShot = -10f;
         int gunAmmo = 1800, rockets = 16;
         float nextGun, nextRocket, nextWarningBeep, nextHudVoice, nextDamageBeep;
         bool aimValid = true;
         Vector3 aimPoint;
+        // Movie-style seeker: a target under the nose is acquired, two sights converge, then LOCKED.
+        ApacheTarget lockTarget;
+        float lockProgress;
         int ridgeKills, siloKills;
         Coroutine launchRoutine, fadeRoutine;
         readonly List<BurnPoint> burning = new List<BurnPoint>();
@@ -97,6 +111,7 @@ namespace MayhemVR
             ConfigureTrackingOrigin();
             ReadRawTracking();
             eyeHeight = IsVR ? Mathf.Clamp(lastHeadPosition.y + (floorOrigin ? 0f : 1.65f), 1.12f, 1.96f) : 1.62f;
+            initialHeadY = lastHeadPosition.y;
             Materials = new ApacheMaterials();
             Materials.ApplyMap(ApacheMap.All[0]);
             CreateCamera();
@@ -323,7 +338,14 @@ namespace MayhemVR
             yield return new WaitForSeconds(0.7f);
             if (CurrentState != State.Menu || Audio.VoicePlaying) yield break;
             menuIntroPlayed = true;
-            Voice("ApacheAudio/menu_intro", "Overlord: Apache Strike. Choose your area of operations and review the briefing.", 6f);
+            Voice("ApacheAudio/menu_intro", "Overlord: Apache Strike. Choose your area of operations. Good hunting.", 6f);
+        }
+
+        IEnumerator ControlsHintRoutine()
+        {
+            yield return new WaitForSecondsRealtime(6.5f);
+            if (CurrentState != State.Playing) yield break;
+            UI.ShowSubtitle("TRIGGER / A = 30MM CANNON     B = ROCKETS\nTILT THE RIGHT CONTROLLER TO FLY     HOLD THE NOSE ON A TARGET TO LOCK", 6f);
         }
 
         // ---------------------------------------------------------------- input
@@ -333,13 +355,14 @@ namespace MayhemVR
             if (headset.isValid)
             {
                 if (headset.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hp)) lastHeadPosition = hp;
-                if (headset.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion hr)) lastHeadRotation = hr;
+                if (headset.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion hr)) { lastHeadRotation = hr; NoteHeadRotation(); }
             }
             rightDevice = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
             leftDevice = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
             rightTracked = rightDevice.isValid;
             IsVR = XRSettings.isDeviceActive || (headset.isValid && headset.TryGetFeatureValue(CommonUsages.userPresence, out bool present) && present);
             rightStick = Vector2.zero;
+            leftStick = Vector2.zero;
             trigger = 0f;
             if (rightDevice.isValid)
             {
@@ -348,6 +371,8 @@ namespace MayhemVR
                 if (rightDevice.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion grip)) rightGripRotation = grip;
                 else rightGripRotation = Quaternion.identity;
             }
+            if (leftDevice.isValid)
+                leftDevice.TryGetFeatureValue(CommonUsages.primary2DAxis, out leftStick);
             pointerPoseValid = false;
             pointerOrigin = View != null ? View.transform.position : transform.position;
             pointerDirection = View != null ? View.transform.forward : Vector3.forward;
@@ -380,16 +405,23 @@ namespace MayhemVR
                     pointerDirection = rightGripRotation * Vector3.forward;
                 }
             }
+            var left = UnityEngine.InputSystem.XR.XRController.leftHand;
+            if (left != null && left.isTracked.isPressed)
+            {
+                var stick = left.TryGetChildControl<UnityEngine.InputSystem.Controls.Vector2Control>("thumbstick");
+                if (stick != null && leftStick.sqrMagnitude < 0.0001f) leftStick = stick.ReadValue();
+            }
 #endif
             if (!pointerPoseValid && rightDevice.isValid)
             {
                 if (rightDevice.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 rp)) pointerOrigin = rp;
                 if (rightDevice.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rq)) pointerDirection = rq * Vector3.forward;
             }
-            // The controller's own forward tilt is the altitude control. Do not use the pointing ray here:
-            // aiming the menu ray should not command a climb.
-            float tilt = Mathf.Asin(Mathf.Clamp((rightGripRotation * Vector3.forward).y, -1f, 1f)) * Mathf.Rad2Deg;
-            controllerTilt = tilt;
+            // Physical controller tilt. Roll (left/right) steers; pitch (forward/back) climbs and descends.
+            Vector3 gripForward = rightGripRotation * Vector3.forward;
+            Vector3 gripRight = rightGripRotation * Vector3.right;
+            controllerTilt = Mathf.Asin(Mathf.Clamp(gripForward.y, -1f, 1f)) * Mathf.Rad2Deg;
+            controllerRoll = -Mathf.Asin(Mathf.Clamp(gripRight.y, -1f, 1f)) * Mathf.Rad2Deg;
         }
 
         void ReadButtons()
@@ -432,11 +464,11 @@ namespace MayhemVR
                 {
                     float kx = (Keyboard.current.dKey.isPressed ? 1f : 0f) - (Keyboard.current.aKey.isPressed ? 1f : 0f);
                     float ky = (Keyboard.current.wKey.isPressed ? 1f : 0f) - (Keyboard.current.sKey.isPressed ? 1f : 0f);
-                    if (Mathf.Abs(kx) > 0.01f || Mathf.Abs(ky) > 0.01f) rightStick = new Vector2(kx, ky);
-                    if (Keyboard.current.leftShiftKey.isPressed) trigger = 1f;
+                    float climb = (Keyboard.current.spaceKey.isPressed ? 1f : 0f) - (Keyboard.current.leftCtrlKey.isPressed ? 1f : 0f);
+                    leftStick = new Vector2(0f, ky);
+                    if (Mathf.Abs(kx) > 0.01f || Mathf.Abs(climb) > 0.01f) rightStick = new Vector2(kx, climb);
                     a |= Mouse.current != null && Mouse.current.leftButton.isPressed;
                     b |= Mouse.current != null && Mouse.current.rightButton.isPressed;
-                    stick |= Keyboard.current.leftCtrlKey.isPressed;
                 }
             }
 #endif
@@ -448,6 +480,7 @@ namespace MayhemVR
             if (!initialized) return;
             ReadRawTracking();
             ReadButtons();
+            if (CurrentState == State.Menu) UpdateMenuTurn();
             UpdatePointerInput();
             ApplyHeadPose();
             float dt = Time.unscaledDeltaTime;
@@ -501,7 +534,7 @@ namespace MayhemVR
             World?.Tick(Time.unscaledTime);
             Vfx.Tick(CurrentState == State.Paused ? 0f : dt);
             UI.Tick(dt, Time.unscaledTime);
-            Audio.Tick(Mathf.Clamp01(speed / MaxSpeed), throttle, CurrentState == State.Paused, CurrentState == State.Menu || CurrentState == State.Loading, dt);
+            Audio.Tick(Mathf.Clamp01(Mathf.Abs(speed) / MaxSpeed), throttle, CurrentState == State.Paused, CurrentState == State.Menu || CurrentState == State.Loading, dt);
             UpdateBurnPoints(dt);
         }
 
@@ -524,6 +557,61 @@ namespace MayhemVR
                 Debug.Log("Apache Strike: frame time " + (average * 1000f).ToString("F1") + " ms; falling back to 72 Hz.");
             }
             perfWindow = perfAccum = perfFrames = 0f;
+        }
+
+        /// <summary>Snap turn on the right stick while the mission board is shown. The board has no
+        /// other use for the stick, so players who cannot physically turn can still rotate.</summary>
+        void UpdateMenuTurn()
+        {
+            if (!IsVR || UI == null) return;
+            if (!menuViewRecentred)
+            {
+                RecenterViewToBoard();
+                if (!menuViewRecentred) return;
+            }
+            float turn = Deadzone(rightStick.x, 0.65f);
+            if (Mathf.Abs(turn) < 0.01f)
+            {
+                menuTurnRearmed = true;
+                return;
+            }
+            if (!menuTurnRearmed) return;
+            menuTurnRearmed = false;
+            viewYawOffset = WrapYaw(viewYawOffset + (turn > 0f ? 30f : -30f));
+            Audio?.Beep(0.05f, turn > 0f ? 1.2f : 0.95f);
+        }
+
+        /// <summary>The headset's system recentre rotates the tracking space in one frame. Treat that as
+        /// a request to face forward again instead of letting the stored offset flip the pilot round.</summary>
+        void NoteHeadRotation()
+        {
+            Vector3 forward = lastHeadRotation * Vector3.forward;
+            float yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            if (!float.IsNaN(lastHeadYaw) && Mathf.Abs(Mathf.DeltaAngle(lastHeadYaw, yaw)) > 45f)
+            {
+                initialHeadY = lastHeadPosition.y;
+                RecenterViewToBoard();
+            }
+            lastHeadYaw = yaw;
+        }
+
+        /// <summary>Turn the tracking space so the pilot is looking at the mission board when it opens.</summary>
+        void RecenterViewToBoard()
+        {
+            if (!IsVR || !headset.isValid) return;
+            Vector3 forward = lastHeadRotation * Vector3.forward;
+            float headYaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            viewYawOffset = WrapYaw(-headYaw);
+            menuTurnRearmed = true;
+            menuViewRecentred = true;
+        }
+
+        static float WrapYaw(float value)
+        {
+            value %= 360f;
+            if (value > 180f) value -= 360f;
+            else if (value < -180f) value += 360f;
+            return value;
         }
 
         bool MenuClick()
@@ -559,8 +647,10 @@ namespace MayhemVR
             else
             {
                 // Controllers report tracking-space pose; the cockpit rig is the world anchor.
-                Vector3 localOrigin = pointerOrigin;
-                Vector3 localDirection = pointerDirection;
+                // Apply the same view recentre/snap-turn as the camera so the ray matches what is seen.
+                Quaternion viewRotation = Quaternion.Euler(0f, viewYawOffset, 0f);
+                Vector3 localOrigin = viewRotation * pointerOrigin;
+                Vector3 localDirection = viewRotation * pointerDirection;
                 pointerOrigin = Cockpit.Cockpit.TransformPoint(localOrigin);
                 pointerDirection = Cockpit.Cockpit.TransformDirection(localDirection);
             }
@@ -581,13 +671,16 @@ namespace MayhemVR
             if (View == null || Cockpit == null) return;
             if (IsVR && headset.isValid)
             {
+                Quaternion viewRotation = Quaternion.Euler(0f, viewYawOffset, 0f);
                 Vector3 offset = floorOrigin ? Vector3.zero : Vector3.up * 1.65f;
-                Vector3 position = lastHeadPosition + offset;
+                Vector3 position = viewRotation * lastHeadPosition + offset;
                 position.x = Mathf.Clamp(position.x, -0.33f, 0.33f);
                 position.z = Mathf.Clamp(position.z, -0.28f, 0.3f);
-                position.y = Mathf.Clamp(position.y, 0.85f, 2.15f);
+                // Keep the virtual eye at the cockpit's design height. Without this, sitting down after
+                // launch drops the camera into the seat and the side skins block the whole view.
+                position.y = Mathf.Clamp(eyeHeight + Mathf.Clamp(lastHeadPosition.y - initialHeadY, -0.15f, 0.15f), 0.85f, 2.15f);
                 View.transform.localPosition = position;
-                View.transform.localRotation = lastHeadRotation;
+                View.transform.localRotation = viewRotation * lastHeadRotation;
             }
             else
             {
@@ -608,7 +701,7 @@ namespace MayhemVR
             headset = InputDevices.GetDeviceAtXRNode(XRNode.Head);
             if (!headset.isValid) return;
             if (headset.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 hp)) lastHeadPosition = hp;
-            if (headset.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion hr)) lastHeadRotation = hr;
+            if (headset.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion hr)) { lastHeadRotation = hr; NoteHeadRotation(); }
         }
 
         // ---------------------------------------------------------------- camera shake
@@ -633,51 +726,47 @@ namespace MayhemVR
         // ---------------------------------------------------------------- flight
         void UpdateFlight(float dt)
         {
-            float stickX = Deadzone(rightStick.x, 0.14f);
-            float stickY = Deadzone(rightStick.y, 0.14f);
-            float desiredThrottle = IsVR ? Mathf.Clamp01(trigger) : (trigger > 0.5f ? 1f : 0f);
-            throttle = Mathf.MoveTowards(throttle, desiredThrottle, dt * 1.7f);
+            // Left stick: forward / reverse speed. Right stick X: turn. Right stick Y: altitude.
+            // Tilting the right controller flies it like a cyclic: forward/back is speed, left/right turns.
+            // Click the right stick to re-centre the tilt if your arm drifts.
+            float tiltSpeed = -TiltAxis(controllerTilt, tiltBaseline, 5f, 28f);
+            float tiltTurn = TiltAxis(controllerRoll, rollBaseline, 5f, 28f);
+            float speedInput = Mathf.Clamp(Deadzone(leftStick.y, 0.08f) + tiltSpeed, -1f, 1f);
+            float turnInput = Mathf.Clamp(Deadzone(rightStick.x, 0.08f) + tiltTurn, -1f, 1f);
+            float climbInput = Deadzone(rightStick.y, 0.1f);
 
-            float targetSpeed = throttle * MaxSpeed;
-            float direction = Mathf.Sign(stickY);
-            float requestedSpeed = targetSpeed * Mathf.Abs(stickY) * (stickY < 0f ? 0.62f : 1f);
-            speed = Mathf.MoveTowards(speed, requestedSpeed, dt * (requestedSpeed > speed ? 24f : 30f));
-            if (Mathf.Abs(stickY) < 0.01f) speed = Mathf.MoveTowards(speed, 0f, dt * 30f);
+            float targetSpeed = speedInput * MaxSpeed * (speedInput < 0f ? 0.55f : 1f);
+            float speedAccel = Mathf.Abs(targetSpeed) > Mathf.Abs(speed) ? 12f : 8f;
+            speed = Mathf.MoveTowards(speed, targetSpeed, speedAccel * dt);
 
-            float yawInput = stickX * YawRate;
-            yaw += yawInput * dt;
+            float targetYawRate = turnInput * MaxYawRate;
+            float yawAccel = Mathf.Abs(targetYawRate) > Mathf.Abs(yawRate) ? 190f : 130f;
+            yawRate = Mathf.MoveTowards(yawRate, targetYawRate, yawAccel * dt);
+            yaw += yawRate * dt;
 
-            float climbInput;
-            if (IsVR) climbInput = ClimbFromTilt();
-            else
-            {
-                climbInput = 0f;
-#if ENABLE_INPUT_SYSTEM
-                if (Keyboard.current != null)
-                {
-                    if (Keyboard.current.spaceKey.isPressed) climbInput += 1f;
-                    if (Keyboard.current.leftCtrlKey.isPressed) climbInput -= 1f;
-                }
-#endif
-            }
-            verticalSpeed = Mathf.MoveTowards(verticalSpeed, climbInput * MaxClimb, dt * 8f);
+            float targetClimb = climbInput * MaxClimb;
+            float climbAccel = Mathf.Abs(climbInput) > 0.01f ? 12f : 8f;
+            verticalSpeed = Mathf.MoveTowards(verticalSpeed, targetClimb, climbAccel * dt);
+
+            float power = Mathf.Clamp01(Mathf.Abs(speed) / MaxSpeed + Mathf.Abs(climbInput) * 0.2f);
+            throttle = Mathf.MoveTowards(throttle, power, dt * 0.7f);
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            Vector3 move = forward * speed * direction * dt + Vector3.up * verticalSpeed * dt;
+            Vector3 move = forward * speed * dt + Vector3.up * verticalSpeed * dt;
             Vector3 before = Cockpit.Root.transform.position;
             Cockpit.Root.transform.position += move;
             currentVelocity = (Cockpit.Root.transform.position - before) / Mathf.Max(0.0001f, dt);
 
             // Visual bank and pitch make the cockpit feel alive without moving the flight vector.
-            float targetPitch = -stickY * 7f - verticalSpeed * 0.12f;
-            float targetRoll = -stickX * 15f;
-            pitchVisual = Mathf.Lerp(pitchVisual, targetPitch, dt * 2.8f);
-            rollVisual = Mathf.Lerp(rollVisual, targetRoll, dt * 3.4f);
+            float targetPitch = -climbInput * 6f - speed / MaxSpeed * 2.5f;
+            float targetRoll = -Mathf.Clamp(yawRate / MaxYawRate, -1f, 1f) * 22f;
+            pitchVisual = Mathf.Lerp(pitchVisual, targetPitch, dt * 5f);
+            rollVisual = Mathf.Lerp(rollVisual, targetRoll, dt * 6f);
             Cockpit.Root.transform.rotation = Quaternion.Euler(pitchVisual, yaw, rollVisual);
 
             surfaceHeight = Mathf.Max(0f, Map.Height(Cockpit.Root.transform.position.x, Cockpit.Root.transform.position.z));
             float altitude = Cockpit.Root.transform.position.y - surfaceHeight;
-            lowAltitude = altitude < 14f;
+            lowAltitude = altitude < 6f;
             if (altitude < 2.4f) { FailMission("TERRAIN IMPACT", true); return; }
             Vector3 p = Cockpit.Root.transform.position;
             if (p.y > 680f) p.y = 680f;
@@ -694,44 +783,92 @@ namespace MayhemVR
                 health = Mathf.MoveTowards(health, maxHealth, dt * 2.4f);
         }
 
-        float ClimbFromTilt()
-        {
-            float delta = Mathf.DeltaAngle(climbBaseline, controllerTilt);
-            if (Mathf.Abs(delta) < 5f) return 0f;
-            return Mathf.Clamp(delta / 34f, -1f, 1f);
-        }
-
         static float Deadzone(float value, float dead) => Mathf.Abs(value) < dead ? 0f : Mathf.Sign(value) * Mathf.Clamp01((Mathf.Abs(value) - dead) / (1f - dead));
+
+        static float TiltAxis(float current, float baseline, float dead, float range)
+        {
+            float delta = Mathf.DeltaAngle(baseline, current);
+            float magnitude = Mathf.Abs(delta);
+            if (magnitude <= dead) return 0f;
+            return Mathf.Sign(delta) * Mathf.Clamp01((magnitude - dead) / Mathf.Max(1f, range));
+        }
 
         void UpdateAim(float dt)
         {
-            Vector3 local = Cockpit.Root.transform.InverseTransformDirection(View.transform.forward);
-            float yawDeg = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
-            float pitchDeg = Mathf.Asin(Mathf.Clamp(local.y, -1f, 1f)) * Mathf.Rad2Deg;
-            aimValid = Mathf.Abs(yawDeg) <= 82f && pitchDeg >= -68f && pitchDeg <= 38f && local.z > 0.05f;
-            float clampedYaw = Mathf.Clamp(yawDeg, -82f, 82f) * Mathf.Deg2Rad;
-            float clampedPitch = Mathf.Clamp(pitchDeg, -68f, 38f) * Mathf.Deg2Rad;
-            Vector3 clamped = new Vector3(Mathf.Sin(clampedYaw) * Mathf.Cos(clampedPitch), Mathf.Sin(clampedPitch), Mathf.Cos(clampedYaw) * Mathf.Cos(clampedPitch));
-            Cockpit.GunPivot.localRotation = Quaternion.LookRotation(clamped, Vector3.up);
+            // Weapons are boresighted on the aircraft's nose, so the crosshair stays fixed in the
+            // cockpit instead of chasing wherever the pilot looks.
+            aimValid = true;
+            if (Cockpit.GunPivot != null) Cockpit.GunPivot.localRotation = Quaternion.identity;
+            // Right thumbstick click levels the tilt controls wherever the controller is held now.
             if (stickHeld && !stickHeldLast)
             {
-                climbBaseline = controllerTilt;
-                UI.ShowSubtitle("ALTIMETER LEVEL", 1.1f);
+                tiltBaseline = controllerTilt;
+                rollBaseline = controllerRoll;
+                UI.ShowSubtitle("CONTROLS CENTRED", 1.1f);
                 Audio.Beep(0.15f, 1.25f);
             }
             stickHeldLast = stickHeld;
+
+            // Seeker lock: hold the nose on an enemy and two sights close in on it.
+            var candidate = FindLockCandidate();
+            if (candidate != lockTarget) { lockTarget = candidate; lockProgress = 0f; }
+            if (lockTarget != null && !lockTarget.Alive) { lockTarget = null; lockProgress = 0f; }
+            if (lockTarget != null)
+            {
+                bool onTarget = candidate == lockTarget;
+                lockProgress = Mathf.Clamp01(lockProgress + (onTarget ? dt / 1.15f : -dt * 1.6f));
+                if (!onTarget && lockProgress <= 0f) lockTarget = null;
+            }
+            else lockProgress = Mathf.MoveTowards(lockProgress, 0f, dt * 2f);
         }
 
-        bool stickHeldLast;
+        /// <summary>The enemy nearest the nose inside a forgiving cone, with clear line of sight.</summary>
+        ApacheTarget FindLockCandidate()
+        {
+            if (World == null) return null;
+            Vector3 origin = Cockpit.Root.transform.position;
+            Vector3 direction = Cockpit.Root.transform.forward;
+            ApacheTarget best = null;
+            float bestAngle = 8f;
+            for (int i = 0; i < World.AllTargets.Count; i++)
+            {
+                var target = World.AllTargets[i];
+                if (target == null || !target.Alive) continue;
+                Vector3 to = target.Centre - origin;
+                float distance = to.magnitude;
+                if (distance > 1700f || distance < 8f) continue;
+                float angle = Vector3.Angle(direction, to);
+                if (angle >= bestAngle) continue;
+                if (!HasLineOfSight(origin, target.Centre)) continue;
+                bestAngle = angle;
+                best = target;
+            }
+            return best;
+        }
+
+        static string LockLabel(ApacheTarget target)
+        {
+            if (target == null) return "";
+            if (target.IsSilo) return "FUEL SILO";
+            if (target.IsRadar) return "RADAR";
+            switch (target.Kind)
+            {
+                case ApacheTargetKind.RidgeTower: return "RIDGE TOWER";
+                case ApacheTargetKind.AntiAir: return "AA BATTERY";
+                case ApacheTargetKind.PerimeterTower: return "GUN TOWER";
+                default: return "TARGET";
+            }
+        }
 
         void ResetFlight()
         {
             yaw = World != null ? World.SpawnYaw : 0f;
-            speed = 0f; throttle = 0f; verticalSpeed = 0f; pitchVisual = rollVisual = 0f;
+            yawRate = 0f; speed = 0f; throttle = 0f; verticalSpeed = 0f; pitchVisual = rollVisual = 0f;
             currentVelocity = Vector3.zero;
-            climbBaseline = controllerTilt;
             lookYaw = lookPitch = 0f;
             missionTime = 0f;
+            tiltBaseline = controllerTilt;
+            rollBaseline = controllerRoll;
         }
 
         void ResetMission()
@@ -747,6 +884,8 @@ namespace MayhemVR
             crashImpacted = false;
             crashTimer = 0f;
             aimValid = true;
+            lockTarget = null;
+            lockProgress = 0f;
             ClearCombat();
             burning.Clear();
             UI.ShowRtbMarker(false);
@@ -767,6 +906,8 @@ namespace MayhemVR
             Cockpit.Root.transform.SetPositionAndRotation(World.FriendlyPad, Quaternion.identity);
             Cockpit.Root.transform.rotation = Quaternion.identity;
             Cockpit.SetShellVisible(false);
+            menuViewRecentred = false;
+            RecenterViewToBoard();
             SetCursor(false);
             UI.ShowMenu();
             UI.SetFade(0f);
@@ -832,7 +973,8 @@ namespace MayhemVR
             yield return null;
             CurrentState = State.Playing;
             Audio.PlayMissionAmbience();
-            Voice("ApacheAudio/intro", "Overlord: Apache One-One, cleared for takeoff. Proceed to the objective and watch the ridge.", 6f);
+            Voice("ApacheAudio/intro", "Overlord: Firestorm One, you have a green light. Go, go, go!", 6f);
+            StartCoroutine(ControlsHintRoutine());
             if (fadeRoutine != null) StopCoroutine(fadeRoutine);
             fadeRoutine = StartCoroutine(FadeTo(0f, 1.15f));
             launchRoutine = null;
@@ -948,7 +1090,7 @@ namespace MayhemVR
             PlayerPrefs.SetInt(Map.DoneKey, 1);
             PlayerPrefs.Save();
             Audio.StopVoice();
-            Voice("ApacheAudio/complete", "Overlord: Apache One-One, mission accomplished. Welcome home.", 5f);
+            Voice("ApacheAudio/complete", "Overlord: Firestorm One, mission accomplished. Welcome home.", 5f);
             StartCoroutine(ShowResultsRoutine(true, "MISSION COMPLETE", 1.6f));
         }
 
@@ -959,7 +1101,7 @@ namespace MayhemVR
             UI.HidePointer();
             SetCursor(false);
             Audio.StopVoice();
-            Voice("ApacheAudio/failed", "Apache One-One is going down. Mayday, mayday.", 4f);
+            Voice("ApacheAudio/failed", "Firestorm One is going down. Mayday, mayday.", 4f);
             CrashBurst();
             StartCoroutine(ShowResultsRoutine(false, "AIRCRAFT DOWN", 2.6f));
         }
@@ -1063,7 +1205,7 @@ namespace MayhemVR
                 if (d < 1450f)
                 {
                     approachPlayed = true;
-                    Voice("ApacheAudio/approach", "Overlord: approaching the island. Expect flak from the ridge towers.", 5f);
+                    Voice("ApacheAudio/approach", "Overlord: Firestorm One, approaching the island. Expect flak from the ridge towers.", 5f);
                 }
             }
             int ridgeAlive = 0, siloAlive = 0;
@@ -1079,7 +1221,7 @@ namespace MayhemVR
             {
                 rtb = true;
                 UI.ShowRtbMarker(true);
-                Voice("ApacheAudio/all_silos", "Overlord: all fuel silos destroyed. Outstanding. Return to base.", 5.5f);
+                Voice("ApacheAudio/all_silos", "Overlord: all fuel silos destroyed. Outstanding work, Firestorm One. Return to base.", 5.5f);
             }
             if (rtb)
             {
@@ -1090,7 +1232,7 @@ namespace MayhemVR
             if (!damageVoicePlayed && health < maxHealth * 0.42f && Time.time - lastDamageTime < 1f)
             {
                 damageVoicePlayed = true;
-                Voice("ApacheAudio/damage", "Apache One-One, you are taking hits. Break contact and recover.", 4.5f);
+                Voice("ApacheAudio/damage", "Firestorm One, taking hits! Break contact and recover!", 4.5f);
             }
             // Warning beep while under fire.
             if (Time.time - lastIncomingShot < 1.6f && Time.unscaledTime > nextWarningBeep)
@@ -1129,11 +1271,14 @@ namespace MayhemVR
             }
             if (waypointActive) waypointDistance = Vector3.Distance(Cockpit.Root.transform.position, waypoint);
             float heading = (yaw % 360f + 360f) % 360f;
+            float altitude = Cockpit.Root.transform.position.y - surfaceHeight;
+            bool radarMasked = Mathf.InverseLerp(46f, 8f, altitude) > .55f;
+            bool lockAlive = lockTarget != null && lockTarget.Alive;
             UI.UpdateHud(new ApacheHudState
             {
                 active = true,
                 speed = speed,
-                altitude = Cockpit.Root.transform.position.y - surfaceHeight,
+                altitude = altitude,
                 heading = heading,
                 health01 = health / maxHealth,
                 throttle = throttle,
@@ -1147,7 +1292,13 @@ namespace MayhemVR
                 radarDown = radarDown,
                 aimValid = aimValid,
                 lowAltitude = lowAltitude,
+                radarMasked = radarMasked,
                 takingFire = Time.time - lastIncomingShot < 1.6f,
+                lockActive = lockAlive,
+                lockProgress = lockAlive ? lockProgress : 0f,
+                locked = lockAlive && lockProgress >= 1f,
+                lockDistance = lockAlive ? Vector3.Distance(Cockpit.Root.transform.position, lockTarget.Centre) : 0f,
+                lockLabel = lockAlive ? LockLabel(lockTarget) : "",
                 missionTime = missionTime,
                 waypoint = waypoint,
                 waypointLabel = waypointLabel,

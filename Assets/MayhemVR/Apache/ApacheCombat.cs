@@ -37,7 +37,8 @@ namespace MayhemVR
         partial void UpdateWeapons(float dt)
         {
             if (CurrentState != State.Playing) { rocketHeldLast = bHeld; return; }
-            if (aHeld && gunAmmo > 0 && Time.time >= nextGun) FireGun();
+            // Trigger or A fires the 30mm cannon.
+            if ((aHeld || trigger > 0.55f) && gunAmmo > 0 && Time.time >= nextGun) FireGun();
             if (bHeld && !rocketHeldLast && rockets > 0 && Time.time >= nextRocket) FireRocket();
             rocketHeldLast = bHeld;
             if (!aHeld && !bHeld) return;
@@ -56,11 +57,11 @@ namespace MayhemVR
                 if (Time.unscaledTime > nextHudVoice) { UI.ShowWarning("CANNON DRY", new Color(1f, 0.4f, 0.2f), 0.7f); nextHudVoice = Time.unscaledTime + 1.2f; }
                 return;
             }
-            Vector3 spread = new Vector3(Random.Range(-0.004f, 0.004f), Random.Range(-0.004f, 0.004f), 1f);
-            Vector3 direction = (View.transform.rotation * spread).normalized;
-            Vector3 origin = View.transform.position;
             Vector3 muzzle = Cockpit.GunMuzzle.position;
-            FindAimHit(origin, direction, 2200f, out Vector3 hitPoint, out ApacheTarget target, out bool terrainHit);
+            Vector3 forward = Cockpit.Root.transform.forward;
+            Vector3 spread = new Vector3(Random.Range(-0.004f, 0.004f), Random.Range(-0.004f, 0.004f), 1f);
+            Vector3 direction = (Quaternion.LookRotation(forward, Vector3.up) * spread).normalized;
+            FindAimHit(muzzle, direction, 2200f, out Vector3 hitPoint, out ApacheTarget target, out bool terrainHit);
             Vector3 endpoint = hitPoint;
             if (target != null)
             {
@@ -84,7 +85,9 @@ namespace MayhemVR
         void FireRocket()
         {
             if (!aimValid) return;
-            FindAimHit(View.transform.position, View.transform.forward, 2300f, out Vector3 point, out ApacheTarget target, out _);
+            FindAimHit(View.transform.position, Cockpit.Root.transform.forward, 2300f, out Vector3 point, out ApacheTarget target, out _);
+            // A completed seeker lock wins over the raw boresight: the rocket goes after the locked target.
+            if (lockProgress >= 1f && lockTarget != null && lockTarget.Alive) target = lockTarget;
             if (target != null && (target.Centre - View.transform.position).sqrMagnitude > 1700f * 1700f) target = null;
             Vector3 aim = target != null ? target.Centre : point;
             Transform pod = (rocketPodSide++ & 1) == 0 ? Cockpit.RocketLeft : Cockpit.RocketRight;
@@ -171,7 +174,7 @@ namespace MayhemVR
                 bullet.Life -= dt;
                 Vfx.TracerLine(previous, bullet.Position, new Color(1f, 0.32f, 0.12f), 0.18f, 0.07f);
                 bool remove = false;
-                if (DistancePointSegment(player, previous, bullet.Position) < 4.8f)
+                if (DistancePointSegment(player, previous, bullet.Position) < 3.4f)
                 {
                     DamagePlayer(bullet.Damage, bullet.Position);
                     Vfx.Impact(bullet.Position, -bullet.Velocity.normalized, 0.8f);
@@ -204,13 +207,21 @@ namespace MayhemVR
         {
             if (World == null) return;
             Vector3 player = PlayerCentre();
+            // Radar horizon: hugging the deck hides the gunship. The radar site (a bonus target) extends the
+            // gunners' reach at altitude; once it is destroyed, only what a gunner can actually see counts.
+            float ground = Mathf.Max(0f, Map.Height(player.x, player.z));
+            float altitude = player.y - ground;
+            float hiding = Mathf.InverseLerp(46f, 8f, altitude); // 1 when low, 0 when high
+            bool radarGuided = !radarDown && World.Radar != null && World.Radar.Alive;
             int active = 0;
             for (int i = 0; i < World.AllTargets.Count; i++)
             {
                 var target = World.AllTargets[i];
                 if (target == null || !target.Alive || !target.Fires || target.Muzzle == null) continue;
-                float range = target.Kind == ApacheTargetKind.RidgeTower ? 1120f : target.Kind == ApacheTargetKind.AntiAir ? 880f : 700f;
-                if (radarDown) range *= 0.88f;
+                float range = target.Kind == ApacheTargetKind.RidgeTower ? 760f : target.Kind == ApacheTargetKind.AntiAir ? 620f : 500f;
+                range *= Mathf.Lerp(1f, 0.32f, hiding);
+                if (!radarGuided) range *= 0.6f;
+                else if (altitude > 55f) range *= 1.1f;
                 float distance = Vector3.Distance(target.Muzzle.position, player);
                 if (distance > range || !HasLineOfSight(target.Muzzle.position, player))
                 {
@@ -244,15 +255,15 @@ namespace MayhemVR
         void FireEnemyBullet(ApacheTarget target, float distance)
         {
             Vector3 origin = target.Muzzle.position;
-            float bulletSpeed = target.Kind == ApacheTargetKind.AntiAir ? 330f : target.Kind == ApacheTargetKind.RidgeTower ? 250f : 280f;
+            float bulletSpeed = target.Kind == ApacheTargetKind.AntiAir ? 250f : target.Kind == ApacheTargetKind.RidgeTower ? 190f : 220f;
             float travel = distance / bulletSpeed;
             Vector3 aim = PlayerCentre() + currentVelocity * travel * 0.65f;
-            float spread = target.Kind == ApacheTargetKind.AntiAir ? 6f : target.Kind == ApacheTargetKind.RidgeTower ? 8f : 10f;
+            float spread = target.Kind == ApacheTargetKind.AntiAir ? 7f : target.Kind == ApacheTargetKind.RidgeTower ? 10f : 12f;
             if (radarDown) spread *= 1.45f;
             if (ridgeCleared) spread *= 1.18f;
             aim += Random.insideUnitSphere * spread;
             Vector3 velocity = (aim - origin).normalized * bulletSpeed;
-            float damage = target.Kind == ApacheTargetKind.AntiAir ? 3.4f : target.Kind == ApacheTargetKind.RidgeTower ? 4.2f : 3.2f;
+            float damage = target.Kind == ApacheTargetKind.AntiAir ? 2.4f : target.Kind == ApacheTargetKind.RidgeTower ? 2.8f : 2.2f;
             liveBullets.Add(new ApacheBullet { Position = origin, Velocity = velocity, Life = travel + 0.65f, Damage = damage });
             lastIncomingShot = Time.time;
             Vfx.Glow(origin, velocity.normalized * 3f, 1.2f, new Color(1f, 0.6f, 0.22f, 1f), 0.10f, 0f, 1f);
@@ -291,7 +302,7 @@ namespace MayhemVR
                 case ApacheTargetKind.RidgeTower:
                     ridgeKills++;
                     UI.ShowSubtitle("RIDGE TOWER DESTROYED   " + ridgeKills + " / " + World.RidgeTowers.Count, 2.8f);
-                    if (ridgeKills == 1) Voice("ApacheAudio/tower_down", "Overlord: good hit. Ridge tower down.", 3.2f);
+                    if (ridgeKills == 1) Voice("ApacheAudio/tower_down", "Overlord: good hit, Firestorm One. Ridge tower down.", 3.2f);
                     break;
                 case ApacheTargetKind.PerimeterTower:
                     UI.ShowSubtitle("PERIMETER GUN DESTROYED", 2.2f);
@@ -332,6 +343,8 @@ namespace MayhemVR
         void DamagePlayer(float amount, Vector3 source)
         {
             if (CurrentState != State.Playing || amount <= 0f) return;
+            // Several gunners can land rounds on the same frame; do not let one volley stack into an instant kill.
+            if (Time.time - lastDamageTime < 0.09f) return;
             health -= amount;
             lastDamageTime = Time.time;
             lastIncomingShot = Time.time;

@@ -86,6 +86,10 @@ namespace MayhemVR
             public float NextShot, TraceUntil, Recoil,NextLaserTick;
             public readonly MayhemLaserCycle Laser=new MayhemLaserCycle();
             public Transform ChargeMeter;public Camera ScopeCamera;public RenderTexture ScopeTexture;public TextMesh ScopeLabel;public Material ScopeSurface;public int ShownZoom;
+            // Where the physical controller is, before any magnetic lock (e.g. on the race wheel) moves the visible hand.
+            // Kept in the rig's local space: the rig may be moved after tracking (the race driver snaps it into the car),
+            // so world positions captured while tracking would be a frame behind.
+            public Vector3 TrackedLocalPosition;public Quaternion TrackedLocalRotation=Quaternion.identity;
         }
         sealed class Bolt
         {
@@ -240,6 +244,7 @@ namespace MayhemVR
             if (headset.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rotation)) view.localRotation = rotation;
             TrackHand(left, XRNode.LeftHand, offset);
             TrackHand(right, XRNode.RightHand, offset);
+            ApplyHandLocks();
         }
         static void TrackHand(Hand hand, XRNode node, Vector3 offset)
         {
@@ -278,9 +283,52 @@ namespace MayhemVR
             }
 #endif
             if (!aimed) q *= Quaternion.Euler(40, 0, 0);
+            hand.TrackedLocalPosition = p + offset;
+            hand.TrackedLocalRotation = q;
             hand.Root.localPosition = p + offset;
             hand.Root.localRotation = q;
         }
+        // ---------------------------------------------------------------- magnetic hand lock (race wheel)
+        readonly Vector3[] handLockPosition = new Vector3[2];
+        readonly Quaternion[] handLockRotation = new Quaternion[2];
+        readonly bool[] handLocked = new bool[2];
+        /// <summary>Where the physical controller is relative to the rig as it is now, ignoring a magnetic lock on the
+        /// visible hand. Re-anchoring through the current parent is essential: the race driver calls SnapRig() after
+        /// tracking, so a world position captured during tracking would be one frame of car movement behind.</summary>
+        public Vector3 TrackedHandPosition(int side)
+        {
+            var hand = side == 0 ? left : right;
+            if (hand == null || hand.Root == null || hand.Root.parent == null) return Vector3.zero;
+            return hand.Root.parent.TransformPoint(hand.TrackedLocalPosition);
+        }
+        public Quaternion TrackedHandRotation(int side)
+        {
+            var hand = side == 0 ? left : right;
+            if (hand == null || hand.Root == null || hand.Root.parent == null) return Quaternion.identity;
+            return hand.Root.parent.rotation * hand.TrackedLocalRotation;
+        }
+        /// <summary>Sticks a visible hand to a world pose (the race wheel rim). It is re-applied after tracking each
+        /// frame and just before rendering, so BeforeRender cannot undo it.</summary>
+        public void LockHand(int side, Vector3 worldPosition, Quaternion worldRotation)
+        {
+            if (side < 0 || side > 1) return;
+            handLockPosition[side] = worldPosition;
+            handLockRotation[side] = worldRotation;
+            handLocked[side] = true;
+            ApplyHandLock(side);
+        }
+        public void UnlockHand(int side)
+        {
+            if (side < 0 || side > 1) return;
+            handLocked[side] = false;
+        }
+        void ApplyHandLock(int side)
+        {
+            if (!handLocked[side]) return;
+            var hand = side == 0 ? left : right;
+            if (hand != null && hand.Root.gameObject.activeInHierarchy) hand.Root.SetPositionAndRotation(handLockPosition[side], handLockRotation[side]);
+        }
+        void ApplyHandLocks() { ApplyHandLock(0); ApplyHandLock(1); }
         void UpdateVR()
         {
             UpdateTrackedPoses();

@@ -28,7 +28,7 @@ namespace MayhemVR
             local.z=Vector3.Dot(outward,board.forward)>0?.11f:-.13f;
             menu.SetPositionAndRotation(board.TransformPoint(local)+outward*.035f,Quaternion.LookRotation(-outward,board.up));
             var rect=menu.GetComponent<RectTransform>();var pixels=rect!=null?rect.sizeDelta:new Vector2(1280,800);float scale=Mathf.Min(size.x*Mathf.Abs(board.lossyScale.x)/pixels.x,size.y*Mathf.Abs(board.lossyScale.y)/pixels.y);menu.localScale=Vector3.one*scale;
-            if(enter){var point=menu.position+outward*5;point.y=board.position.y+.65f;var facing=Quaternion.LookRotation(-outward,Vector3.up).eulerAngles.y;if(marker!=null&&marker.playerSpawn!=null){point=marker.playerSpawn.position;facing=marker.playerSpawn.eulerAngles.y;}player.Teleport(point,facing);player.FaceTowards(menu.position);}
+            if(enter){var point=menu.position+outward*3.4f;point.y=board.position.y+.65f;var facing=Quaternion.LookRotation(-outward,Vector3.up).eulerAngles.y;if(marker!=null&&marker.playerSpawn!=null){point=marker.playerSpawn.position;facing=marker.playerSpawn.eulerAngles.y;}player.Teleport(point,facing);player.FaceTowards(menu.position);}
             return true;
         }
     }

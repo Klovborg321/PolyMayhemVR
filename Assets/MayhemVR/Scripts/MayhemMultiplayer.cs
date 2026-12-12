@@ -138,9 +138,18 @@ namespace MayhemVR
                 manager.NetworkConfig.ConnectionData=Encoding.UTF8.GetBytes(Protocol);ClearSeats();approvedAt.Clear();
                 if(!manager.StartHost()) throw new InvalidOperationException("Could not start host.");
                 Register();roomCode=code;status="Hosting / code "+code;game.Player.LocalDamageEnabled=true;
-                room.Clear();game.EnterRoomLobby(false);SelectMenuTab(PlayTab);SetMenu(true);PublishLobby();voiceStatus="Connecting room voice...";
+                room.Clear();room.Expected=expectedPlayers;
+                if(startAfterHost)
+                {
+                    SelectMenuTab(SetupTab);arcadeDetail=true;status="Wait for "+expectedPlayers+" players (1/"+expectedPlayers+")";SetMenu(true);PublishLobby();
+                }
+                else
+                {
+                    game.EnterRoomLobby(false);SelectMenuTab(PlayTab);SetMenu(true);PublishLobby();
+                }
+                voiceStatus="Connecting room voice...";
             }
-            catch(Exception e) { if(version==operation) { Debug.LogWarning("Co-op hosting failed: "+e);status="Host failed: "+e.Message;game.Player.LocalDamageEnabled=true;manager.Shutdown();ReleaseDirectory(); } }
+            catch(Exception e) { if(version==operation) { startAfterHost=false;Debug.LogWarning("Co-op hosting failed: "+e);status="Host failed: "+e.Message;game.Player.LocalDamageEnabled=true;manager.Shutdown();ReleaseDirectory(); } }
             finally { if(version==operation) busy=false; }
         }
         async void Join()
@@ -172,13 +181,16 @@ namespace MayhemVR
         }
         void ConnectedClient(ulong id)
         {
-            if(manager.IsServer){room.SetReady(id,false);NormalizeSeats();game.AddActor(id);PublishLobby();}
+            if(manager.IsServer){room.SetReady(id,false);NormalizeSeats();game.AddActor(id);PublishLobby();if(startAfterHost)TryAutoStart();}
             if(id==manager.LocalClientId)
             {
-                SelectMenuTab(PlayTab);
+                // The host stays on the setup sheet while the room fills. A joining player stays on the room list
+                // with a "waiting for the host" status; there is no seat board any more.
+                if(manager.IsServer){if(!startAfterHost)SelectMenuTab(PlayTab);}
+                else SelectMenuTab(JoinTab);
                 joining=false;playerNames[id]=LocalDisplayName;voiceWanted=true;voiceRetryAt=0;
                 if(!manager.IsServer)Send(0,new Message{kind="hello",displayName=LocalDisplayName});
-                if(!manager.IsServer) { status="Connected / room "+roomCode+". Press READY when everyone has joined.";SetMenu(true); }
+                if(!manager.IsServer) { status="Connected / room "+roomCode+". Waiting for the host to start.";SetMenu(true); }
                 if(string.IsNullOrEmpty(SavedName))OpenName();
             }
         }
@@ -200,7 +212,7 @@ namespace MayhemVR
             {
                 MayhemVoice.SetMuted(true);MayhemVoice.Leave();micMuted=true;voiceWanted=false;voiceStatus="Voice off";
                 if(manager!=null) manager.Shutdown();
-                room.Clear();ClearSeats();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();lastPose.Clear();approvedAt.Clear();lastWorldJson=lastLobbyJson=null;lastWorldSent=lastLobbySent=0f;roomCode="";ReleaseDirectory();
+                room.Clear();ClearSeats();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();lastPose.Clear();approvedAt.Clear();lastWorldJson=lastLobbyJson=null;lastWorldSent=lastLobbySent=0f;roomCode="";startAfterHost=false;hosting=false;ReleaseDirectory();
                 if(game!=null&&game.Player!=null) { game.Player.ClearPeers();game.Player.LocalDamageEnabled=true;if(resume)game.SetNetworkClient(false); }
                 status="Solo / room closed";
             }
@@ -359,13 +371,13 @@ namespace MayhemVR
             target.GetComponentsInChildren(false,boundsColliders);foreach(var collider in boundsColliders)if(collider.enabled&&!collider.isTrigger){if(!any){bounds=collider.bounds;any=true;}else bounds.Encapsulate(collider.bounds);}
             return bounds;
         }
-        // Host movement check. Movement is a leaky budget: up to 80 m/s on average (a boosted race car) with at most
+        // Host movement check. Movement is a leaky budget: up to 110 m/s on average (a boosted race car) with at most
         // 12 m banked, so a late burst of poses passes but a warp does not. The only jumps accepted outside the budget are
         // to the host's spawn point after a host-confirmed respawn (or UNSTUCK), a small fall-rescue step, and a
         // back-on-track reset to the current race point. Arbitrary old positions are never accepted.
         sealed class MoveTrack{public Vector3 head;public float time,budget=8,lastRecovery;public int spawn=-1;}
         readonly Dictionary<ulong,MoveTrack> lastPose=new Dictionary<ulong,MoveTrack>();
-        const float MaxPoseSpeed=70,MaxPoseBank=8;
+        const float MaxPoseSpeed=110,MaxPoseBank=8;
         bool PoseMovePlausible(ulong id,PoseFrame pose)
         {
             float now=Time.unscaledTime;
@@ -575,6 +587,10 @@ namespace MayhemVR
             }
             if(menuOpen&&Time.unscaledTime>=nextMenuLabels){nextMenuLabels=Time.unscaledTime+.1f;
             RefreshMenuLabels();}
+            // In a race the car keeps moving under the player, so a world-anchored board is left behind (you drive
+            // through it). Keep the board floating in front of the view while it is open during a round.
+            if(menuOpen&&!game.AtMainMenu&&menu!=null)
+            { var view=game.Player.View;if(view!=null){menu.transform.SetPositionAndRotation(view.position+view.forward*3f,view.rotation);menu.transform.localScale=Vector3.one*.0028f;} }
             if(menuOpen||resultsPointer)MenuInput();else pointer.enabled=false;
         }
         void RefreshMenuLabels(){RefreshTabbedLabels();}
@@ -620,7 +636,10 @@ namespace MayhemVR
         {
             if(parent==menu.transform&&pageParent!=null)parent=pageParent;
             var go=new GameObject(name,typeof(RectTransform),typeof(Text));go.transform.SetParent(parent,false);var rect=go.GetComponent<RectTransform>();rect.sizeDelta=size;rect.anchoredPosition=position;
-            var label=go.GetComponent<Text>();label.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");label.fontSize=fontSize;label.alignment=TextAnchor.MiddleCenter;label.color=Color.white;label.text=text;label.raycastTarget=false;return label;
+            var label=go.GetComponent<Text>();label.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");label.fontSize=Mathf.RoundToInt(fontSize*1.15f);label.fontStyle=FontStyle.Bold;label.alignment=TextAnchor.MiddleCenter;label.color=Color.white;label.text=text;label.raycastTarget=false;
+            // A soft shadow thickens the strokes just enough to stop thin text shimmering on the lobby board.
+            var shadow=go.AddComponent<Shadow>();shadow.effectColor=new Color(0f,0f,0f,.28f);shadow.effectDistance=new Vector2(1.4f,-1.4f);
+            return label;
         }
         Text Button(string caption,Vector2 position,Vector2 size,Action action)
         {
