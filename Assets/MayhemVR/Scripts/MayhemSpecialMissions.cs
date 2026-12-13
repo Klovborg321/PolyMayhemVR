@@ -26,7 +26,7 @@ namespace MayhemVR
             zombiePaths.Clear();zombieRouteCache.Clear();ballProp=null;zombieSteps.Clear();previousPaddles.Clear();paddleTimes.Clear();paddleReady.Clear();
             if(Mission==MayhemMission.Football)
             {
-                AddProp(MayhemPropKind.Ball,world.FootballCenter+Vector3.up*2);
+                AddProp(MayhemPropKind.Ball,world.FootballCenter+Vector3.up*(MayhemBeachBallPhysics.BallRadius+1f));
                 for(int team=0;team<2;team++){var goal=AddProp(MayhemPropKind.Goal,world.FootballCenter+world.FootballRotation*(Vector3.forward*(team==0?-world.FootballHalfSize.y:world.FootballHalfSize.y)),-1,team);goal.rotation=world.FootballRotation;}
                 ResetBall();
             }
@@ -82,7 +82,15 @@ namespace MayhemVR
             // A real swing brushes the ball on its way past: accept a fast paddle even when its motion is
             // mostly sideways. Only a slow paddle moving away from the ball is ignored.
             if(Vector3.Dot(velocity-BallVelocity,normal)<.1f&&velocity.magnitude<2.5f)return;
-            BallVelocity=MayhemBeachBallPhysics.Strike(BallVelocity,velocity,normal);
+            // The striking surface is the paddle's flat face; where on that face you connect steers the ball.
+            var faceNormal=rotation*Vector3.right;
+            if(Vector3.Dot(faceNormal,ball.position-end)<0f)faceNormal=-faceNormal;
+            var offset=ball.position-end;
+            var planeFwd=rotation*Vector3.forward;var planeUp=rotation*Vector3.up;
+            float side=Mathf.Clamp(Vector3.Dot(offset,planeFwd)/MayhemBeachBallPhysics.BallRadius,-1f,1f);
+            float vertical=Mathf.Clamp(Vector3.Dot(offset,planeUp)/MayhemBeachBallPhysics.BallRadius,-1f,1f);
+            var aim=(faceNormal+planeFwd*side*.45f+planeUp*vertical*.3f).normalized;
+            BallVelocity=MayhemBeachBallPhysics.Strike(BallVelocity,velocity,aim);
             nextPaddleContact=Elapsed+.1f;Cue(MayhemFeedbackKind.Paddle,ball.position,player,hand:hand);ball.position+=normal*.1f;paddleReady[key]=now+.22f;
         }
         static Vector3 ClosestOnSegment(Vector3 a,Vector3 b,Vector3 point)
@@ -92,7 +100,7 @@ namespace MayhemVR
         }
         void ResetBall()
         {
-            var ball=Ball();if(ball==null)return;ball.position=world.FootballCenter+Vector3.up*2;BallVelocity=Vector3.zero;ballResetUntil=Elapsed+2;
+            var ball=Ball();if(ball==null)return;ball.position=world.FootballCenter+Vector3.up*(MayhemBeachBallPhysics.BallRadius+1f);BallVelocity=Vector3.zero;ballResetUntil=Elapsed+2;
             foreach(var fighter in Fighters.Values){fighter.spawn=FootballSpawn(fighter.team,fighter.id);fighter.position=fighter.spawn+Vector3.up*1.2f;fighter.spawnVersion++;}
         }
         void TickFootball(float dt)
@@ -112,7 +120,7 @@ namespace MayhemVR
                 var delta=BallVelocity*step;float distance=delta.magnitude;float nearest=distance;Vector3 normal=Vector3.zero;
                 if(distance>.00001f)
                 {
-                    int count=game.gameObject.scene.GetPhysicsScene().SphereCast(ball.position,1,delta.normalized,ballHits,distance,~4,QueryTriggerInteraction.Ignore);
+                    int count=game.gameObject.scene.GetPhysicsScene().SphereCast(ball.position,MayhemBeachBallPhysics.BallRadius,delta.normalized,ballHits,distance,~4,QueryTriggerInteraction.Ignore);
                     for(int h=0;h<count;h++)
                     {
                         if(ballHits[h].distance>=nearest)continue; // only the nearest blocker matters: skip the hierarchy lookups for the rest
@@ -125,9 +133,9 @@ namespace MayhemVR
                 }
                 var p=Quaternion.Inverse(world.FootballRotation)*(ball.position-world.FootballCenter);
                 var v=Quaternion.Inverse(world.FootballRotation)*BallVelocity;
-                if(p.y<=1.04f)
+                if(p.y<=MayhemBeachBallPhysics.BallRadius+.04f)
                 {
-                    p.y=1.01f;if(v.y<-1.2f)v.y=-v.y*MayhemBeachBallPhysics.GroundBounce;else if(Mathf.Abs(v.y)<1.2f)v.y=0;
+                    p.y=MayhemBeachBallPhysics.BallRadius+.01f;if(v.y<-1.2f)v.y=-v.y*MayhemBeachBallPhysics.GroundBounce;else if(Mathf.Abs(v.y)<1.2f)v.y=0;
                     var horizontal=Vector3.MoveTowards(new Vector3(v.x,0,v.z),Vector3.zero,MayhemBeachBallPhysics.RollingDeceleration*step);v.x=horizontal.x;v.z=horizontal.z;
                 }
                 if(Mathf.Abs(p.z)>world.FootballHalfSize.y+1&&Mathf.Abs(p.x)<world.FootballGoalHalfWidth&&p.y<world.FootballGoalHeight)

@@ -25,6 +25,7 @@ namespace MayhemVR
                     var go=new GameObject("Beach ball coloured panel "+panel);go.layer=2;go.transform.SetParent(root,false);go.AddComponent<MeshFilter>().sharedMesh=mesh;go.AddComponent<MeshRenderer>().sharedMaterial=Mat("Beach panel "+panel,colours[panel]);
                 }
                 Shape(root,"Inflation valve",PrimitiveType.Sphere,Vector3.up*.99f,new Vector3(.13f,.04f,.13f),white);
+                root.localScale=Vector3.one*MayhemBeachBallPhysics.BallRadius;
                 return true;
             }
             if(kind==MayhemPropKind.Goal)
