@@ -209,7 +209,7 @@ namespace MayhemVR {
    boardPrevious=Control("<",-570,-330,80,56,()=>boardPage=Mathf.Max(0,boardPage-1),30).transform.parent.gameObject;boardNext=Control(">",570,-330,80,56,()=>boardPage++,30).transform.parent.gameObject;boardPrevious.SetActive(false);boardNext.SetActive(false);
    boardName=Control("",0,288,760,56,OpenName,26);var nameImage=boardName.transform.parent.GetComponent<Image>();nameImage.sprite=null;nameImage.type=Image.Type.Simple;
    // The small black circle next to the name: the settings menu (sound and voice) lives behind it.
-   var gear=Control("",560,288,64,64,()=>SelectMenuTab(SoundTab),26);var gearImage=gear.transform.parent.GetComponent<Image>();gearImage.sprite=CircleControl();gearImage.color=Color.black;controlColours[gearImage.GetComponent<Collider>()]=Color.black;
+   var gear=Control("",600,366,56,56,()=>SelectMenuTab(SoundTab),26);var gearImage=gear.transform.parent.GetComponent<Image>();gearImage.sprite=CogSprite();gearImage.type=Image.Type.Simple;gearImage.color=Color.white;controlColours[gearImage.GetComponent<Collider>()]=Color.white;
    boardSoloButton=Control("SOLO",-240,-330,440,90,()=>EnterGame(false),34).transform.parent.gameObject;
    boardOnlineButton=Control("MULTIPLAYER",240,-330,440,90,()=>EnterGame(true),30).transform.parent.gameObject;
    boardSoloButton.SetActive(false);boardOnlineButton.SetActive(false);

@@ -19,8 +19,24 @@ namespace MayhemVR {
   public int MenuPageCount=>tabPages.Count;
   Sprite controlSprite,circleSprite;
   Sprite RoundedControl(){if(controlSprite!=null)return controlSprite;var texture=new Texture2D(48,48,TextureFormat.RGBA32,false);texture.name="Lobby rounded controls";for(int y=0;y<48;y++)for(int x=0;x<48;x++){float dx=Mathf.Max(0,Mathf.Abs(x-23.5f)-13.5f),dy=Mathf.Max(0,Mathf.Abs(y-23.5f)-13.5f);texture.SetPixel(x,y,new Color(1,1,1,Mathf.Clamp01(10.5f-Mathf.Sqrt(dx*dx+dy*dy))));}texture.Apply();controlSprite=Sprite.Create(texture,new Rect(0,0,48,48),Vector2.one*.5f,100,0,SpriteMeshType.FullRect,new Vector4(12,12,12,12));return controlSprite;}
-  /// <summary>A true circle for the small settings button in the top corner.</summary>
+  /// <summary>A true circle for controls that need one.</summary>
   Sprite CircleControl(){if(circleSprite!=null)return circleSprite;var texture=new Texture2D(64,64,TextureFormat.RGBA32,false);texture.name="Lobby circle control";for(int y=0;y<64;y++)for(int x=0;x<64;x++){float d=Mathf.Sqrt((x-31.5f)*(x-31.5f)+(y-31.5f)*(y-31.5f));texture.SetPixel(x,y,new Color(1,1,1,Mathf.Clamp01(32f-d)));}texture.Apply();circleSprite=Sprite.Create(texture,new Rect(0,0,64,64),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);return circleSprite;}
+  Sprite cogSprite;
+  /// <summary>The settings icon: a twelve-tooth gear with a hollow centre, drawn as a white silhouette.</summary>
+  Sprite CogSprite()
+  {
+   if(cogSprite!=null)return cogSprite;
+   var texture=new Texture2D(64,64,TextureFormat.RGBA32,false);texture.name="Lobby cog";
+   for(int y=0;y<64;y++)for(int x=0;x<64;x++)
+   {
+    float dx=x-31.5f,dy=y-31.5f,r=Mathf.Sqrt(dx*dx+dy*dy),a=Mathf.Atan2(dy,dx);
+    float outer=24f+(Mathf.Cos(a*12f)>0.15f?8f:0f);
+    float ring=Mathf.Clamp01(outer-r+.5f);
+    float hole=Mathf.Clamp01(r-8.5f+.5f);
+    texture.SetPixel(x,y,new Color(1,1,1,ring*hole));
+   }
+   texture.Apply();cogSprite=Sprite.Create(texture,new Rect(0,0,64,64),Vector2.one*.5f,100,0,SpriteMeshType.FullRect);return cogSprite;
+  }
   Color NormalControlColor(Collider collider)=>controlColours.TryGetValue(collider,out var c)?c:Color.white;
   Text Caption(string name,string text,float x,float y,float w,float h,int font=30){var t=Label(menu.transform,name,text,new Vector2(x,y),new Vector2(w,h),font);t.color=new Color(.96f,.98f,1f);t.supportRichText=false;return t;}
   Text Control(string caption,float x,float y,float w,float h,Action action,int font=30,MayhemIcons.Kind icon=MayhemIcons.Kind.None){var text=Button(caption,new Vector2(x,y),new Vector2(w,h),()=>{action();nextTabRefresh=0;RefreshTabbedLabels(true);});text.fontSize=font;text.color=Ink;text.supportRichText=false;var image=text.transform.parent.GetComponent<Image>();image.sprite=RoundedControl();image.type=Image.Type.Sliced;image.color=Color.white;controlColours[image.GetComponent<Collider>()]=Color.white;if(icon!=MayhemIcons.Kind.None)MayhemIcons.Attach(text,icon,Mathf.Clamp(h*.5f,20f,52f));return text;}

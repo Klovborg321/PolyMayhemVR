@@ -65,7 +65,7 @@ namespace MayhemVR
         bool resultsPointer;
         string enteredCode="",roomCode="",status="Choose themes, difficulty, and a course.",voiceStatus="Voice off";
         float nextSnapshot,nextPoseSend,connectDeadline,nextMenuLabels;
-        bool menuOpen,menuHeld,triggerHeld,busy,joining,closing,micMuted=true;
+        bool menuOpen,menuHeld,triggerHeld,busy,joining,closing,micMuted=false;
         int operation;
         Collider hover;
         Material pointerMaterial;
@@ -210,7 +210,7 @@ namespace MayhemVR
             if(closing)return;closing=true;++operation;busy=joining=false;
             try
             {
-                MayhemVoice.SetMuted(true);MayhemVoice.Leave();micMuted=true;voiceWanted=false;voiceStatus="Voice off";
+                MayhemVoice.SetMuted(true);MayhemVoice.Leave();micMuted=false;voiceWanted=false;voiceStatus="Voice off";
                 if(manager!=null) manager.Shutdown();
                 room.Clear();ClearSeats();playerNames.Clear();remoteLobby=null;reportedScene="";reportedRun=-1;players.Clear();headHistory.Clear();nextShot.Clear();nextPose.Clear();lasers.Clear();lastPose.Clear();approvedAt.Clear();lastWorldJson=lastLobbyJson=null;lastWorldSent=lastLobbySent=0f;roomCode="";startAfterHost=false;hosting=false;ReleaseDirectory();
                 if(game!=null&&game.Player!=null) { game.Player.ClearPeers();game.Player.LocalDamageEnabled=true;if(resume)game.SetNetworkClient(false); }
@@ -225,9 +225,9 @@ namespace MayhemVR
             lastWorldJson=null;lastLobbyJson=null;lastWorldSent=lastLobbySent=0f;
             if(game!=null&&game.Player!=null)game.Player.ClearPeers();
         }
-        // Voice: everyone in a room joins voice automatically with the mic muted, so they can listen straight away.
-        // MIC ON / OFF only toggles the microphone. In matches the channel is positional (voices come from avatars),
-        // and in team PvP each team gets its own channel so the other team cannot hear call-outs.
+        // Voice: everyone in a room joins voice automatically with the mic ON by default (speech first); the
+        // MIC button mutes it. In matches the channel is positional (voices come from avatars), and in team PvP
+        // each team gets its own channel so the other team cannot hear call-outs.
         bool voiceWanted,voiceJoining;float nextVoiceCheck,nextVoicePosition,voiceRetryAt;
         void ToggleVoice()
         {
@@ -260,6 +260,10 @@ namespace MayhemVR
             try
             {
                 if(!MayhemVoice.Active)voiceStatus="Connecting room voice...";
+#if UNITY_ANDROID && !UNITY_EDITOR
+                if(!micMuted&&!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Microphone))
+                    UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Microphone);
+#endif
                 MayhemVoice.SetMuted(micMuted);
                 bool ok=await MayhemVoice.Join(room,manager.LocalClientId,positional);
                 if(version!=operation||!Connected)return;
