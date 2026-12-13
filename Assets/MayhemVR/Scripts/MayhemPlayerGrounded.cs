@@ -87,8 +87,9 @@ namespace MayhemVR
             }
             if(fallSpeed>=0&&GroundAt(GroundFeet,.30f,.35f,out float floor)&&transform.position.y-floor<=.20f)
             {var p=transform.position;p.y=floor+.05f;transform.position=p;fallSpeed=0;jumping=false;lastSafeGround=p;hasSafeGround=true;return;}
-            // Fell through the floor or off the map: put the player back where they last stood.
-            if(hasSafeGround&&transform.position.y<lastSafeGround.y-12){transform.position=lastSafeGround+Vector3.up*.1f;fallSpeed=0;jumping=false;lastPhysicalFeet=GroundFeet;return;}
+            // Fell through the floor or off the map: put the player back where they last stood. A long drop with
+            // ground still underneath (jumping off a crane) is a normal fall, not a respawn.
+            if(hasSafeGround&&transform.position.y<lastSafeGround.y-12f&&!GroundAt(GroundFeet,2,60,out _)){transform.position=lastSafeGround+Vector3.up*.1f;fallSpeed=0;jumping=false;lastPhysicalFeet=GroundFeet;return;}
             fallSpeed=Mathf.Min(18,fallSpeed+9.81f*dt);groundGravityMove=true;
             float beforeY=transform.position.y;try{MoveThroughCity(Vector3.down*fallSpeed*dt);}finally{groundGravityMove=false;}
             if(fallSpeed<0&&transform.position.y-beforeY< -fallSpeed*dt*.2f)fallSpeed=0;

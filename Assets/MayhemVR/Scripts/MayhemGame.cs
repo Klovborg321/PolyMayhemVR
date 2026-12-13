@@ -268,6 +268,7 @@ namespace MayhemVR
             for(int i=0;i<sparks.Length;i++){if(sparkLife[i]<=0)continue;sparkLife[i]-=Time.deltaTime;sparks[i].SetActive(sparkLife[i]>0);if(sparkLife[i]<=0)continue;sparks[i].transform.position+=sparkVelocity[i]*Time.deltaTime;sparkVelocity[i]+=Vector3.down*Time.deltaTime*3;sparks[i].transform.localScale=Vector3.one*Mathf.Max(.015f,sparkLife[i]*.18f);}
             if(Match!=null){foreach(var other in Match.Fighters.Values)if(other.id!=LocalId)player.SetPeerState(other.id,other.Alive,Match.Friendly(LocalId,other.id));}
             else if(remote?.match?.fighters!=null&&fighter!=null)foreach(var other in remote.match.fighters)if(other.id!=LocalId)player.SetPeerState(other.id,other.Alive,remote.match.mode==0||MayhemRules.TeamPlay((MayhemMission)remote.match.mission,true,remote.match.teamDeathmatch)&&other.team==fighter.team);
+            player.SetPeerNameTags(AtMainMenu);
             ProcessFeedback();UpdateCourseAudio();ProcessFlagAlerts(fighter);
             UpdateHud(fighter);
 #if ENABLE_INPUT_SYSTEM

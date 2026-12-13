@@ -23,6 +23,8 @@ namespace MayhemVR
         public bool rtb;
         public bool radarDown;
         public bool aimValid;
+        public float aimYaw;
+        public float aimPitch;
         public bool lowAltitude;
         public bool radarMasked;
         public bool takingFire;
@@ -477,6 +479,14 @@ namespace MayhemVR
             if (reticleHorizontal != null) reticleHorizontal.color = reticleColour;
             if (reticleVertical != null) reticleVertical.color = reticleColour;
             if (reticleDot != null) reticleDot.color = reticleColour;
+            if (reticleCanvas != null)
+            {
+                // The sight follows the right controller; the turret aims where the reticle sits.
+                float d = 0.55f;
+                reticleCanvas.transform.localPosition = new Vector3(
+                    Mathf.Tan(Mathf.Clamp(state.aimYaw, -35f, 35f) * Mathf.Deg2Rad) * d,
+                    eyeHeight + Mathf.Tan(Mathf.Clamp(state.aimPitch, -25f, 25f) * Mathf.Deg2Rad) * d, d);
+            }
             UpdateLockReticle(state);
             string warning = warningUntil > Time.unscaledTime ? warningValue : "";
             if (string.IsNullOrEmpty(warning))

@@ -499,6 +499,8 @@ namespace MayhemVR
                 var spin=body.angularVelocity;var around=Vector3.Dot(spin,normal);body.angularVelocity=spin+normal*((yawRate-around)*Mathf.Min(1,10*Time.fixedDeltaTime)*grip);
             }
             else speed=Vector3.Dot(v,car.forward);
+            // A car launched by a bump should come back down quickly, not float like it is weightless.
+            if(grounded==0){var air=body.linearVelocity;if(air.y>1.5f){air.y=Mathf.MoveTowards(air.y,1.5f,25f*Time.fixedDeltaTime);body.linearVelocity=air;}body.AddForce(Vector3.down*body.mass*7f,ForceMode.Force);}
             // Keeps the car upright, firmly in the air and gently on the ground.
             var level=Vector3.Cross(car.up,Vector3.up);body.AddTorque(level*body.mass*(grounded>0?4:12),ForceMode.Force);
             body.AddForce(-v*v.magnitude*.25f);
@@ -507,9 +509,9 @@ namespace MayhemVR
         /// front-end hit into a large upward velocity, which at boost speed threw the car clean off the map.</summary>
         public void HardImpact(Collision collision)
         {
-            if(body==null||collision.relativeVelocity.magnitude<10f)return;
+            if(body==null||collision.relativeVelocity.magnitude<5f)return;
             var v=body.linearVelocity;
-            if(v.y>3f){v.y=3f;body.linearVelocity=v;}
+            if(v.y>1.5f){v.y=1.5f;body.linearVelocity=v;}
         }
         void LateUpdate()
         {

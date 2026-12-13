@@ -58,7 +58,7 @@ namespace MayhemVR
                 return;
             }
             Vector3 muzzle = Cockpit.GunMuzzle.position;
-            Vector3 forward = Cockpit.Root.transform.forward;
+            Vector3 forward = Cockpit.GunPivot != null ? Cockpit.GunPivot.forward : Cockpit.Root.transform.forward;
             Vector3 spread = new Vector3(Random.Range(-0.004f, 0.004f), Random.Range(-0.004f, 0.004f), 1f);
             Vector3 direction = (Quaternion.LookRotation(forward, Vector3.up) * spread).normalized;
             FindAimHit(muzzle, direction, 2200f, out Vector3 hitPoint, out ApacheTarget target, out bool terrainHit);
@@ -85,7 +85,8 @@ namespace MayhemVR
         void FireRocket()
         {
             if (!aimValid) return;
-            FindAimHit(View.transform.position, Cockpit.Root.transform.forward, 2300f, out Vector3 point, out ApacheTarget target, out _);
+            Vector3 sight = Cockpit.GunPivot != null ? Cockpit.GunPivot.forward : Cockpit.Root.transform.forward;
+            FindAimHit(View.transform.position, sight, 2300f, out Vector3 point, out ApacheTarget target, out _);
             // A completed seeker lock wins over the raw boresight: the rocket goes after the locked target.
             if (lockProgress >= 1f && lockTarget != null && lockTarget.Alive) target = lockTarget;
             if (target != null && (target.Centre - View.transform.position).sqrMagnitude > 1700f * 1700f) target = null;

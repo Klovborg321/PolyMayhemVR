@@ -7,7 +7,7 @@ namespace MayhemVR {
   readonly List<Text> roomHostCells=new List<Text>(),roomGameCells=new List<Text>(),roomMapCells=new List<Text>(),roomFreeCells=new List<Text>();
   readonly List<GameObject> roomRowObjects=new List<GameObject>();Text roomsEmpty;
   Text[] navLabels;Text mapPageLabel,footer,partyHeading,codeEntry,volumeEffects,volumeVoice,volumeMusic;
-  GameObject offlinePanel,onlinePanel,keyPage;Text onlineStart,soloButtonText,voiceStatusLabel,nameButton,partyNameButton;int activeMenuTab,mapPage,detailTab;float nextTabRefresh,nextRoomRefresh;bool editingHostCode,editingName;string enteredName="";
+  GameObject offlinePanel,onlinePanel,keyPage;Text onlineStart,soloButtonText,quitSolo,quitOnline,roomCodeButton,voiceStatusLabel,nameButton,partyNameButton;int activeMenuTab,mapPage,detailTab;float nextTabRefresh,nextRoomRefresh;bool editingHostCode,editingName;string enteredName="";
   // Three screens: the game board, the online room list, and the setup sheet. Settings is a separate menu behind the
   // small black circle next to the name. hosting = the setup sheet is preparing a room to host.
   bool hosting,startAfterHost;int expectedPlayers=4;float nextAutoStart;Text detailPlayers;
@@ -59,18 +59,21 @@ namespace MayhemVR {
    selectedPrevious=Control("<",125,-348,55,52,()=>{selectedPage=Mathf.Max(0,selectedPage-1);},28).transform.parent.gameObject;selectedNext=Control(">",202,-348,55,52,()=>{selectedPage++;},28).transform.parent.gameObject;
    Control("ADD ALL",452,-348,294,52,()=>{if(CanConfigure){for(int course=1;course<=game.CourseCount;course++)game.Session.SetCourse(course,true);Changed();}},24);
    availablePrevious=Control("<",365,-296,115,40,()=>{mapPage=Mathf.Max(0,mapPage-1);},26).transform.parent.gameObject;availableNext=Control(">",537,-296,115,40,()=>{mapPage++;},26).transform.parent.gameObject;
-   pageParent=tabPages[PlayTab].transform;offlinePanel=NewPanel("Solo or host");pageParent=offlinePanel.transform;
-   soloButtonText=Control("PLAY SOLO",0,115,560,104,()=>{if(!game.AtMainMenu){CloseForMatch();return;}if(game.StartSelectedSession(true))SetMenu(false);else status=game.MenuError;},36,MayhemIcons.Kind.Play);
-   unstuckSolo=Control("UNSTUCK",0,-10,560,80,Unstuck,30).transform.parent.gameObject;
+   pageParent=tabPages[PlayTab].transform;Group("Pause group",0,0,1160,600,new Color(.10f,.30f,.42f,.45f));
+   offlinePanel=NewPanel("Solo or host");pageParent=offlinePanel.transform;
+   soloButtonText=Control("PLAY SOLO",0,115,560,104,()=>{if(!game.AtMainMenu){CloseForMatch();return;}if(game.StartSelectedSession(true))SetMenu(false);else status=game.MenuError;},36);
+   quitSolo=Secondary("QUIT TO LOBBY",0,-20,560,96,()=>game.ReturnToMenu(),30);
+   unstuckSolo=Secondary("UNSTUCK",0,-140,560,72,Unstuck,24).transform.parent.gameObject;
    expectedText=Caption("Expected","",0,0,10,10,10);expectedText.gameObject.SetActive(false);
    lobbyNoRoom=NewPanel("No lobby yet");pageParent=lobbyNoRoom.transform;Caption("No lobby","You are not in an online lobby yet.",0,150,1160,60,34);Caption("No lobby hint","Pick a game on GAMES, then PLAY ONLINE. If nobody has a room for it,\nyou become the host automatically; otherwise pick a room from the list.",0,55,1160,110,28);pageParent=offlinePanel.transform;
-   publicText=Control("",-310,-130,560,82,()=>{if(CanConfigure){publicRoom=!publicRoom;PublishLobby();}},30,MayhemIcons.Kind.Globe);Control("SET ROOM CODE",310,-130,560,82,()=>OpenCode(true),30,MayhemIcons.Kind.Key);
+   publicText=Control("",-310,-130,560,82,()=>{if(CanConfigure){publicRoom=!publicRoom;PublishLobby();}},30);roomCodeButton=Control("SET ROOM CODE",310,-130,560,82,()=>OpenCode(true),30);
    codeText=Caption("Room code","",-310,-246,560,72,28);nameButton=Control("",310,-246,560,72,OpenName,28,MayhemIcons.Kind.User);
    pageParent=tabPages[PlayTab].transform;onlinePanel=NewPanel("Joined party");pageParent=onlinePanel.transform;
    partyHeading=Caption("Party","",0,180,1160,56,30);
-   unstuckOnline=Control("UNSTUCK",0,-205,370,52,Unstuck,24,MayhemIcons.Kind.Up).transform.parent.gameObject;
+   quitOnline=Secondary("QUIT TO LOBBY",0,-50,520,84,()=>game.ReturnToMenu(),28);
+   unstuckOnline=Secondary("UNSTUCK",0,-160,520,72,Unstuck,24).transform.parent.gameObject;
    CreateArcadeLobby(onlinePanel.transform);pageParent=onlinePanel.transform;
-   readyButtonText=Control("CHANGE GAME",-400,-263,350,76,()=>{if(IsHost&&!game.AtMainMenu){game.ReturnToMenu();return;}if(IsHost&&game.AtMainMenu){arcadeDetail=PickedGame!=null;SelectMenuTab(SetupTab);}},30,MayhemIcons.Kind.Refresh);onlineStart=Control("START MATCH",0,-263,390,76,()=>{if(game.AtMainMenu)StartRoom();else CloseForMatch();},32,MayhemIcons.Kind.Flag);Control("LEAVE",420,-263,310,76,()=>Leave(true),28,MayhemIcons.Kind.Exit);
+   readyButtonText=Control("CHANGE GAME",-400,-263,350,76,()=>{if(IsHost&&!game.AtMainMenu){game.ReturnToMenu();return;}if(IsHost&&game.AtMainMenu){arcadeDetail=PickedGame!=null;SelectMenuTab(SetupTab);}},30,MayhemIcons.Kind.Refresh);onlineStart=Control("START MATCH",0,60,520,96,()=>{if(game.AtMainMenu)StartRoom();else CloseForMatch();},32);Control("LEAVE",420,-263,310,76,()=>Leave(true),28,MayhemIcons.Kind.Exit);
    pageParent=tabPages[JoinTab].transform;
    Group("Rooms table group",0,15,1160,450,new Color(.10f,.30f,.42f,.45f));
    Group("Rooms actions group",0,-280,1160,120,new Color(.08f,.24f,.34f,.55f));
@@ -157,7 +160,8 @@ namespace MayhemVR {
    for(int i=0;i<navLabels.Length;i++){tabPages[i].SetActive(!keyboard&&activeMenuTab==i);Tint(navLabels[i],activeMenuTab==i);}
    footer.gameObject.SetActive(!keyboard);footer.text=busy||joining||status.Contains("failed:")||status.StartsWith("Wait for ")||status.StartsWith("Disconnected")||status.StartsWith("Connection lost")||status.StartsWith("Join timed out")||!string.IsNullOrEmpty(game.MenuError)?(string.IsNullOrEmpty(game.MenuError)?status:game.MenuError):"";footer.gameObject.SetActive(footer.gameObject.activeSelf&&footer.text.Length>0);LayoutNav(keyboard);
    RefreshCourseSetup();RefreshArcade(keyboard);
-   unstuckSolo.SetActive(!game.AtMainMenu);unstuckOnline.SetActive(!game.AtMainMenu);soloButtonText.text=game.AtMainMenu?"PLAY SOLO":"RESUME";offlinePanel.SetActive(!Connected);onlinePanel.SetActive(Connected);expectedText.text=room.Expected+" / 8";publicText.text=publicRoom?"PUBLIC ROOM":"PRIVATE ROOM";codeText.text="ROOM CODE: "+(enteredCode.Length>0?enteredCode:"AUTOMATIC");nameButton.text="YOUR NAME: "+LocalDisplayName;
+   bool inRound=!game.AtMainMenu;offlinePanel.SetActive(!Connected);onlinePanel.SetActive(Connected);soloButtonText.text=inRound?"RESUME":"PLAY SOLO";unstuckSolo.SetActive(inRound);unstuckOnline.SetActive(inRound);if(quitSolo!=null)quitSolo.transform.parent.gameObject.SetActive(inRound);if(quitOnline!=null)quitOnline.transform.parent.gameObject.SetActive(inRound);
+   if(publicText!=null)publicText.transform.parent.gameObject.SetActive(false);if(roomCodeButton!=null)roomCodeButton.transform.parent.gameObject.SetActive(false);if(codeText!=null)codeText.gameObject.SetActive(false);if(nameButton!=null)nameButton.transform.parent.gameObject.SetActive(false);if(lobbyNoRoom!=null)lobbyNoRoom.SetActive(false);if(expectedText!=null)expectedText.gameObject.SetActive(false);if(partyHeading!=null)partyHeading.gameObject.SetActive(false);if(readyButtonText!=null)readyButtonText.transform.parent.gameObject.SetActive(false);
    if(Connected)onlineStart.text=!game.AtMainMenu?"RESUME":IsHost?"START GAME":"WAITING FOR HOST";
    roomsEmpty.gameObject.SetActive(foundRooms.Count==0);
    for(int i=0;i<roomRowObjects.Count;i++){int n=roomPage*4+i;bool exists=n<foundRooms.Count;roomRowObjects[i].SetActive(exists);if(!exists)continue;var room=foundRooms[n];roomHostCells[i].text=room.host;roomGameCells[i].text=string.IsNullOrEmpty(room.arcade)?"":MayhemArcade.Title(room.arcade);roomMapCells[i].text=string.IsNullOrEmpty(room.stages)?"":room.stages;if(roomMapCells[i].text.Length>26)roomMapCells[i].text=roomMapCells[i].text.Substring(0,24)+"...";roomFreeCells[i].text=room.free>0?room.free+" free":"FULL";var image=roomRowObjects[i].GetComponent<Image>();var colour=n==selectedRoom?Selected:(i%2==0?Color.white:new Color(.86f,.92f,.96f));image.color=colour;controlColours[image.GetComponent<Collider>()]=colour;}

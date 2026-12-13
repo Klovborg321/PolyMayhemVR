@@ -754,11 +754,18 @@ namespace MayhemVR
         }
         public void SetPeerState(ulong id,bool alive,bool friendly)
         {
-            if(!peers.TryGetValue(id,out var peer))return;peer.Root.gameObject.SetActive(alive);peer.Friendly=friendly;if(peer.Tag!=null)peer.Tag.color=friendly?FriendTag:EnemyTag;
+            if(!peers.TryGetValue(id,out var peer))return;peer.Root.gameObject.SetActive(alive);peer.Friendly=friendly;if(peer.Tag!=null){peer.Tag.color=friendly?FriendTag:EnemyTag;peer.Tag.gameObject.SetActive(peerNamesVisible);}
             if(peer.Visor!=null){if(teamBlock==null)teamBlock=new MaterialPropertyBlock();var color=friendly?Color.cyan:new Color(1,.15f,.12f);teamBlock.SetColor("_BaseColor",color);teamBlock.SetColor("_Color",color);peer.Visor.SetPropertyBlock(teamBlock);}
         }
         MaterialPropertyBlock teamBlock;
         static readonly Color FriendTag=new Color(.55f,1f,1f),EnemyTag=new Color(1f,.45f,.4f);
+        bool peerNamesVisible;
+        /// <summary>Lobby only: during a round a floating tag gives away anyone trying to hide.</summary>
+        public void SetPeerNameTags(bool visible)
+        {
+            if(peerNamesVisible==visible)return;peerNamesVisible=visible;
+            foreach(var peer in peers.Values)if(peer.Tag!=null)peer.Tag.gameObject.SetActive(visible);
+        }
         /// <summary>Name tag floating over a remote player's head; it turns to face the viewer every frame.</summary>
         public void SetPeerName(ulong id,string name)
         {
@@ -769,7 +776,7 @@ namespace MayhemVR
                 peer.Tag=go.AddComponent<TextMesh>();peer.Tag.anchor=TextAnchor.LowerCenter;peer.Tag.alignment=TextAlignment.Center;
                 peer.Tag.fontSize=64;peer.Tag.characterSize=.022f;peer.Tag.fontStyle=FontStyle.Bold;
             }
-            peer.Tag.text=name;peer.Tag.color=peer.Friendly?FriendTag:EnemyTag;
+            peer.Tag.text=name;peer.Tag.color=peer.Friendly?FriendTag:EnemyTag;peer.Tag.gameObject.SetActive(peerNamesVisible);
         }
         public void SetLocalTeam(int team,bool teamMode,bool protectedSpawn)
         {

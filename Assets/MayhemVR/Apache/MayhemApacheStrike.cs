@@ -58,12 +58,15 @@ namespace MayhemVR
         // Desktop look and input.
         float lookYaw, lookPitch;
         bool desktopFireHeld, desktopRocketHeld;
-        const float MaxSpeed = 74f;
-        const float MaxClimb = 19f;
-        const float MaxYawRate = 95f;
+        const float MaxSpeed = 60f;
+        const float MaxClimb = 16f;
+        const float MaxYawRate = 80f;
+        const float MaxStrafe = 16f;
 
         // Flight state.
-        float yaw, yawRate, speed, throttle, verticalSpeed, pitchVisual, rollVisual, gunRecoil;
+        float yaw, yawRate, speed, strafeSpeed, throttle, verticalSpeed, pitchVisual, rollVisual, gunRecoil;
+        float aimYaw, aimPitch; // turret offset, from the right controller pointer
+        bool tiltCentred;
         Vector3 currentVelocity;
         float shake, crashTimer;
         bool lowAltitude;
@@ -345,7 +348,7 @@ namespace MayhemVR
         {
             yield return new WaitForSecondsRealtime(6.5f);
             if (CurrentState != State.Playing) yield break;
-            UI.ShowSubtitle("TRIGGER / A = 30MM CANNON     B = ROCKETS\nTILT THE RIGHT CONTROLLER TO FLY     HOLD THE NOSE ON A TARGET TO LOCK", 6f);
+            UI.ShowSubtitle("A / TRIGGER = 30MM CANNON     GRIP / B = ROCKETS\nLEFT STICK = ALTITUDE     RIGHT STICK = SPEED + STRAFE     TWIST RIGHT CONTROLLER = TURN     TILT IT = SPEED", 6f);
         }
 
         // ---------------------------------------------------------------- input
@@ -431,6 +434,9 @@ namespace MayhemVR
             {
                 a |= rightDevice.TryGetFeatureValue(CommonUsages.primaryButton, out bool pa) && pa;
                 b |= rightDevice.TryGetFeatureValue(CommonUsages.secondaryButton, out bool pb) && pb;
+                // Rockets are on the grip (B still works as a fallback).
+                b |= rightDevice.TryGetFeatureValue(CommonUsages.gripButton, out bool pg) && pg;
+                b |= rightDevice.TryGetFeatureValue(CommonUsages.grip, out float grip) && grip > 0.55f;
                 stick |= rightDevice.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool ps) && ps;
                 menu |= rightDevice.TryGetFeatureValue(CommonUsages.menuButton, out bool prm) && prm;
             }
@@ -447,8 +453,10 @@ namespace MayhemVR
             {
                 var ba = right.TryGetChildControl<UnityEngine.InputSystem.Controls.ButtonControl>("primaryButton");
                 var bb = right.TryGetChildControl<UnityEngine.InputSystem.Controls.ButtonControl>("secondaryButton");
+                var bg = right.TryGetChildControl<UnityEngine.InputSystem.Controls.ButtonControl>("gripButton");
+                var bgAxis = right.TryGetChildControl<UnityEngine.InputSystem.Controls.AxisControl>("grip");
                 var bs = right.TryGetChildControl<UnityEngine.InputSystem.Controls.ButtonControl>("primary2DAxisClick");
-                a |= ba != null && ba.isPressed; b |= bb != null && bb.isPressed; stick |= bs != null && bs.isPressed;
+                a |= ba != null && ba.isPressed; b |= bb != null && bb.isPressed; b |= bg != null && bg.isPressed; b |= bgAxis != null && bgAxis.ReadValue() > 0.55f; stick |= bs != null && bs.isPressed;
             }
             if (left != null)
             {
@@ -726,40 +734,46 @@ namespace MayhemVR
         // ---------------------------------------------------------------- flight
         void UpdateFlight(float dt)
         {
-            // Left stick: forward / reverse speed. Right stick X: turn. Right stick Y: altitude.
-            // Tilting the right controller flies it like a cyclic: forward/back is speed, left/right turns.
-            // Click the right stick to re-centre the tilt if your arm drifts.
-            float tiltSpeed = -TiltAxis(controllerTilt, tiltBaseline, 5f, 28f);
-            float tiltTurn = TiltAxis(controllerRoll, rollBaseline, 5f, 28f);
-            float speedInput = Mathf.Clamp(Deadzone(leftStick.y, 0.08f) + tiltSpeed, -1f, 1f);
-            float turnInput = Mathf.Clamp(Deadzone(rightStick.x, 0.08f) + tiltTurn, -1f, 1f);
-            float climbInput = Deadzone(rightStick.y, 0.1f);
+            // Left stick is ALTITUDE ONLY. Right stick is speed (Y) and strafe (X); twisting the right
+            // controller turns on the spot, and tilting it up/down also trims speed.
+            if(!tiltCentred&&rightTracked){tiltBaseline=controllerTilt;rollBaseline=controllerRoll;tiltCentred=true;}
+            float tiltSpeed = -TiltAxis(controllerTilt, tiltBaseline, 4f, 26f);
+            float tiltTurn = TiltAxis(controllerRoll, rollBaseline, 8f, 30f);
+            float speedInput = Mathf.Clamp(Deadzone(rightStick.y, 0.08f) + tiltSpeed, -1f, 1f);
+            float strafeInput = Deadzone(rightStick.x, 0.08f);
+            float turnInput = tiltTurn;
+            float climbInput = Deadzone(leftStick.y, 0.1f);
 
             float targetSpeed = speedInput * MaxSpeed * (speedInput < 0f ? 0.55f : 1f);
-            float speedAccel = Mathf.Abs(targetSpeed) > Mathf.Abs(speed) ? 12f : 8f;
+            float speedAccel = Mathf.Abs(targetSpeed) > Mathf.Abs(speed) ? 10f : 7f;
             speed = Mathf.MoveTowards(speed, targetSpeed, speedAccel * dt);
 
+            float strafeTarget = strafeInput * MaxStrafe;
+            float strafeAccel = Mathf.Abs(strafeTarget) > Mathf.Abs(strafeSpeed) ? 10f : 7f;
+            strafeSpeed = Mathf.MoveTowards(strafeSpeed, strafeTarget, strafeAccel * dt);
+
             float targetYawRate = turnInput * MaxYawRate;
-            float yawAccel = Mathf.Abs(targetYawRate) > Mathf.Abs(yawRate) ? 190f : 130f;
+            float yawAccel = Mathf.Abs(targetYawRate) > Mathf.Abs(yawRate) ? 120f : 80f;
             yawRate = Mathf.MoveTowards(yawRate, targetYawRate, yawAccel * dt);
             yaw += yawRate * dt;
 
             float targetClimb = climbInput * MaxClimb;
-            float climbAccel = Mathf.Abs(climbInput) > 0.01f ? 12f : 8f;
+            float climbAccel = Mathf.Abs(climbInput) > 0.01f ? 10f : 7f;
             verticalSpeed = Mathf.MoveTowards(verticalSpeed, targetClimb, climbAccel * dt);
 
-            float power = Mathf.Clamp01(Mathf.Abs(speed) / MaxSpeed + Mathf.Abs(climbInput) * 0.2f);
+            float power = Mathf.Clamp01(Mathf.Abs(speed) / MaxSpeed + Mathf.Abs(climbInput) * 0.2f + Mathf.Abs(strafeSpeed) / MaxStrafe * 0.15f);
             throttle = Mathf.MoveTowards(throttle, power, dt * 0.7f);
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            Vector3 move = forward * speed * dt + Vector3.up * verticalSpeed * dt;
+            Vector3 side = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            Vector3 move = forward * speed * dt + side * strafeSpeed * dt + Vector3.up * verticalSpeed * dt;
             Vector3 before = Cockpit.Root.transform.position;
             Cockpit.Root.transform.position += move;
             currentVelocity = (Cockpit.Root.transform.position - before) / Mathf.Max(0.0001f, dt);
 
             // Visual bank and pitch make the cockpit feel alive without moving the flight vector.
             float targetPitch = -climbInput * 6f - speed / MaxSpeed * 2.5f;
-            float targetRoll = -Mathf.Clamp(yawRate / MaxYawRate, -1f, 1f) * 22f;
+            float targetRoll = -Mathf.Clamp(yawRate / MaxYawRate, -1f, 1f) * 22f - Mathf.Clamp(strafeSpeed / MaxStrafe, -1f, 1f) * 8f;
             pitchVisual = Mathf.Lerp(pitchVisual, targetPitch, dt * 5f);
             rollVisual = Mathf.Lerp(rollVisual, targetRoll, dt * 6f);
             Cockpit.Root.transform.rotation = Quaternion.Euler(pitchVisual, yaw, rollVisual);
@@ -778,6 +792,7 @@ namespace MayhemVR
                 if (Time.unscaledTime > nextHudVoice) { UI.ShowWarning("LEAVING AO", new Color(1f, 0.72f, 0.2f), 1.2f); nextHudVoice = Time.unscaledTime + 2f; }
             }
             Cockpit.Root.transform.position = p;
+            AvoidTargets();
             missionTime += dt;
             if (health < maxHealth && Time.time - lastDamageTime > 6.5f)
                 health = Mathf.MoveTowards(health, maxHealth, dt * 2.4f);
@@ -793,17 +808,50 @@ namespace MayhemVR
             return Mathf.Sign(delta) * Mathf.Clamp01((magnitude - dead) / Mathf.Max(1f, range));
         }
 
+        /// <summary>The aircraft is moved by hand, not by physics: keep the cockpit out of silos and towers so
+        /// you cannot strafe sideways and end up inside one.</summary>
+        void AvoidTargets()
+        {
+            if (World == null) return;
+            var pos = Cockpit.Root.transform.position;
+            foreach (var target in World.AllTargets)
+            {
+                if (target == null || !target.Alive || target.Collider == null) continue;
+                var b = target.Collider.bounds;
+                if (pos.y > b.max.y + 3f || pos.y < b.min.y - 1f) continue;
+                var centre = b.center; centre.y = pos.y;
+                var away = pos - centre; away.y = 0f;
+                float reach = Mathf.Max(b.extents.x, b.extents.z) + 4f;
+                if (away.sqrMagnitude >= reach * reach) continue;
+                var dir = away.sqrMagnitude < .0001f ? Vector3.forward : away.normalized;
+                var clear = centre + dir * reach; clear.y = pos.y;
+                Cockpit.Root.transform.position = clear;
+                speed *= .55f; strafeSpeed = 0f;
+                break;
+            }
+        }
+
         void UpdateAim(float dt)
         {
             // Weapons are boresighted on the aircraft's nose, so the crosshair stays fixed in the
             // cockpit instead of chasing wherever the pilot looks.
-            aimValid = true;
-            if (Cockpit.GunPivot != null) Cockpit.GunPivot.localRotation = Quaternion.identity;
+            aimValid = true; aimYaw = aimPitch = 0f;
+            if (rightTracked && pointerPoseValid && Cockpit.Root != null)
+            {
+                // The right controller points the chin turret (both weapons), within its mechanical limits.
+                var local = Quaternion.Inverse(Cockpit.Root.transform.rotation) * pointerDirection;
+                float yawAim = Mathf.Atan2(local.x, Mathf.Abs(local.z) + .0001f) * Mathf.Rad2Deg;
+                float pitchAim = Mathf.Asin(Mathf.Clamp(local.y, -1f, 1f)) * Mathf.Rad2Deg;
+                aimYaw = Mathf.Clamp(yawAim, -35f, 35f);
+                aimPitch = Mathf.Clamp(pitchAim, -25f, 25f);
+            }
+            if (Cockpit.GunPivot != null) Cockpit.GunPivot.localRotation = Quaternion.Euler(-aimPitch, aimYaw, 0f);
             // Right thumbstick click levels the tilt controls wherever the controller is held now.
             if (stickHeld && !stickHeldLast)
             {
                 tiltBaseline = controllerTilt;
                 rollBaseline = controllerRoll;
+                tiltCentred = true;
                 UI.ShowSubtitle("CONTROLS CENTRED", 1.1f);
                 Audio.Beep(0.15f, 1.25f);
             }
@@ -863,7 +911,7 @@ namespace MayhemVR
         void ResetFlight()
         {
             yaw = World != null ? World.SpawnYaw : 0f;
-            yawRate = 0f; speed = 0f; throttle = 0f; verticalSpeed = 0f; pitchVisual = rollVisual = 0f;
+            yawRate = 0f; speed = 0f; strafeSpeed = 0f; throttle = 0f; verticalSpeed = 0f; pitchVisual = rollVisual = 0f; tiltCentred = false;
             currentVelocity = Vector3.zero;
             lookYaw = lookPitch = 0f;
             missionTime = 0f;
@@ -1291,6 +1339,8 @@ namespace MayhemVR
                 rtb = rtb,
                 radarDown = radarDown,
                 aimValid = aimValid,
+                aimYaw = aimYaw,
+                aimPitch = aimPitch,
                 lowAltitude = lowAltitude,
                 radarMasked = radarMasked,
                 takingFire = Time.time - lastIncomingShot < 1.6f,

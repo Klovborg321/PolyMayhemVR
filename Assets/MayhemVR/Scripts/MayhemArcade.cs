@@ -35,8 +35,6 @@ namespace MayhemVR {
     variants=new[]{new MayhemArcadeVariant("Race",MayhemMission.Race,Pvp),new MayhemArcadeVariant("Fastest lap",MayhemMission.FastestLap,Pvp),new MayhemArcadeVariant("Elimination",MayhemMission.Elimination,Pvp),new MayhemArcadeVariant("Battle race",MayhemMission.BattleRace,Pvp),new MayhemArcadeVariant("Team race",MayhemMission.TeamRace,Pvp),new MayhemArcadeVariant("Checkpoint rush",MayhemMission.CheckpointRush,Pvp)}},
    new MayhemArcadeGame{id="paddle",title="PADDLE BALL",blurb="Smash the giant ball into the other team's goal with your paddle. First to three wins.",colour=new Color(.98f,.78f,.18f),pictureScene="Assets/Scenes/Stage_04_football.unity",
     variants=new[]{new MayhemArcadeVariant("Team vs team",MayhemMission.Football,Pvp),new MayhemArcadeVariant("Co-op",MayhemMission.Football,Coop)}},
-   new MayhemArcadeGame{id="deathmatch",title="DEATHMATCH",blurb="Every player for themselves, or two teams. First to ten kills wins.",colour=new Color(.62f,.3f,.85f),pictureScene="Assets/Scenes/Stage_08.unity",
-    variants=new[]{new MayhemArcadeVariant("Free for all",MayhemMission.Deathmatch,Pvp),new MayhemArcadeVariant("Team deathmatch",MayhemMission.Deathmatch,Pvp,true)}},
   };
   public static int IndexOf(string id){for(int i=0;i<Games.Length;i++)if(Games[i].id==id)return i;return -1;}
   public static string Title(string id){int i=IndexOf(id);return i>=0?Games[i].title:"";}
@@ -186,7 +184,7 @@ namespace MayhemVR {
   RawImage detailPicture;GameObject mapPanel,mapPrevious,mapNext;Text mapHeading;readonly List<Text> mapLabels=new List<Text>();readonly List<RawImage> mapPictures=new List<RawImage>();int mapBoardPage;const int MapsPerPage=6;
   Text joinHeading,detailModeHeading,detailTitle,detailBlurb,detailMap,detailMode,detailDifficulty,detailLaps,detailWins,detailSolo,detailOnline,detailFind,boardName;readonly List<Text> variantButtons=new List<Text>();
   readonly List<Text> spotButtons=new List<Text>();Text lobbyBench,lobbyMode,lobbyMap,lobbyDifficulty;
-  const int TilesPerPage=8;
+  const int TilesPerPage=6;
   RawImage Picture(Text button,float inset,float bottom)
   {
    var go=new GameObject("Picture",typeof(RectTransform),typeof(RawImage));var parent=button.transform.parent;go.transform.SetParent(parent,false);go.transform.SetSiblingIndex(0);
@@ -201,11 +199,11 @@ namespace MayhemVR {
    boardActionGroup=Group("Action group",0,-330,940,120,new Color(.08f,.24f,.34f,.55f));boardActionGroup.SetActive(false);
    for(int i=0;i<TilesPerPage;i++)
    {
-    int slot=i;float x=-435+i%4*290,y=70-i/4*200;
-    var label=Control("",x,y,276,180,()=>PickGame(boardPage*TilesPerPage+slot),25);
-    var rect=label.GetComponent<RectTransform>();rect.anchorMin=rect.anchorMax=new Vector2(.5f,0);rect.pivot=new Vector2(.5f,0);rect.sizeDelta=new Vector2(260,38);rect.anchoredPosition=new Vector2(0,4);
-    tilePictures.Add(Picture(label,6,4));
-    var strip=new GameObject("Name strip",typeof(RectTransform),typeof(Image));strip.transform.SetParent(label.transform.parent,false);strip.transform.SetSiblingIndex(1);var sr=strip.GetComponent<RectTransform>();sr.anchorMin=new Vector2(0,0);sr.anchorMax=new Vector2(1,0);sr.pivot=new Vector2(.5f,0);sr.offsetMin=new Vector2(6,4);sr.offsetMax=new Vector2(-6,42);var si=strip.GetComponent<Image>();si.color=new Color(.07f,.14f,.22f,.82f);si.raycastTarget=false;
+    int slot=i;float x=-400+i%3*400,y=60-i/3*230;
+    var label=Control("",x,y,384,220,()=>PickGame(boardPage*TilesPerPage+slot),25);
+    var rect=label.GetComponent<RectTransform>();rect.anchorMin=rect.anchorMax=new Vector2(.5f,0);rect.pivot=new Vector2(.5f,0);rect.sizeDelta=new Vector2(368,44);rect.anchoredPosition=new Vector2(0,6);
+    tilePictures.Add(Picture(label,8,6));
+    var strip=new GameObject("Name strip",typeof(RectTransform),typeof(Image));strip.transform.SetParent(label.transform.parent,false);strip.transform.SetSiblingIndex(1);var sr=strip.GetComponent<RectTransform>();sr.anchorMin=new Vector2(0,0);sr.anchorMax=new Vector2(1,0);sr.pivot=new Vector2(.5f,0);sr.offsetMin=new Vector2(8,6);sr.offsetMax=new Vector2(-8,50);var si=strip.GetComponent<Image>();si.color=new Color(.07f,.14f,.22f,.82f);si.raycastTarget=false;
     label.color=Color.white;label.fontStyle=FontStyle.Bold;label.transform.SetAsLastSibling();tileLabels.Add(label);
    }
    boardPrevious=Control("<",-570,-330,80,56,()=>boardPage=Mathf.Max(0,boardPage-1),30).transform.parent.gameObject;boardNext=Control(">",570,-330,80,56,()=>boardPage++,30).transform.parent.gameObject;boardPrevious.SetActive(false);boardNext.SetActive(false);
