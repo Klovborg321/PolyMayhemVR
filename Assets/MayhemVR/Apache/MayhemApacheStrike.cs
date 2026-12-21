@@ -58,10 +58,10 @@ namespace MayhemVR
         // Desktop look and input.
         float lookYaw, lookPitch;
         bool desktopFireHeld, desktopRocketHeld;
-        const float MaxSpeed = 60f;
-        const float MaxClimb = 16f;
-        const float MaxYawRate = 80f;
-        const float MaxStrafe = 16f;
+        const float MaxSpeed = 75f;
+        const float MaxClimb = 22f;
+        const float MaxYawRate = 100f;
+        const float MaxStrafe = 22f;
 
         // Flight state.
         float yaw, yawRate, speed, strafeSpeed, throttle, verticalSpeed, pitchVisual, rollVisual, gunRecoil;
@@ -472,7 +472,7 @@ namespace MayhemVR
                     float slide = (Keyboard.current.eKey.isPressed ? 1f : 0f) - (Keyboard.current.qKey.isPressed ? 1f : 0f);
                     // Same layout as the sticks: W/S forward/back and A/D turn (right stick), Space/Ctrl climb and Q/E strafe (left stick).
                     if (Mathf.Abs(kx) > 0.01f || Mathf.Abs(ky) > 0.01f) rightStick = new Vector2(kx, ky);
-                    if (Mathf.Abs(slide) > 0.01f || Mathf.Abs(climb) > 0.01f) leftStick = new Vector2(slide, climb);
+                    if (Mathf.Abs(slide) > 0.01f || Mathf.Abs(climb) > 0.01f) leftStick = new Vector2(slide, -climb); // the left stick Y is inverted (pull back to climb)
                     a |= Mouse.current != null && Mouse.current.leftButton.isPressed;
                     b |= Mouse.current != null && Mouse.current.rightButton.isPressed;
                 }
@@ -737,25 +737,26 @@ namespace MayhemVR
             // centre of the stick so small corrections are easy.
             float speedInput = Deadzone(rightStick.y, 0.12f);
             float turnRaw = Deadzone(rightStick.x, 0.12f);
-            float turnInput = turnRaw * Mathf.Lerp(0.45f, 1f, Mathf.Abs(turnRaw));
+            float turnInput = turnRaw * Mathf.Lerp(0.6f, 1f, Mathf.Abs(turnRaw));
             float strafeInput = Deadzone(leftStick.x, 0.12f);
-            float climbInput = Deadzone(leftStick.y, 0.12f);
+            // Flight-stick style: pull the left stick back (down) to climb, push it forward (up) to descend.
+            float climbInput = -Deadzone(leftStick.y, 0.12f);
 
             float targetSpeed = speedInput * MaxSpeed * (speedInput < 0f ? 0.55f : 1f);
-            float speedAccel = Mathf.Abs(targetSpeed) > Mathf.Abs(speed) ? 10f : 7f;
+            float speedAccel = Mathf.Abs(targetSpeed) > Mathf.Abs(speed) ? 24f : 18f;
             speed = Mathf.MoveTowards(speed, targetSpeed, speedAccel * dt);
 
             float strafeTarget = strafeInput * MaxStrafe;
-            float strafeAccel = Mathf.Abs(strafeTarget) > Mathf.Abs(strafeSpeed) ? 10f : 7f;
+            float strafeAccel = Mathf.Abs(strafeTarget) > Mathf.Abs(strafeSpeed) ? 26f : 20f;
             strafeSpeed = Mathf.MoveTowards(strafeSpeed, strafeTarget, strafeAccel * dt);
 
             float targetYawRate = turnInput * MaxYawRate;
-            float yawAccel = Mathf.Abs(targetYawRate) > Mathf.Abs(yawRate) ? 120f : 80f;
+            float yawAccel = Mathf.Abs(targetYawRate) > Mathf.Abs(yawRate) ? 280f : 220f;
             yawRate = Mathf.MoveTowards(yawRate, targetYawRate, yawAccel * dt);
             yaw += yawRate * dt;
 
             float targetClimb = climbInput * MaxClimb;
-            float climbAccel = Mathf.Abs(climbInput) > 0.01f ? 10f : 7f;
+            float climbAccel = Mathf.Abs(climbInput) > 0.01f ? 26f : 20f;
             verticalSpeed = Mathf.MoveTowards(verticalSpeed, targetClimb, climbAccel * dt);
 
             float power = Mathf.Clamp01(Mathf.Abs(speed) / MaxSpeed + Mathf.Abs(climbInput) * 0.2f + Mathf.Abs(strafeSpeed) / MaxStrafe * 0.15f);

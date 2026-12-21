@@ -16,7 +16,7 @@ Returning with **RETURN TO LOBBY** reactivates the dormant lobby game. The lobby
 
 | Input | Action |
 |---|---|
-| Left stick up / down | Climb / descend |
+| Left stick back / forward | Climb / descend (pull back to climb) |
 | Left stick left / right | Strafe sideways |
 | Right stick up / down | Fly forward / back |
 | Right stick left / right | Turn (yaw) |
