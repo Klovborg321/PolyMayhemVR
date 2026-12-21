@@ -28,6 +28,7 @@ namespace MayhemVR
         public bool lowAltitude;
         public bool radarMasked;
         public bool takingFire;
+        public bool rocketMode;
         public bool lockActive;
         public float lockProgress;
         public bool locked;
@@ -463,13 +464,14 @@ namespace MayhemVR
                     (state.takingFire ? "AA FIRE" : state.radarMasked ? "RADAR MASKED" : state.ridgeLeft > 0 ? "RIDGE GUNS" : "LOW THREAT") + "    " +
                     FormatTime(state.missionTime);
                 flightText.text = "SPD " + Mathf.RoundToInt(Mathf.Abs(state.speed) * 1.94f) + " KT    ALT " + Mathf.RoundToInt(state.altitude) + " M    HDG " + Mathf.RoundToInt(state.heading).ToString("000");
-                weaponText.text = "30MM " + state.gunAmmo + "    HYDRA " + state.rockets;
+                // The selected weapon (B switches) is shown in brackets.
+                weaponText.text = state.rocketMode ? "30MM " + state.gunAmmo + "    [ HYDRA " + state.rockets + " ]" : "[ 30MM " + state.gunAmmo + " ]    HYDRA " + state.rockets;
                 if (healthFill != null) healthFill.fillAmount = Mathf.Clamp01(state.health01);
                 radarText.text = state.radarDown ? "RADAR\nDESTROYED" : "RADAR\nONLINE";
                 systemsText.text = "FIRESTORM ONE\n" +
                     "HULL  " + Mathf.RoundToInt(state.health01 * 100f) + "%\n" +
-                    "30MM  " + state.gunAmmo + "\n" +
-                    "HYDRA " + state.rockets + "\n" +
+                    (state.rocketMode ? "  " : "> ") + "30MM  " + state.gunAmmo + "\n" +
+                    (state.rocketMode ? "> " : "  ") + "HYDRA " + state.rockets + "\n" +
                     "ALT   " + Mathf.RoundToInt(state.altitude) + "M";
                 UpdateWaypoint(state);
             }

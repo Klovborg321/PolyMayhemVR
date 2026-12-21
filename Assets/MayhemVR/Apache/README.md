@@ -16,18 +16,21 @@ Returning with **RETURN TO LOBBY** reactivates the dormant lobby game. The lobby
 
 | Input | Action |
 |---|---|
-| Left stick Y | Forward / reverse speed |
-| Right stick X | Turn (yaw) |
-| Right stick Y | Climb / descend |
+| Left stick up / down | Climb / descend |
+| Left stick left / right | Strafe sideways |
+| Right stick up / down | Fly forward / back |
+| Right stick left / right | Turn (yaw) |
 | Right stick left / right (mission board) | Snap turn the view by 30° |
-| A | 30 mm cannon (boresighted forward) |
-| B | Hydra 70 rockets (forward, guided to a target ahead) |
+| B (or Y) | Switch weapon: 30 mm cannon / Hydra 70 rockets |
+| Trigger or A | Fire the selected weapon |
 | Left menu button / Esc | Pause |
 | Trigger / A over a menu | Click |
 
 Every flight axis accelerates and coasts, and the airframe keeps its momentum when the sticks are released,
 so the gunship floats like a heavy helicopter rather than snapping to input. The cannon and rockets are
-fixed to the aircraft's nose, and the crosshair sits still in the cockpit instead of following your head.
+fixed to the aircraft's nose, and the crosshair sits still in the cockpit instead of following your head:
+you aim by flying. With rockets selected, any enemy close to the middle of the sight is picked up
+automatically, the seeker brackets lock on in about a third of a second, and rockets fired then home on it.
 
 The view recentres on the mission board whenever it opens, so the board is always in front of you even
 if you were physically facing another way when the mission started. If you turn away from it, the right
@@ -35,8 +38,8 @@ stick snap turn brings you back. Pressing the headset's system recentre button a
 forward instead of leaving you looking over your shoulder. The virtual eye is held at the cockpit's
 design height, so sitting down after launch no longer drops you into the seat.
 
-Desktop fallback in the editor: W/S for speed, A/D to turn, Space/Left Ctrl for altitude, mouse look,
-left mouse cannon, right mouse rockets, Esc/M pause.
+Desktop fallback in the editor: W/S forward/back, A/D turn, Space/Left Ctrl altitude, Q/E strafe, mouse look,
+left mouse fires, right mouse switches weapon, Esc/M pause.
 
 ## Mission loop
 

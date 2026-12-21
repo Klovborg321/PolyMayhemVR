@@ -37,17 +37,21 @@ namespace MayhemVR
         partial void UpdateWeapons(float dt)
         {
             if (CurrentState != State.Playing) { rocketHeldLast = bHeld; return; }
-            // Trigger or A fires the 30mm cannon.
-            if ((aHeld || trigger > 0.55f) && gunAmmo > 0 && Time.time >= nextGun) FireGun();
-            if (bHeld && !rocketHeldLast && rockets > 0 && Time.time >= nextRocket) FireRocket();
-            rocketHeldLast = bHeld;
-            if (!aHeld && !bHeld) return;
-            if (!aimValid && Time.unscaledTime > nextHudVoice)
+            // B switches weapon. Trigger or A fires the selected one: the cannon while held, a rocket every
+            // 0.38 s while held.
+            if (bHeld && !rocketHeldLast)
             {
-                nextHudVoice = Time.unscaledTime + 0.8f;
-                UI.ShowWarning("TURRET LIMIT", new Color(1f, 0.72f, 0.2f), 0.5f);
-                Audio.Beep(0.1f, 0.7f);
+                rocketMode = !rocketMode;
+                UI.ShowWarning(rocketMode ? "HYDRA ROCKETS" : "30MM CANNON", rocketMode ? new Color(1f, 0.62f, 0.22f) : new Color(0.55f, 1f, 0.92f), 0.9f);
+                Audio.Beep(0.12f, rocketMode ? 1.35f : 1f);
+                if (!rocketMode) { lockTarget = null; lockProgress = 0f; }
             }
+            rocketHeldLast = bHeld;
+            bool fire = aHeld || trigger > 0.55f;
+            if (!fire) return;
+            if (!rocketMode) { if (gunAmmo > 0 && Time.time >= nextGun) FireGun(); }
+            else if (rockets > 0 && Time.time >= nextRocket) FireRocket();
+            else if (rockets <= 0 && Time.unscaledTime > nextHudVoice) { nextHudVoice = Time.unscaledTime + 1.2f; UI.ShowWarning("RACKS EMPTY", new Color(1f, 0.4f, 0.2f), 0.7f); }
         }
 
         void FireGun()
@@ -85,7 +89,7 @@ namespace MayhemVR
         void FireRocket()
         {
             if (!aimValid) return;
-            Vector3 sight = Cockpit.GunPivot != null ? Cockpit.GunPivot.forward : Cockpit.Root.transform.forward;
+            Vector3 sight = Cockpit.Root.transform.forward;
             FindAimHit(View.transform.position, sight, 2300f, out Vector3 point, out ApacheTarget target, out _);
             // A completed seeker lock wins over the raw boresight: the rocket goes after the locked target.
             if (lockProgress >= 1f && lockTarget != null && lockTarget.Alive) target = lockTarget;
