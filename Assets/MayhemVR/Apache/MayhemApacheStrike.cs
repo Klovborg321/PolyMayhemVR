@@ -34,6 +34,11 @@ namespace MayhemVR
         bool floorOrigin, initialized, menuIntroPlayed, approachPlayed, ridgeCleared, radarDown, rtb, damageVoicePlayed, crashImpacted;
         float eyeHeight = 1.62f;
         float initialHeadY;
+        // Where the headset was when the view was last centred: the eye sits in the middle of the seat there,
+        // and only leaning away from it moves the eye. Without it, standing off the play-area centre put you
+        // against the side of the cockpit.
+        Vector3 headAnchor;
+        bool headAnchorSet;
         float lastHeadYaw = float.NaN;
         UnityEngine.XR.InputDevice headset, rightDevice, leftDevice;
         Vector2 rightStick, leftStick;
@@ -608,6 +613,7 @@ namespace MayhemVR
             Vector3 forward = lastHeadRotation * Vector3.forward;
             float headYaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
             viewYawOffset = WrapYaw(-headYaw);
+            headAnchor = lastHeadPosition; headAnchorSet = true;
             menuTurnRearmed = true;
             menuViewRecentred = true;
         }
@@ -678,10 +684,8 @@ namespace MayhemVR
             if (IsVR && headset.isValid)
             {
                 Quaternion viewRotation = Quaternion.Euler(0f, viewYawOffset, 0f);
-                Vector3 offset = floorOrigin ? Vector3.zero : Vector3.up * 1.65f;
-                Vector3 position = viewRotation * lastHeadPosition + offset;
-                position.x = Mathf.Clamp(position.x, -0.33f, 0.33f);
-                position.z = Mathf.Clamp(position.z, -0.28f, 0.3f);
+                Vector3 lean = viewRotation * (headAnchorSet ? lastHeadPosition - headAnchor : Vector3.zero);
+                Vector3 position = new Vector3(Mathf.Clamp(lean.x, -0.3f, 0.3f), 0f, 0.015f + Mathf.Clamp(lean.z, -0.28f, 0.28f));
                 // Keep the virtual eye at the cockpit's design height. Without this, sitting down after
                 // launch drops the camera into the seat and the side skins block the whole view.
                 position.y = Mathf.Clamp(eyeHeight + Mathf.Clamp(lastHeadPosition.y - initialHeadY, -0.15f, 0.15f), 0.85f, 2.15f);
@@ -1000,6 +1004,9 @@ namespace MayhemVR
             UI.ShowHud();
             SetCursor(true);
             yield return null;
+            // Sit the pilot in the middle of the seat, facing the nose, whichever way they turned at the board.
+            initialHeadY = lastHeadPosition.y;
+            RecenterViewToBoard();
             CurrentState = State.Playing;
             Audio.PlayMissionAmbience();
             Voice("ApacheAudio/intro", "Overlord: Firestorm One, you have a green light. Go, go, go!", 6f);
