@@ -42,7 +42,7 @@ namespace MayhemVR
         public float night;
         public float starStrength;
 
-        public float enemyRadius = 560f;
+        public float enemyRadius = 1000f;
         public float baseRadius = 215f;
         public float baseHeight = 58f;
         public float mountainHeight = 150f;
@@ -62,7 +62,7 @@ namespace MayhemVR
         public bool jungle;
 
         public Vector3 enemyCenter = Vector3.zero;
-        public Vector3 friendlyCenter = new Vector3(0f, 0f, -1550f);
+        public Vector3 friendlyCenter = new Vector3(0f, 0f, -2450f);
         public float friendlyRadius = 300f;
         public float friendlyHeight = 25f;
         public Vector3 friendlyPadLocal = new Vector3(0f, 0f, 40f);
@@ -118,6 +118,15 @@ namespace MayhemVR
             float flat = 1f - Ramp(baseRadius * 0.86f, baseRadius * 1.15f, d);
             height = Mathf.Lerp(height, plateau, flat);
 
+            // Each outlying fuel depot sits in its own levelled clearing.
+            var outposts = Outposts;
+            for (int i = 0; i < outposts.Length; i++)
+            {
+                float ox = x - outposts[i].x, oz = z - outposts[i].z;
+                float pad = 1f - Ramp(40f, 66f, Mathf.Sqrt(ox * ox + oz * oz));
+                if (pad > 0f) { height = Mathf.Lerp(height, baseHeight + 1.5f, pad); flat = Mathf.Max(flat, pad); }
+            }
+
             if (coast > 0.01f)
             {
                 float coastNoise = (Noise(x * 0.021f, z * 0.021f, seed + 17) - 0.5f) * 4.6f;
@@ -148,6 +157,35 @@ namespace MayhemVR
             return Mathf.Max(height, -22f);
         }
 
+        /// <summary>Two silos stay in the main base; every other silo is in its own outlying depot, spread around
+        /// the island between the base and the mountain ring (never in the pass you fly in through).</summary>
+        public int OutpostCount => Mathf.Max(0, siloCount - 2);
+        Vector3[] outposts;
+        public Vector3[] Outposts
+        {
+            get
+            {
+                if (outposts != null) return outposts;
+                int n = OutpostCount;
+                var list = new Vector3[n];
+                for (int i = 0; i < n; i++)
+                {
+                    float jitter = (Mathf.PerlinNoise(seed * 0.37f, i * 1.7f) - 0.5f) * 22f;
+                    float angle = (passAngle + (i + 1) * 360f / (n + 1) + jitter) * Mathf.Deg2Rad;
+                    float distance = enemyRadius * (i % 2 == 0 ? 0.42f : 0.55f);
+                    list[i] = enemyCenter + new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * distance;
+                }
+                outposts = list;
+                for (int i = 0; i < n; i++) list[i].y = EnemyHeight(list[i].x, list[i].z);
+                return outposts;
+            }
+        }
+        public bool NearOutpost(Vector3 p, float range)
+        {
+            foreach (var o in Outposts) { float dx = p.x - o.x, dz = p.z - o.z; if (dx * dx + dz * dz < range * range) return true; }
+            return false;
+        }
+
         public Vector3 BaseLocal(float localX, float localZ)
         {
             Quaternion rotation = Quaternion.Euler(0f, baseYaw, 0f);
@@ -174,7 +212,7 @@ namespace MayhemVR
                 waterDeep = Hex("063F55"), waterShallow = Hex("1EC4B2"), sand = Hex("F2DCA7"), grass = Hex("55945A"),
                 rock = Hex("9CA38D"), foliage = Hex("2F7D45"), concrete = Hex("C8C2AE"), metal = Hex("52636A"),
                 darkMetal = Hex("27343A"), accent = Hex("FFD166"), glow = Hex("FFE8A0"), hazard = Hex("FF5A2E"),
-                sunDirection = new Vector3(-0.38f, 0.52f, -0.76f), fogStart = 950f, fogEnd = 3900f,
+                sunDirection = new Vector3(-0.38f, 0.52f, -0.76f), fogStart = 1235f, fogEnd = 5070f,
                 waveHeight = 0.85f, waveScale = 0.9f, seed = 101,
                 ridgeTowerCount = 4, aaCount = 4, siloCount = 4, perimeterTowerCount = 4,
                 weatherKind = 0, starStrength = 0.05f
@@ -190,7 +228,7 @@ namespace MayhemVR
                 waterDeep = Hex("090D14"), waterShallow = Hex("1C3A44"), sand = Hex("2C2A2C"), grass = Hex("4B3A31"),
                 rock = Hex("2B2026"), foliage = Hex("5B3B2B"), concrete = Hex("3C3A3B"), metal = Hex("5A4A45"),
                 darkMetal = Hex("1A1719"), accent = Hex("FF7A2F"), glow = Hex("FFD27A"), hazard = Hex("FFCF3A"),
-                sunDirection = new Vector3(0.18f, 0.25f, -0.95f), fogStart = 620f, fogEnd = 3000f,
+                sunDirection = new Vector3(0.18f, 0.25f, -0.95f), fogStart = 806f, fogEnd = 3900f,
                 waveHeight = 1.25f, waveScale = 1.15f, night = 0.35f, starStrength = 0.35f, seed = 202,
                 ridgeTowerCount = 4, aaCount = 4, siloCount = 5, perimeterTowerCount = 4,
                 weatherKind = 3, weatherRate = 26f, lava = true, baseYaw = 15f, passAngle = 193f
@@ -206,7 +244,7 @@ namespace MayhemVR
                 waterDeep = Hex("123B57"), waterShallow = Hex("4AA1B5"), sand = Hex("D8DDE0"), grass = Hex("CFD8D3"),
                 rock = Hex("778A95"), foliage = Hex("3E6A63"), concrete = Hex("B9C4C8"), metal = Hex("6A7B83"),
                 darkMetal = Hex("34454C"), accent = Hex("6FDCFF"), glow = Hex("B8F4FF"), hazard = Hex("FF8A3D"),
-                sunDirection = new Vector3(-0.22f, 0.42f, -0.88f), fogStart = 520f, fogEnd = 2750f,
+                sunDirection = new Vector3(-0.22f, 0.42f, -0.88f), fogStart = 676f, fogEnd = 3575f,
                 waveHeight = 1.1f, waveScale = 1.0f, seed = 303,
                 ridgeTowerCount = 4, aaCount = 5, siloCount = 5, perimeterTowerCount = 4,
                 weatherKind = 1, weatherRate = 48f, arctic = true, baseYaw = -12f, passAngle = 167f
@@ -222,7 +260,7 @@ namespace MayhemVR
                 waterDeep = Hex("1B5870"), waterShallow = Hex("2CB7B0"), sand = Hex("E7C27B"), grass = Hex("A58B4E"),
                 rock = Hex("B78E55"), foliage = Hex("6B7C3A"), concrete = Hex("D2B47D"), metal = Hex("6D6658"),
                 darkMetal = Hex("3B352C"), accent = Hex("FFB347"), glow = Hex("FFE1A0"), hazard = Hex("FF5A2E"),
-                sunDirection = new Vector3(0.32f, 0.58f, -0.75f), fogStart = 780f, fogEnd = 3300f,
+                sunDirection = new Vector3(0.32f, 0.58f, -0.75f), fogStart = 1014f, fogEnd = 4290f,
                 waveHeight = 0.75f, waveScale = 0.85f, seed = 404,
                 ridgeTowerCount = 5, aaCount = 4, siloCount = 5, perimeterTowerCount = 4,
                 weatherKind = 0, desert = true, baseYaw = 24f, passAngle = 180f
@@ -238,7 +276,7 @@ namespace MayhemVR
                 waterDeep = Hex("073D3E"), waterShallow = Hex("27A08A"), sand = Hex("C9BB86"), grass = Hex("2D6B3D"),
                 rock = Hex("5F7163"), foliage = Hex("1F5A31"), concrete = Hex("7D8B77"), metal = Hex("455852"),
                 darkMetal = Hex("24332F"), accent = Hex("8DFF9D"), glow = Hex("D2FFB0"), hazard = Hex("FF6A3D"),
-                sunDirection = new Vector3(-0.5f, 0.32f, -0.8f), fogStart = 420f, fogEnd = 2400f,
+                sunDirection = new Vector3(-0.5f, 0.32f, -0.8f), fogStart = 546f, fogEnd = 3120f,
                 waveHeight = 1.3f, waveScale = 1.2f, seed = 505,
                 ridgeTowerCount = 5, aaCount = 5, siloCount = 6, perimeterTowerCount = 5,
                 weatherKind = 2, weatherRate = 42f, jungle = true, baseYaw = 30f, passAngle = 208f

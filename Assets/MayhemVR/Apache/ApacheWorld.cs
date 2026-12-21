@@ -82,7 +82,7 @@ namespace MayhemVR
 
             if (!menuOnly)
             {
-                AddTerrain(opaque, map.enemyCenter, map.enemyRadius, 150, false);
+                AddTerrain(opaque, map.enemyCenter, map.enemyRadius, 190, false);
                 AddEnemyBase(opaque, alphaBuilder);
             }
             AddTerrain(opaque, map.friendlyCenter, map.friendlyRadius, 84, true);
@@ -102,7 +102,7 @@ namespace MayhemVR
             var collider = sky.GetComponent<Collider>();
             if (collider != null) UnityEngine.Object.Destroy(collider);
             sky.transform.SetParent(Root.transform, false);
-            sky.transform.localScale = Vector3.one * 9200f;
+            sky.transform.localScale = Vector3.one * 11000f;
             var renderer = sky.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = materials.Sky;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -112,7 +112,7 @@ namespace MayhemVR
 
         void CreateWater()
         {
-            var mesh = GridMesh(7600f, 150);
+            var mesh = GridMesh(11000f, 170); // covers the whole flight area (4.6 km from the target island) and the friendly base
             meshes.Add(mesh);
             var go = new GameObject("Apache ocean");
             go.transform.SetParent(Root.transform, false);
@@ -332,9 +332,18 @@ namespace MayhemVR
             };
             for (int i = 0; i < Map.siloCount && i < siloSlots.Length; i++)
             {
-                Vector2 slot = siloSlots[i];
-                Vector3 pos = P(slot.x, slot.y);
-                AddRevetment(builder, alpha, pos, R(0f), i < 3 || Map.siloCount > 4 && i == 4);
+                Vector3 pos = SiloPosition(i, siloSlots);
+                AddRevetment(builder, alpha, pos, i < 2 ? R(0f) : OutpostRotation(i - 2), i < 3 || Map.siloCount > 4 && i == 4);
+            }
+            // Outlying depots: a revetted silo (above) with a fuel tank, containers and barrels around it.
+            for (int i = 0; i < Map.OutpostCount; i++)
+            {
+                Vector3 o = Map.Outposts[i]; Quaternion r = OutpostRotation(i);
+                AddFuelTank(builder, Ground(o + r * new Vector3(24f, 0f, -14f)), 6.5f, 10f, Map.metal * 0.9f, Map.hazard);
+                AddContainer(builder, Ground(o + r * new Vector3(-22f, 0f, 10f)), r, new Vector3(6f, 3.4f, 3f), Map.metal * 0.6f);
+                AddContainer(builder, Ground(o + r * new Vector3(-22f, 0f, 2f)), r, new Vector3(6f, 3.4f, 3f), Map.hazard * 0.7f);
+                AddBarrels(builder, Ground(o + r * new Vector3(14f, 0f, 18f)), r, Map.metal, Map.hazard);
+                builder.AddBox(Ground(o) + Vector3.up * 0.1f, new Vector3(58f, 0.3f, 58f), r, Map.concrete * 0.82f);
             }
 
             // Base label.
@@ -364,6 +373,8 @@ namespace MayhemVR
             {
                 float angle = 42f + i * (360f / Mathf.Max(1, Map.perimeterTowerCount)) + (i % 2) * 8f;
                 Vector3 position = Map.enemyCenter + new Vector3(Mathf.Sin(angle * Mathf.Deg2Rad), 0f, Mathf.Cos(angle * Mathf.Deg2Rad)) * 188f;
+                // A gun tower guards each outlying depot first; the rest ring the main base.
+                if (i < Map.OutpostCount) position = Map.Outposts[i] + OutpostRotation(i) * new Vector3(0f, 0f, 30f);
                 position.y = Map.EnemyHeight(position.x, position.z);
                 Vector3 outward = (position - Map.enemyCenter); outward.y = 0f; outward.Normalize();
                 Quaternion rotation = Quaternion.LookRotation(outward, Vector3.up);
@@ -405,12 +416,21 @@ namespace MayhemVR
             };
             for (int i = 0; i < Map.siloCount && i < siloSlots.Length; i++)
             {
-                Vector3 position = Map.BaseLocal(siloSlots[i].x, siloSlots[i].y);
+                Vector3 position = SiloPosition(i, siloSlots);
                 Quaternion rotation = Quaternion.Euler(0f, Map.baseYaw + i * 23f, 0f);
                 var target = BuildSilo(position, rotation, i);
                 Silos.Add(target);
             }
         }
+
+        /// <summary>The first two silos are in the main base; the others are at the outlying depots.</summary>
+        Vector3 SiloPosition(int i, Vector2[] baseSlots) => i < 2 ? Map.BaseLocal(baseSlots[i].x, baseSlots[i].y) : Ground(Map.Outposts[i - 2]);
+        Quaternion OutpostRotation(int i)
+        {
+            Vector3 outward = Map.Outposts[i] - Map.enemyCenter; outward.y = 0f;
+            return Quaternion.LookRotation(outward.sqrMagnitude > 0.01f ? outward.normalized : Vector3.forward, Vector3.up);
+        }
+        Vector3 Ground(Vector3 p) { p.y = Map.EnemyHeight(p.x, p.z); return p; }
 
         Vector3 PositionOnBase(float x, float z, float y)
         {
@@ -1038,7 +1058,7 @@ namespace MayhemVR
         void AddVegetation(ApacheMeshBuilder builder)
         {
             _activeBuilder = builder;
-            AddVegetationOn(Map.enemyCenter, Map.enemyRadius, 210, false);
+            AddVegetationOn(Map.enemyCenter, Map.enemyRadius, 300, false);
             AddVegetationOn(Map.friendlyCenter, Map.friendlyRadius, 70, true);
             _activeBuilder = null;
         }
@@ -1053,6 +1073,7 @@ namespace MayhemVR
                 float height = friendly ? Map.FriendlyHeight(p.x, p.z) : Map.EnemyHeight(p.x, p.z);
                 if (height < 2.2f) continue;
                 if (!friendly && distance < Map.baseRadius * 1.12f) continue;
+                if (!friendly && Map.NearOutpost(p, 72f)) continue;
                 if (friendly && Vector3.Distance(p, FriendlyPad) < 28f) continue;
                 p.y = height;
                 if (Map.arctic && random.NextDouble() < 0.55)
