@@ -380,7 +380,8 @@ namespace MayhemVR
 
         bool HasLineOfSight(Vector3 from, Vector3 to)
         {
-            const int steps = 14;
+            // About one sample every 10 m, so a canyon wall between a gunner and you really blocks the shot.
+            int steps = Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(from, to) / 10f), 14, 90);
             for (int i = 1; i < steps; i++)
             {
                 float t = i / (float)steps;

@@ -48,11 +48,20 @@ namespace MayhemVR.Editor
                 var camGo = new GameObject("Preview camera"); camGo.transform.SetParent(holder.transform, false);
                 var cam = camGo.AddComponent<Camera>(); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = map.skyHorizon; cam.farClipPlane = 20000f;
                 const int w = 900, h = 900;
-                var rt = new RenderTexture(w, h, 24); var sheet = new Texture2D(w * 2, h, TextureFormat.RGB24, false); var tile = new Texture2D(w, h, TextureFormat.RGB24, false);
+                var rt = new RenderTexture(w, h, 24); int views = map.Canyons.Length > 0 ? 3 : 2;
+                var sheet = new Texture2D(w * views, h, TextureFormat.RGB24, false); var tile = new Texture2D(w, h, TextureFormat.RGB24, false);
                 cam.targetTexture = rt;
-                for (int v = 0; v < 2; v++)
+                for (int v = 0; v < views; v++)
                 {
                     if (v == 0) { cam.orthographic = true; cam.orthographicSize = map.enemyRadius * 1.3f; camGo.transform.SetPositionAndRotation(map.enemyCenter + Vector3.up * 3000f, Quaternion.Euler(90f, 0f, 0f)); }
+                    else if (v == 2)
+                    {
+                        // Inside the first canyon, at helicopter height above its floor, looking along it.
+                        var path = map.Canyons[0]; int k = path.Length / 3;
+                        Vector3 a = new Vector3(path[k].x, 0f, path[k].y), b = new Vector3(path[k + 2].x, 0f, path[k + 2].y);
+                        a.y = map.EnemyHeight(a.x, a.z) + 14f; b.y = map.EnemyHeight(b.x, b.z) + 12f;
+                        cam.orthographic = false; cam.fieldOfView = 75f; camGo.transform.SetPositionAndRotation(a, Quaternion.LookRotation(b - a, Vector3.up));
+                    }
                     else { cam.orthographic = false; cam.fieldOfView = 70f; Vector3 from = world.SpawnPosition + (map.enemyCenter - world.SpawnPosition) * 0.45f; from.y = 320f; camGo.transform.position = from; camGo.transform.rotation = Quaternion.LookRotation(map.enemyCenter - from, Vector3.up); }
                     var req = new RenderPipeline.StandardRequest { destination = rt };
                     if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req); else cam.Render();

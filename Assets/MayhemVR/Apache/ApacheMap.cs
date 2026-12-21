@@ -51,6 +51,8 @@ namespace MayhemVR
         public int ridgeTowerCount = 4;
         public int aaCount = 4;
         public int siloCount = 5;
+        /// <summary>Winding canyons cut from the sea through the mountain ring, each ending at an outlying depot.</summary>
+        public int canyonCount = 0;
         public int perimeterTowerCount = 4;
         public int seed;
 
@@ -113,6 +115,20 @@ namespace MayhemVR
             float ridge = Mathf.PerlinNoise(angle * 0.085f + seed * 0.071f, d * 0.013f + seed * 0.053f);
             float jag = Mathf.PerlinNoise(angle * 0.22f + seed * 0.131f + 7.1f, d * 0.031f) - 0.5f;
             height += ring * (1f - pass * 0.945f) * mountainHeight * (0.34f + ridge * 0.84f + jag * 0.28f);
+
+            // Canyons: a flat floor with steep walls, cut down into whatever is there.
+            var canyons = Canyons;
+            for (int c = 0; c < canyons.Length; c++)
+            {
+                Rect box = canyonBounds[c];
+                if (x < box.xMin || x > box.xMax || z < box.yMin || z > box.yMax) continue;
+                float along, off = CanyonDistance(canyons[c], x, z, out along);
+                if (off > CanyonFloor + CanyonWall) continue;
+                float floor = Mathf.Lerp(-4f, baseHeight - 3f, Mathf.SmoothStep(0f, 1f, along));
+                floor += (Noise(x * 0.05f, z * 0.05f, seed + 41) - 0.5f) * 2f;
+                float wall = Ramp(CanyonFloor, CanyonFloor + CanyonWall, off);
+                height = Mathf.Min(height, Mathf.Lerp(floor, height, wall * wall));
+            }
 
             float plateau = baseHeight + (Noise(x * 0.035f, z * 0.035f, seed) - 0.5f) * 1.8f;
             float flat = 1f - Ramp(baseRadius * 0.86f, baseRadius * 1.15f, d);
@@ -180,6 +196,62 @@ namespace MayhemVR
                 return outposts;
             }
         }
+        public const float CanyonFloor = 30f, CanyonWall = 20f;
+        Vector2[][] canyons;
+        Rect[] canyonBounds;
+        /// <summary>Each canyon is a polyline (x, z) from out at sea to the edge of an outlying depot's clearing,
+        /// swinging left and right on the way so the walls hide you.</summary>
+        public Vector2[][] Canyons
+        {
+            get
+            {
+                if (canyons != null) return canyons;
+                var outs = Outposts; // only x and z are used, so this is safe while Outposts is still filling in heights
+                int n = Mathf.Min(canyonCount, outs.Length);
+                var list = new Vector2[n][];
+                canyonBounds = new Rect[n];
+                canyons = list;
+                for (int c = 0; c < n; c++)
+                {
+                    Vector3 o = outs[c] - enemyCenter;
+                    float endAngle = Mathf.Atan2(o.x, o.z) * Mathf.Rad2Deg;
+                    float endDistance = new Vector2(o.x, o.z).magnitude + 58f;
+                    float startAngle = endAngle + (c % 2 == 0 ? 30f : -30f);
+                    const int points = 28;
+                    var path = new Vector2[points];
+                    for (int i = 0; i < points; i++)
+                    {
+                        float t = i / (points - 1f);
+                        float d = Mathf.Lerp(enemyRadius * 1.12f, endDistance, t);
+                        float swing = Mathf.Sin(t * Mathf.PI * 2.4f + seed * 0.7f + c) * 9f * Mathf.Sin(t * Mathf.PI);
+                        float a = (Mathf.Lerp(startAngle, endAngle, t) + swing) * Mathf.Deg2Rad;
+                        path[i] = new Vector2(enemyCenter.x + Mathf.Sin(a) * d, enemyCenter.z + Mathf.Cos(a) * d);
+                    }
+                    list[c] = path;
+                    Vector2 lo = path[0], hi = path[0];
+                    foreach (var q in path) { lo = Vector2.Min(lo, q); hi = Vector2.Max(hi, q); }
+                    float pad = CanyonFloor + CanyonWall;
+                    canyonBounds[c] = Rect.MinMaxRect(lo.x - pad, lo.y - pad, hi.x + pad, hi.y + pad);
+                }
+                return canyons;
+            }
+        }
+
+        /// <summary>Distance from (x, z) to a canyon's centre line, and how far along it (0 at sea, 1 at the depot).</summary>
+        static float CanyonDistance(Vector2[] path, float x, float z, out float along)
+        {
+            var p = new Vector2(x, z);
+            float best = float.MaxValue; along = 0f;
+            for (int i = 0; i < path.Length - 1; i++)
+            {
+                Vector2 a = path[i], ab = path[i + 1] - a;
+                float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(0.001f, ab.sqrMagnitude));
+                float d = (a + ab * t - p).sqrMagnitude;
+                if (d < best) { best = d; along = (i + t) / (path.Length - 1); }
+            }
+            return Mathf.Sqrt(best);
+        }
+
         public bool NearOutpost(Vector3 p, float range)
         {
             foreach (var o in Outposts) { float dx = p.x - o.x, dz = p.z - o.z; if (dx * dx + dz * dz < range * range) return true; }
@@ -231,7 +303,7 @@ namespace MayhemVR
                 sunDirection = new Vector3(0.18f, 0.25f, -0.95f), fogStart = 806f, fogEnd = 3900f,
                 waveHeight = 1.25f, waveScale = 1.15f, night = 0.35f, starStrength = 0.35f, seed = 202,
                 ridgeTowerCount = 4, aaCount = 4, siloCount = 5, perimeterTowerCount = 4,
-                weatherKind = 3, weatherRate = 26f, lava = true, baseYaw = 15f, passAngle = 193f
+                weatherKind = 3, weatherRate = 26f, lava = true, baseYaw = 15f, passAngle = 193f, canyonCount = 1
             },
             new ApacheMap
             {
@@ -247,7 +319,7 @@ namespace MayhemVR
                 sunDirection = new Vector3(-0.22f, 0.42f, -0.88f), fogStart = 676f, fogEnd = 3575f,
                 waveHeight = 1.1f, waveScale = 1.0f, seed = 303,
                 ridgeTowerCount = 4, aaCount = 5, siloCount = 5, perimeterTowerCount = 4,
-                weatherKind = 1, weatherRate = 48f, arctic = true, baseYaw = -12f, passAngle = 167f
+                weatherKind = 1, weatherRate = 48f, arctic = true, baseYaw = -12f, passAngle = 167f, canyonCount = 2
             },
             new ApacheMap
             {
@@ -263,7 +335,7 @@ namespace MayhemVR
                 sunDirection = new Vector3(0.32f, 0.58f, -0.75f), fogStart = 1014f, fogEnd = 4290f,
                 waveHeight = 0.75f, waveScale = 0.85f, seed = 404,
                 ridgeTowerCount = 5, aaCount = 4, siloCount = 5, perimeterTowerCount = 4,
-                weatherKind = 0, desert = true, baseYaw = 24f, passAngle = 180f
+                weatherKind = 0, desert = true, baseYaw = 24f, passAngle = 180f, canyonCount = 2
             },
             new ApacheMap
             {
