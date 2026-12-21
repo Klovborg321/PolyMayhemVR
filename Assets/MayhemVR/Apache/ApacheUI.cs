@@ -34,6 +34,9 @@ namespace MayhemVR
         public bool locked;
         public float lockDistance;
         public string lockLabel;
+        public Vector3 sightPoint;   // where the cannon rounds actually land
+        public Vector3 lockPoint;    // centre of the target the seeker is on
+        public float lockRadius;
         public float missionTime;
         public Vector3 waypoint;
         public string waypointLabel;
@@ -113,9 +116,13 @@ namespace MayhemVR
         GameObject hudRoot, dashboardRoot, menuRoot, pauseRoot, resultsRoot, markerRoot, reticleRoot;
         Canvas hudCanvas, dashboardCanvas, overlayCanvas, reticleCanvas;
         Image fadeImage, damageImage, healthFill, reticleHorizontal, reticleVertical, reticleDot, waypointArrow;
-        RectTransform lockLeft, lockRight;
+        Canvas lockCanvas;
+        RectTransform lockBox;
+        Image lockFill;
+        readonly Image[] lockCorners = new Image[8];
         Text lockText;
-        readonly List<Image> lockParts = new List<Image>();
+        ApacheHudState sightState;
+        bool sightStateValid;
         Transform menuScanLine;
         Text objectiveText, statusText, flightText, weaponText, warningText, subtitleText, radarText, systemsText, waypointText;
         TextMesh menuTitle, menuSubtitle, selectedTitle, selectedThreat, selectedIntel, selectedBrief, selectedBest, selectedTargets, controlsHint;
@@ -481,22 +488,14 @@ namespace MayhemVR
             if (reticleHorizontal != null) reticleHorizontal.color = reticleColour;
             if (reticleVertical != null) reticleVertical.color = reticleColour;
             if (reticleDot != null) reticleDot.color = reticleColour;
-            if (reticleCanvas != null)
-            {
-                // The sight follows the right controller; the turret aims where the reticle sits.
-                float d = 0.55f;
-                reticleCanvas.transform.localPosition = new Vector3(
-                    Mathf.Tan(Mathf.Clamp(state.aimYaw, -35f, 35f) * Mathf.Deg2Rad) * d,
-                    eyeHeight + Mathf.Tan(Mathf.Clamp(state.aimPitch, -25f, 25f) * Mathf.Deg2Rad) * d, d);
-            }
-            UpdateLockReticle(state);
+            sightState = state; sightStateValid = true;
+            PlaceSights();
             string warning = warningUntil > Time.unscaledTime ? warningValue : "";
             if (string.IsNullOrEmpty(warning))
             {
                 if (state.lowAltitude) { warning = "PULL UP"; warningColour = new Color(1f, 0.32f, 0.2f); }
                 else if (state.radarMasked) { warning = "RADAR MASKED"; warningColour = new Color(0.4f, 1f, 0.7f); }
                 else if (state.takingFire) { warning = "AA FIRE"; warningColour = new Color(1f, 0.58f, 0.2f); }
-                else if (!state.aimValid) { warning = "TURRET LIMIT"; warningColour = new Color(1f, 0.7f, 0.2f); }
             }
             if (warningText != null)
             {
@@ -505,28 +504,67 @@ namespace MayhemVR
             }
         }
 
-        /// <summary>The two seeker brackets slide toward the crosshair as the lock builds, then pulse red when locked.</summary>
-        void UpdateLockReticle(ApacheHudState state)
+        // One canvas pixel covers this many radians, whatever distance the sight is drawn at.
+        const float SightRadiansPerPixel = 0.001f / 0.55f;
+
+        /// <summary>Puts a sight canvas on the line from the eye to a world point, far out in front of the cockpit
+        /// (so both eyes focus on it with the scenery) but always short of what it marks. Its scale keeps its size on
+        /// screen constant.</summary>
+        void PlaceOnLine(Transform canvas, Vector3 eye, Vector3 point)
         {
-            if (lockLeft == null || lockRight == null || lockText == null) return;
-            bool active = state.lockActive;
-            if (lockLeft.gameObject.activeSelf != active) lockLeft.gameObject.SetActive(active);
-            if (lockRight.gameObject.activeSelf != active) lockRight.gameObject.SetActive(active);
-            if (lockText.gameObject.activeSelf != active) lockText.gameObject.SetActive(active);
+            Vector3 to = point - eye;
+            float distance = to.magnitude;
+            Vector3 direction = distance > 0.001f ? to / distance : cockpit.forward;
+            float d = Mathf.Clamp(distance * 0.85f, 4f, 45f);
+            canvas.position = eye + direction * d;
+            canvas.rotation = Quaternion.LookRotation(direction, cockpit.up);
+            canvas.localScale = Vector3.one * (d * SightRadiansPerPixel);
+        }
+
+        /// <summary>Called right before each frame renders, after the head pose: the crosshair sits exactly over
+        /// where the cannon rounds land, and the lock box slides from the crosshair onto the target it locks.</summary>
+        public void PlaceSights()
+        {
+            if (!sightStateValid || reticleCanvas == null || camera == null) return;
+            var state = sightState;
+            bool shown = reticleRoot.activeSelf;
+            Vector3 eye = camera.transform.position;
+            if (shown) PlaceOnLine(reticleCanvas.transform, eye, state.sightPoint);
+            bool active = shown && state.lockActive;
+            if (lockCanvas == null) return;
+            if (lockCanvas.gameObject.activeSelf != active) lockCanvas.gameObject.SetActive(active);
             if (!active) return;
+
             float progress = Mathf.Clamp01(state.lockProgress);
-            float spread = Mathf.Lerp(128f, 16f, progress);
-            float wobble = Mathf.Sin(Time.unscaledTime * 9f) * (1f - progress) * 5f;
-            lockLeft.anchoredPosition = new Vector2(-spread, wobble);
-            lockRight.anchoredPosition = new Vector2(spread, -wobble);
-            float scale = Mathf.Lerp(1.15f, 0.55f, progress);
-            if (state.locked) scale *= 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 16f);
-            lockLeft.localScale = Vector3.one * scale;
-            lockRight.localScale = Vector3.one * scale;
+            float slide = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress * 1.8f));
+            Vector3 toSight = (state.sightPoint - eye).normalized;
+            Vector3 toTarget = state.lockPoint - eye;
+            float targetDistance = Mathf.Max(1f, toTarget.magnitude);
+            Vector3 direction = Vector3.Slerp(toSight, toTarget / targetDistance, slide);
+            PlaceOnLine(lockCanvas.transform, eye, eye + direction * targetDistance);
+
+            float fit = Mathf.Max(30f, Mathf.Atan(state.lockRadius / targetDistance) / SightRadiansPerPixel * 1.25f);
+            float half = Mathf.Lerp(110f, fit, slide);
+            if (state.locked) half *= 1f + 0.05f * Mathf.Sin(Time.unscaledTime * 16f);
+            float arm = Mathf.Clamp(half * 0.55f, 10f, 40f);
+            int c = 0;
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    var bar = lockCorners[c++].rectTransform;
+                    bar.anchoredPosition = new Vector2(sx * (half - arm * 0.5f), sy * half);
+                    bar.sizeDelta = new Vector2(arm, 3f);
+                    var post = lockCorners[c++].rectTransform;
+                    post.anchoredPosition = new Vector2(sx * half, sy * (half - arm * 0.5f));
+                    post.sizeDelta = new Vector2(3f, arm);
+                }
+            lockFill.rectTransform.sizeDelta = new Vector2(half * 2f, half * 2f);
             Color colour = state.locked
                 ? new Color(1f, 0.22f, 0.18f, 0.98f)
                 : Color.Lerp(new Color(1f, 0.85f, 0.25f, 0.9f), new Color(1f, 0.5f, 0.18f, 0.95f), progress);
-            for (int i = 0; i < lockParts.Count; i++) if (lockParts[i] != null) lockParts[i].color = colour;
+            for (int i = 0; i < lockCorners.Length; i++) lockCorners[i].color = colour;
+            lockFill.color = new Color(colour.r, colour.g, colour.b, state.locked ? 0.2f + 0.08f * Mathf.Sin(Time.unscaledTime * 16f) : 0.07f * slide);
+            lockText.rectTransform.anchoredPosition = new Vector2(0f, -half - 22f);
             lockText.color = colour;
             lockText.text = state.locked
                 ? "LOCKED  " + state.lockLabel + "   " + Mathf.RoundToInt(state.lockDistance) + " M"
@@ -734,25 +772,14 @@ namespace MayhemVR
             reticleDot = Icon(reticle, new Vector2(0f, 0f), new Vector2(6f, 6f), new Color(0.55f, 1f, 0.92f), circleSprite);
             Icon(reticle, new Vector2(-15f, 0f), new Vector2(5f, 2f), new Color(0.55f, 1f, 0.92f), whiteSprite);
             Icon(reticle, new Vector2(15f, 0f), new Vector2(5f, 2f), new Color(0.55f, 1f, 0.92f), whiteSprite);
-            // Two seeker sights that slide in from the sides and lock on, movie-style.
-            lockLeft = Seeker(reticle, -90f);
-            lockRight = Seeker(reticle, 90f);
-            lockText = Label(reticle, "Lock text", "", new Vector2(0f, -62f), new Vector2(460f, 26f), 18, new Color(1f, 0.85f, 0.25f), TextAnchor.MiddleCenter);
-            lockText.gameObject.SetActive(false);
-        }
-
-        RectTransform Seeker(Transform parent, float x)
-        {
-            var rect = Rect(parent, "Seeker sight", new Vector2(x, 0f), new Vector2(110f, 110f));
-            var colour = new Color(1f, 0.85f, 0.25f, 0.9f);
-            for (int sx = -1; sx <= 1; sx += 2)
-                for (int sy = -1; sy <= 1; sy += 2)
-                {
-                    lockParts.Add(Icon(rect, new Vector2(sx * 36f, sy * 36f), new Vector2(24f, 3f), colour, whiteSprite));
-                    lockParts.Add(Icon(rect, new Vector2(sx * 47f, sy * 27f), new Vector2(3f, 24f), colour, whiteSprite));
-                }
-            rect.gameObject.SetActive(false);
-            return rect;
+            // The rocket seeker: a box that slides from the crosshair onto the target it is locking and frames it.
+            lockCanvas = MakeCanvas("Apache lock box", cockpit, new Vector3(0f, eyeHeight, 0.55f), 900f, 900f, 21);
+            lockBox = Rect(lockCanvas.transform, "Lock box", Vector2.zero, new Vector2(900f, 900f));
+            var lockColour = new Color(1f, 0.85f, 0.25f, 0.9f);
+            lockFill = Icon(lockBox, Vector2.zero, new Vector2(60f, 60f), new Color(1f, 0.3f, 0.2f, 0f), whiteSprite);
+            for (int i = 0; i < lockCorners.Length; i++) lockCorners[i] = Icon(lockBox, Vector2.zero, new Vector2(10f, 3f), lockColour, whiteSprite);
+            lockText = Label(lockBox, "Lock text", "", new Vector2(0f, -62f), new Vector2(460f, 26f), 18, lockColour, TextAnchor.MiddleCenter);
+            lockCanvas.gameObject.SetActive(false);
         }
 
         void BuildDashboard()

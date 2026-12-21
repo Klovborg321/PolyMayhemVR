@@ -89,7 +89,8 @@ namespace MayhemVR
         void FireRocket()
         {
             if (!aimValid) return;
-            Vector3 sight = Cockpit.Root.transform.forward;
+            // Unlocked rockets go where the crosshair is.
+            Vector3 sight = (gunSightPoint - View.transform.position).normalized;
             FindAimHit(View.transform.position, sight, 2300f, out Vector3 point, out ApacheTarget target, out _);
             // A completed seeker lock wins over the raw boresight: the rocket goes after the locked target.
             if (lockProgress >= 1f && lockTarget != null && lockTarget.Alive) target = lockTarget;

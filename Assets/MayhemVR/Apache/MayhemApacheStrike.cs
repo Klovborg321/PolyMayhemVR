@@ -84,6 +84,7 @@ namespace MayhemVR
         float nextGun, nextRocket, nextWarningBeep, nextHudVoice, nextDamageBeep;
         bool aimValid = true;
         Vector3 aimPoint;
+        Vector3 gunSightPoint; // where cannon rounds fired now would land; the crosshair is drawn over it
         // Movie-style seeker: a target under the nose is acquired, two sights converge, then LOCKED.
         ApacheTarget lockTarget;
         float lockProgress;
@@ -704,6 +705,7 @@ namespace MayhemVR
             if (!initialized) return;
             ReadHeadOnly();
             ApplyHeadPose();
+            UI?.PlaceSights();
         }
 
         void ReadHeadOnly()
@@ -840,6 +842,8 @@ namespace MayhemVR
             // Fixed sight: the gun always fires straight along the nose; you aim by flying.
             aimValid = true; aimYaw = aimPitch = 0f;
             if (Cockpit.GunPivot != null) Cockpit.GunPivot.localRotation = Quaternion.identity;
+            Vector3 gunForward = Cockpit.GunPivot != null ? Cockpit.GunPivot.forward : Cockpit.Root.transform.forward;
+            FindAimHit(Cockpit.GunMuzzle.position, gunForward, 2200f, out gunSightPoint, out _, out _);
 
             // Rocket seeker: only with rockets selected. Any enemy close to the middle of the sight is picked up
             // automatically and locks within a third of a second; rockets fired then home on it.
@@ -849,20 +853,22 @@ namespace MayhemVR
             if (lockTarget != null)
             {
                 bool onTarget = candidate == lockTarget;
-                lockProgress = Mathf.Clamp01(lockProgress + (onTarget ? dt / 0.3f : -dt * 2.5f));
+                lockProgress = Mathf.Clamp01(lockProgress + (onTarget ? dt / 0.45f : -dt * 2.5f));
                 if (!onTarget && lockProgress <= 0f) lockTarget = null;
             }
             else lockProgress = Mathf.MoveTowards(lockProgress, 0f, dt * 2f);
         }
 
-        /// <summary>The enemy nearest the nose inside a forgiving cone, with clear line of sight.</summary>
+        /// <summary>The enemy closest to the crosshair, as the pilot sees it: measured from the eye along the sight
+        /// line, with the target's own size counted, so only something you can see in or touching the sight locks.
+        /// A target already being locked keeps a little more room so the box does not flick between neighbours.</summary>
         ApacheTarget FindLockCandidate()
         {
             if (World == null) return null;
-            Vector3 origin = Cockpit.Root.transform.position;
-            Vector3 direction = Cockpit.Root.transform.forward;
+            Vector3 origin = View.transform.position;
+            Vector3 direction = (gunSightPoint - origin).normalized;
             ApacheTarget best = null;
-            float bestAngle = 10f;
+            float bestAngle = float.MaxValue;
             for (int i = 0; i < World.AllTargets.Count; i++)
             {
                 var target = World.AllTargets[i];
@@ -870,13 +876,20 @@ namespace MayhemVR
                 Vector3 to = target.Centre - origin;
                 float distance = to.magnitude;
                 if (distance > 1700f || distance < 8f) continue;
-                float angle = Vector3.Angle(direction, to);
-                if (angle >= bestAngle) continue;
+                float size = Mathf.Atan(TargetRadius(target) / distance) * Mathf.Rad2Deg;
+                float angle = Vector3.Angle(direction, to) - size;
+                if (angle > (target == lockTarget ? 4.5f : 3f) || angle >= bestAngle) continue;
                 if (!HasLineOfSight(origin, target.Centre)) continue;
                 bestAngle = angle;
                 best = target;
             }
             return best;
+        }
+
+        static float TargetRadius(ApacheTarget target)
+        {
+            if (target.Collider != null) { var e = target.Collider.bounds.extents; return Mathf.Max(2f, Mathf.Max(e.x, Mathf.Max(e.y, e.z))); }
+            return Mathf.Max(2f, target.Height * 0.5f);
         }
 
         static string LockLabel(ApacheTarget target)
@@ -1338,6 +1351,9 @@ namespace MayhemVR
                 locked = lockAlive && lockProgress >= 1f,
                 lockDistance = lockAlive ? Vector3.Distance(Cockpit.Root.transform.position, lockTarget.Centre) : 0f,
                 lockLabel = lockAlive ? LockLabel(lockTarget) : "",
+                sightPoint = gunSightPoint,
+                lockPoint = lockAlive ? lockTarget.Centre : Vector3.zero,
+                lockRadius = lockAlive ? TargetRadius(lockTarget) : 0f,
                 missionTime = missionTime,
                 waypoint = waypoint,
                 waypointLabel = waypointLabel,
