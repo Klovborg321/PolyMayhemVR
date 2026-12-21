@@ -100,7 +100,7 @@ namespace MayhemVR
             var sky = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             sky.name = "Apache sky dome";
             var collider = sky.GetComponent<Collider>();
-            if (collider != null) UnityEngine.Object.Destroy(collider);
+            if (collider != null) { if (Application.isPlaying) UnityEngine.Object.Destroy(collider); else UnityEngine.Object.DestroyImmediate(collider); } // the editor preview builds worlds outside play mode
             sky.transform.SetParent(Root.transform, false);
             sky.transform.localScale = Vector3.one * 11000f;
             var renderer = sky.GetComponent<MeshRenderer>();
